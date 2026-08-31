@@ -40,20 +40,26 @@ class SourceContractTests(unittest.TestCase):
                 ast.parse(path.read_text(encoding="utf-8-sig"), filename=str(path))
 
     def test_api_v1_route_surface_is_preserved(self) -> None:
-        routes = set()
-        for node in ast.walk(self.main_tree):
-            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        route_occurrences = []
+        for path in BACKEND_ROOT.rglob("*.py"):
+            if "tests" in path.parts or "__pycache__" in path.parts:
                 continue
-            for decorator in node.decorator_list:
-                if not isinstance(decorator, ast.Call) or not isinstance(decorator.func, ast.Attribute):
+            tree = ast.parse(path.read_text(encoding="utf-8-sig"), filename=str(path))
+            for node in ast.walk(tree):
+                if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     continue
-                if not isinstance(decorator.func.value, ast.Name) or decorator.func.value.id != "app":
-                    continue
-                if decorator.func.attr not in {"get", "post", "put", "patch", "delete"}:
-                    continue
-                if decorator.args and isinstance(decorator.args[0], ast.Constant):
-                    routes.add((decorator.func.attr.upper(), decorator.args[0].value))
+                for decorator in node.decorator_list:
+                    if not isinstance(decorator, ast.Call) or not isinstance(decorator.func, ast.Attribute):
+                        continue
+                    if not isinstance(decorator.func.value, ast.Name) or decorator.func.value.id not in {"app", "router"}:
+                        continue
+                    if decorator.func.attr not in {"get", "post", "put", "patch", "delete"}:
+                        continue
+                    if decorator.args and isinstance(decorator.args[0], ast.Constant):
+                        route_occurrences.append((decorator.func.attr.upper(), decorator.args[0].value))
 
+        routes = set(route_occurrences)
+        self.assertEqual(102, len(route_occurrences))
         self.assertEqual(102, len(routes))
         self.assertTrue(
             {
