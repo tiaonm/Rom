@@ -1,0 +1,28 @@
+name: Backend contracts
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  source-contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run source and contract tests
+        run: python -m unittest discover -s backend/tests -v
+
+      - name: Verify committed baselines
+        run: python backend/tools/generate_contract_baselines.py --check

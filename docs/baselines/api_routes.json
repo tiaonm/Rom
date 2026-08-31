@@ -1,0 +1,618 @@
+{
+  "format_version": 1,
+  "route_count": 102,
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/",
+      "handler": "root",
+      "module": "backend/api/v1/platform.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ai/status",
+      "handler": "get_ai_status",
+      "module": "backend/api/v1/control_panel.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/applications/kill",
+      "handler": "kill_application",
+      "module": "backend/api/v1/applications.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/applications/launch",
+      "handler": "launch_application",
+      "module": "backend/api/v1/applications.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/auth/bootstrap",
+      "handler": "bootstrap_local_control",
+      "module": "backend/api/v1/platform.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/automation/execute",
+      "handler": "execute_dashboard_automation",
+      "module": "backend/api/v1/automation.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/automation/history",
+      "handler": "get_automation_history",
+      "module": "backend/api/v1/automation.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/automation/pause/{task_id}",
+      "handler": "pause_automation_task",
+      "module": "backend/api/v1/automation.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/automation/plans/confirm",
+      "handler": "confirm_automation_plan",
+      "module": "backend/api/v1/automation.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/automation/plans/prepare",
+      "handler": "prepare_automation_plan",
+      "module": "backend/api/v1/automation.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/automation/resume/{task_id}",
+      "handler": "resume_automation_task",
+      "module": "backend/api/v1/automation.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/automation/retry/{task_id}",
+      "handler": "retry_automation_task",
+      "module": "backend/api/v1/automation.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/automation/runner",
+      "handler": "run_automation_task",
+      "module": "backend/api/v1/automation.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/automation/running",
+      "handler": "get_running_automations",
+      "module": "backend/api/v1/automation.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/automation/skills",
+      "handler": "get_automation_skills",
+      "module": "backend/api/v1/automation.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/automation/status/{task_id}",
+      "handler": "get_automation_status",
+      "module": "backend/api/v1/automation.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/automation/stop/{task_id}",
+      "handler": "stop_dashboard_automation",
+      "module": "backend/api/v1/automation.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/automation/tasks",
+      "handler": "get_automation_tasks",
+      "module": "backend/api/v1/automation.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/automation/tasks",
+      "handler": "create_automation_task",
+      "module": "backend/api/v1/automation.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/automation/tasks/{task_id}",
+      "handler": "delete_automation_task",
+      "module": "backend/api/v1/automation.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/automation/tasks/{task_id}",
+      "handler": "get_automation_task",
+      "module": "backend/api/v1/automation.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/automation/tasks/{task_id}",
+      "handler": "update_automation_task",
+      "module": "backend/api/v1/automation.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/automation/today_count",
+      "handler": "get_today_execution_count",
+      "module": "backend/api/v1/automation.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/automation/workflows/prepare",
+      "handler": "prepare_skill_workflow",
+      "module": "backend/api/v1/automation.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/automation/workflows/templates",
+      "handler": "get_workflow_templates",
+      "module": "backend/api/v1/automation.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/chat/attachments",
+      "handler": "save_chat_image_attachment",
+      "module": "backend/api/v1/chat.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/chat/completions",
+      "handler": "chat_completions",
+      "module": "backend/api/v1/chat.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/chat/conversations",
+      "handler": "list_chat_conversations",
+      "module": "backend/api/v1/chat.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/chat/history",
+      "handler": "get_chat_history",
+      "module": "backend/api/v1/chat.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/chat/ocr",
+      "handler": "extract_chat_image_text",
+      "module": "backend/api/v1/chat.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/chat/ocr/status",
+      "handler": "get_chat_ocr_status",
+      "module": "backend/api/v1/chat.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/commands/execute",
+      "handler": "execute_command",
+      "module": "backend/api/v1/platform.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/file_operations/copy",
+      "handler": "copy_file_manager_item",
+      "module": "backend/api/v1/files.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/file_operations/create_directory",
+      "handler": "create_file_manager_directory",
+      "module": "backend/api/v1/files.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/file_operations/delete",
+      "handler": "delete_file_manager_item",
+      "module": "backend/api/v1/files.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/file_operations/delete_confirm",
+      "handler": "confirm_file_deletion",
+      "module": "backend/api/v1/files.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/file_operations/download",
+      "handler": "download_authorized_file",
+      "module": "backend/api/v1/files.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/file_operations/drives",
+      "handler": "get_file_manager_drives",
+      "module": "backend/api/v1/files.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/file_operations/list",
+      "handler": "list_authorized_files",
+      "module": "backend/api/v1/files.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/file_operations/move",
+      "handler": "move_file_manager_item",
+      "module": "backend/api/v1/files.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/file_operations/preview",
+      "handler": "preview_authorized_file",
+      "module": "backend/api/v1/files.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/file_operations/recycle_bin",
+      "handler": "list_recycle_bin",
+      "module": "backend/api/v1/files.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/file_operations/recycle_bin/restore",
+      "handler": "restore_recycle_bin_item",
+      "module": "backend/api/v1/files.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/file_operations/rename",
+      "handler": "rename_file_manager_item",
+      "module": "backend/api/v1/files.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/file_operations/upload",
+      "handler": "upload_authorized_file",
+      "module": "backend/api/v1/files.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/knowledge/documents",
+      "handler": "list_knowledge_documents",
+      "module": "backend/api/v1/control_panel.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/knowledge/documents",
+      "handler": "create_knowledge_document",
+      "module": "backend/api/v1/control_panel.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/knowledge/documents/{document_id}",
+      "handler": "delete_knowledge_document",
+      "module": "backend/api/v1/control_panel.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/netease/play",
+      "handler": "play_selected_netease_music",
+      "module": "backend/api/v1/interactions.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/music/netease/search/confirm",
+      "handler": "confirm_netease_music_search",
+      "module": "backend/api/v1/interactions.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/permissions/applications/allow_once",
+      "handler": "allow_application_once",
+      "module": "backend/api/v1/applications.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/permissions/file_operations/grant",
+      "handler": "grant_file_operations",
+      "module": "backend/api/v1/files.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/permissions/gui/allow_once",
+      "handler": "allow_gui_action_once",
+      "module": "backend/api/v1/interactions.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/permissions/network_search/grant",
+      "handler": "grant_network_search",
+      "module": "backend/api/v1/files.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/permissions/session_status",
+      "handler": "get_session_permission_status",
+      "module": "backend/api/v1/files.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/runtime/application_launches",
+      "handler": "queue_application_launch",
+      "module": "backend/api/v1/applications.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/runtime/tasks/{task_id}",
+      "handler": "get_runtime_task",
+      "module": "backend/api/v1/applications.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/security/alert_policy",
+      "handler": "get_alert_policy",
+      "module": "backend/api/v1/security_monitor.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/security/alert_policy",
+      "handler": "save_alert_policy",
+      "module": "backend/api/v1/security_monitor.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/security/application_whitelist",
+      "handler": "list_application_whitelist",
+      "module": "backend/api/v1/applications.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/security/application_whitelist/confirm",
+      "handler": "confirm_application_whitelist_change",
+      "module": "backend/api/v1/applications.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/security/application_whitelist/prepare",
+      "handler": "prepare_application_whitelist_change",
+      "module": "backend/api/v1/applications.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/security/audit_logs",
+      "handler": "delete_security_audit_logs",
+      "module": "backend/api/v1/security_monitor.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/security/audit_logs/export",
+      "handler": "export_security_audit_logs",
+      "module": "backend/api/v1/security_monitor.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/security/events",
+      "handler": "list_security_events",
+      "module": "backend/api/v1/security_monitor.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/security/events/processed",
+      "handler": "delete_processed_security_events",
+      "module": "backend/api/v1/security_monitor.py"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/security/events/{event_id}",
+      "handler": "update_security_event",
+      "module": "backend/api/v1/security_monitor.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/security/network_monitor",
+      "handler": "get_network_monitor",
+      "module": "backend/api/v1/security_monitor.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/security/packet_capture/colasoft/launch",
+      "handler": "launch_colasoft_capture",
+      "module": "backend/api/v1/packet_capture.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/security/packet_capture/history",
+      "handler": "list_packet_capture_history",
+      "module": "backend/api/v1/packet_capture.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/security/packet_capture/history/{filename}",
+      "handler": "delete_packet_capture_history",
+      "module": "backend/api/v1/packet_capture.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/security/packet_capture/interfaces",
+      "handler": "list_packet_capture_interfaces",
+      "module": "backend/api/v1/packet_capture.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/security/packet_capture/providers",
+      "handler": "get_packet_capture_providers",
+      "module": "backend/api/v1/packet_capture.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/security/packet_capture/start",
+      "handler": "start_packet_capture",
+      "module": "backend/api/v1/packet_capture.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/security/packet_capture/{capture_id}",
+      "handler": "get_packet_capture_status",
+      "module": "backend/api/v1/packet_capture.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/security/packet_capture/{capture_id}/cancel",
+      "handler": "cancel_packet_capture",
+      "module": "backend/api/v1/packet_capture.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/security/packet_capture/{capture_id}/packet/{packet_number}/raw",
+      "handler": "get_packet_capture_raw_packet",
+      "module": "backend/api/v1/packet_capture.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/security/packet_capture/{capture_id}/report",
+      "handler": "get_packet_capture_report",
+      "module": "backend/api/v1/packet_capture.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/security/real_status",
+      "handler": "get_real_security_status",
+      "module": "backend/api/v1/security_monitor.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/security/status_checks",
+      "handler": "queue_security_status_check",
+      "module": "backend/api/v1/security_monitor.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/security/status_checks/{task_id}",
+      "handler": "get_security_status_check",
+      "module": "backend/api/v1/security_monitor.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/security/status_snapshot",
+      "handler": "get_security_status_snapshot",
+      "module": "backend/api/v1/security_monitor.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/settings",
+      "handler": "get_settings",
+      "module": "backend/api/v1/control_panel.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/settings",
+      "handler": "save_settings",
+      "module": "backend/api/v1/control_panel.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/software_downloads/catalog",
+      "handler": "get_official_software_catalog",
+      "module": "backend/api/v1/software_downloads.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/software_downloads/confirm",
+      "handler": "confirm_software_download",
+      "module": "backend/api/v1/software_downloads.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/software_downloads/prepare",
+      "handler": "prepare_software_download",
+      "module": "backend/api/v1/software_downloads.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/storage/backup",
+      "handler": "download_storage_backup",
+      "module": "backend/api/v1/storage.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/storage/cleanup",
+      "handler": "cleanup_local_storage",
+      "module": "backend/api/v1/storage.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/storage/policy",
+      "handler": "update_storage_policy",
+      "module": "backend/api/v1/storage.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/storage/summary",
+      "handler": "get_storage_summary",
+      "module": "backend/api/v1/storage.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/system/applications",
+      "handler": "list_saved_applications",
+      "module": "backend/api/v1/applications.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/system/applications/manual",
+      "handler": "save_manual_application",
+      "module": "backend/api/v1/applications.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/system/applications/manual/{app_name}",
+      "handler": "remove_manual_application",
+      "module": "backend/api/v1/applications.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/system/applications/preferences",
+      "handler": "save_application_preference",
+      "module": "backend/api/v1/applications.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/system/applications/verify",
+      "handler": "verify_saved_application",
+      "module": "backend/api/v1/applications.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/system/scan_software",
+      "handler": "scan_software",
+      "module": "backend/api/v1/applications.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/system/software_scans",
+      "handler": "queue_software_scan",
+      "module": "backend/api/v1/applications.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/system/status",
+      "handler": "get_system_status",
+      "module": "backend/api/v1/platform.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/user/preferences",
+      "handler": "get_user_preferences",
+      "module": "backend/api/v1/control_panel.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/user/preferences",
+      "handler": "update_user_preferences",
+      "module": "backend/api/v1/control_panel.py"
+    },
+    {
+      "method": "GET",
+      "path": "/health",
+      "handler": "health_check",
+      "module": "backend/api/v1/platform.py"
+    }
+  ]
+}

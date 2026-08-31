@@ -1,0 +1,697 @@
+{
+  "format_version": 1,
+  "source": "backend/database/data_access.py",
+  "table_count": 10,
+  "tables": [
+    {
+      "model": "AuditLog",
+      "name": "audit_logs",
+      "columns": [
+        {
+          "name": "id",
+          "type": "Integer",
+          "options": {
+            "primary_key": "True",
+            "autoincrement": "True"
+          }
+        },
+        {
+          "name": "event_type",
+          "type": "String(50)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "event_category",
+          "type": "String(50)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "user_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "action",
+          "type": "Text",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "result",
+          "type": "String(20)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "risk_level",
+          "type": "Integer",
+          "options": {
+            "default": "1"
+          }
+        },
+        {
+          "name": "details",
+          "type": "JSON",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "created_at",
+          "type": "DateTime",
+          "options": {
+            "default": "datetime.utcnow"
+          }
+        }
+      ]
+    },
+    {
+      "model": "AutomationHistoryRecord",
+      "name": "automation_history",
+      "columns": [
+        {
+          "name": "history_id",
+          "type": "Integer",
+          "options": {
+            "primary_key": "True",
+            "autoincrement": "True"
+          }
+        },
+        {
+          "name": "task_id",
+          "type": "Integer",
+          "options": {
+            "nullable": "False",
+            "index": "True"
+          }
+        },
+        {
+          "name": "task_name",
+          "type": "String(200)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "status",
+          "type": "String(30)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "message",
+          "type": "Text",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "execution_time",
+          "type": "Float",
+          "options": {
+            "nullable": "False",
+            "default": "0.0"
+          }
+        },
+        {
+          "name": "created_at",
+          "type": "DateTime",
+          "options": {
+            "default": "datetime.utcnow"
+          }
+        }
+      ]
+    },
+    {
+      "model": "AutomationTaskRecord",
+      "name": "automation_tasks",
+      "columns": [
+        {
+          "name": "task_id",
+          "type": "Integer",
+          "options": {
+            "primary_key": "True",
+            "autoincrement": "True"
+          }
+        },
+        {
+          "name": "task_name",
+          "type": "String(200)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "actions",
+          "type": "JSON",
+          "options": {
+            "nullable": "False",
+            "default": "list"
+          }
+        },
+        {
+          "name": "cron",
+          "type": "String(100)",
+          "options": {
+            "nullable": "False",
+            "default": "'* * * * *'"
+          }
+        },
+        {
+          "name": "status",
+          "type": "String(30)",
+          "options": {
+            "nullable": "False",
+            "default": "'pending'"
+          }
+        },
+        {
+          "name": "created_at",
+          "type": "DateTime",
+          "options": {
+            "default": "datetime.utcnow"
+          }
+        },
+        {
+          "name": "updated_at",
+          "type": "DateTime",
+          "options": {
+            "default": "datetime.utcnow",
+            "onupdate": "datetime.utcnow"
+          }
+        }
+      ]
+    },
+    {
+      "model": "Interaction",
+      "name": "interactions",
+      "columns": [
+        {
+          "name": "id",
+          "type": "Integer",
+          "options": {
+            "primary_key": "True",
+            "autoincrement": "True"
+          }
+        },
+        {
+          "name": "session_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False",
+            "index": "True"
+          }
+        },
+        {
+          "name": "user_input",
+          "type": "Text",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "ai_response",
+          "type": "Text",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "intent",
+          "type": "String(100)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "entities",
+          "type": "JSON",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "quality_score",
+          "type": "Float",
+          "options": {
+            "default": "0.0"
+          }
+        },
+        {
+          "name": "created_at",
+          "type": "DateTime",
+          "options": {
+            "default": "datetime.utcnow"
+          }
+        },
+        {
+          "name": "updated_at",
+          "type": "DateTime",
+          "options": {
+            "default": "datetime.utcnow",
+            "onupdate": "datetime.utcnow"
+          }
+        }
+      ]
+    },
+    {
+      "model": "KnowledgeDocument",
+      "name": "knowledge_documents",
+      "columns": [
+        {
+          "name": "document_id",
+          "type": "Integer",
+          "options": {
+            "primary_key": "True",
+            "autoincrement": "True"
+          }
+        },
+        {
+          "name": "title",
+          "type": "String(200)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "content",
+          "type": "Text",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "tags",
+          "type": "JSON",
+          "options": {
+            "nullable": "False",
+            "default": "list"
+          }
+        },
+        {
+          "name": "enabled",
+          "type": "Boolean",
+          "options": {
+            "nullable": "False",
+            "default": "True"
+          }
+        },
+        {
+          "name": "created_at",
+          "type": "DateTime",
+          "options": {
+            "default": "datetime.utcnow"
+          }
+        },
+        {
+          "name": "updated_at",
+          "type": "DateTime",
+          "options": {
+            "default": "datetime.utcnow",
+            "onupdate": "datetime.utcnow"
+          }
+        }
+      ]
+    },
+    {
+      "model": "ModelInfo",
+      "name": "model_info",
+      "columns": [
+        {
+          "name": "model_id",
+          "type": "String(100)",
+          "options": {
+            "primary_key": "True"
+          }
+        },
+        {
+          "name": "name",
+          "type": "String(200)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "version",
+          "type": "String(50)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "model_type",
+          "type": "String(50)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "file_size",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "parameters_count",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "quantization_type",
+          "type": "String(20)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "is_active",
+          "type": "Boolean",
+          "options": {
+            "default": "False"
+          }
+        },
+        {
+          "name": "is_downloaded",
+          "type": "Boolean",
+          "options": {
+            "default": "False"
+          }
+        },
+        {
+          "name": "performance_metrics",
+          "type": "JSON",
+          "options": {
+            "default": "dict"
+          }
+        },
+        {
+          "name": "created_at",
+          "type": "DateTime",
+          "options": {
+            "default": "datetime.utcnow"
+          }
+        },
+        {
+          "name": "updated_at",
+          "type": "DateTime",
+          "options": {
+            "default": "datetime.utcnow",
+            "onupdate": "datetime.utcnow"
+          }
+        }
+      ]
+    },
+    {
+      "model": "SecurityEventRecord",
+      "name": "security_events",
+      "columns": [
+        {
+          "name": "event_id",
+          "type": "Integer",
+          "options": {
+            "primary_key": "True",
+            "autoincrement": "True"
+          }
+        },
+        {
+          "name": "event_key",
+          "type": "String(240)",
+          "options": {
+            "nullable": "False",
+            "unique": "True",
+            "index": "True"
+          }
+        },
+        {
+          "name": "category",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "severity",
+          "type": "String(16)",
+          "options": {
+            "nullable": "False",
+            "default": "'info'"
+          }
+        },
+        {
+          "name": "title",
+          "type": "String(240)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "description",
+          "type": "Text",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "status",
+          "type": "String(24)",
+          "options": {
+            "nullable": "False",
+            "default": "'open'"
+          }
+        },
+        {
+          "name": "occurrences",
+          "type": "Integer",
+          "options": {
+            "nullable": "False",
+            "default": "1"
+          }
+        },
+        {
+          "name": "evidence",
+          "type": "JSON",
+          "options": {
+            "nullable": "False",
+            "default": "dict"
+          }
+        },
+        {
+          "name": "first_seen",
+          "type": "DateTime",
+          "options": {
+            "default": "datetime.utcnow"
+          }
+        },
+        {
+          "name": "last_seen",
+          "type": "DateTime",
+          "options": {
+            "default": "datetime.utcnow"
+          }
+        }
+      ]
+    },
+    {
+      "model": "SystemSetting",
+      "name": "system_settings",
+      "columns": [
+        {
+          "name": "setting_id",
+          "type": "String(64)",
+          "options": {
+            "primary_key": "True"
+          }
+        },
+        {
+          "name": "data",
+          "type": "JSON",
+          "options": {
+            "nullable": "False",
+            "default": "dict"
+          }
+        },
+        {
+          "name": "updated_at",
+          "type": "DateTime",
+          "options": {
+            "default": "datetime.utcnow",
+            "onupdate": "datetime.utcnow"
+          }
+        }
+      ]
+    },
+    {
+      "model": "TrainingData",
+      "name": "training_data",
+      "columns": [
+        {
+          "name": "data_id",
+          "type": "String(64)",
+          "options": {
+            "primary_key": "True"
+          }
+        },
+        {
+          "name": "data_type",
+          "type": "String(50)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "input_content",
+          "type": "Text",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "expected_output",
+          "type": "Text",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "quality_score",
+          "type": "Float",
+          "options": {
+            "default": "0.0"
+          }
+        },
+        {
+          "name": "is_labeled",
+          "type": "Boolean",
+          "options": {
+            "default": "False"
+          }
+        },
+        {
+          "name": "label_source",
+          "type": "String(50)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "training_tags",
+          "type": "JSON",
+          "options": {
+            "default": "list"
+          }
+        },
+        {
+          "name": "created_at",
+          "type": "DateTime",
+          "options": {
+            "default": "datetime.utcnow"
+          }
+        }
+      ]
+    },
+    {
+      "model": "UserPreferences",
+      "name": "user_preferences",
+      "columns": [
+        {
+          "name": "user_id",
+          "type": "String(64)",
+          "options": {
+            "primary_key": "True",
+            "default": "'default'"
+          }
+        },
+        {
+          "name": "theme",
+          "type": "String(20)",
+          "options": {
+            "default": "'light'"
+          }
+        },
+        {
+          "name": "language",
+          "type": "String(10)",
+          "options": {
+            "default": "'zh-CN'"
+          }
+        },
+        {
+          "name": "voice_enabled",
+          "type": "Boolean",
+          "options": {
+            "default": "True"
+          }
+        },
+        {
+          "name": "voice_type",
+          "type": "String(50)",
+          "options": {
+            "default": "'xiaoxiao'"
+          }
+        },
+        {
+          "name": "wake_word_enabled",
+          "type": "Boolean",
+          "options": {
+            "default": "True"
+          }
+        },
+        {
+          "name": "wake_word",
+          "type": "String(50)",
+          "options": {
+            "default": "'小超'"
+          }
+        },
+        {
+          "name": "auto_update_enabled",
+          "type": "Boolean",
+          "options": {
+            "default": "True"
+          }
+        },
+        {
+          "name": "telemetry_enabled",
+          "type": "Boolean",
+          "options": {
+            "default": "False"
+          }
+        },
+        {
+          "name": "ui_preferences",
+          "type": "JSON",
+          "options": {
+            "default": "dict"
+          }
+        },
+        {
+          "name": "created_at",
+          "type": "DateTime",
+          "options": {
+            "default": "datetime.utcnow"
+          }
+        },
+        {
+          "name": "updated_at",
+          "type": "DateTime",
+          "options": {
+            "default": "datetime.utcnow",
+            "onupdate": "datetime.utcnow"
+          }
+        }
+      ]
+    }
+  ]
+}
