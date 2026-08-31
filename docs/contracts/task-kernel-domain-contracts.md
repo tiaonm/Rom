@@ -35,7 +35,7 @@
 
 ## ToolCall
 
-必需字段：`tool_call_id`、`task_id`、`step_id`、`tool_id`、`tool_version`、`input_schema_version`、`input_payload_ref`、`parameter_hash`、`resource_scope`、`risk_level`、`dry_run`、`approval_id`、`idempotency_key`、`timeout_seconds`、`worker_profile`、`status`、`started_at`、`finished_at`、`output_payload_ref`、`error_code`。
+必需字段：`tool_call_id`、`task_id`、`task_version`、`step_id`、`tool_id`、`tool_version`、`input_schema_version`、`input_payload_ref`、`parameter_hash`、`resource_scope`、`risk_level`、`dry_run`、`approval_id`、`idempotency_key`、`timeout_seconds`、`worker_profile`、`status`、`version`、`started_at`、`finished_at`、`output_payload_ref`、`error_code`。
 
 状态：`proposed`、`awaiting_approval`、`authorized`、`running`、`succeeded`、`failed`、`timed_out`、`cancelled`。
 
@@ -43,7 +43,7 @@
 
 ## Approval
 
-必需字段：`approval_id`、`task_id`、`step_id`、`tool_call_id`、`parameter_hash`、`resource_scope_hash`、`risk_level`、`decision`、`issued_by`、`issued_at`、`expires_at`、`nonce`、`consumed_at`、`revoked_at`、`reason`。
+必需字段：`approval_id`、`task_id`、`task_version`、`step_id`、`tool_call_id`、`tool_version`、`parameter_hash`、`resource_scope_hash`、`risk_level`、`decision`、`issued_by`、`issued_at`、`expires_at`、`nonce`、`version`、`consumed_at`、`revoked_at`、`reason`。
 
 决策：`pending`、`approved_once`、`denied`、`expired`、`revoked`、`consumed`。
 
