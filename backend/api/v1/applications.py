@@ -105,6 +105,8 @@ def create_application_router(
                 "message": "应用程序启动成功" if result["status"] == "running" else "应用程序启动失败",
                 "data": result, "timestamp": timestamp_provider(),
             }
+        except HTTPException:
+            raise
         except Exception as exc:
             logger.error(f"启动应用程序失败: {exc}", exc_info=True)
             raise HTTPException(status_code=500, detail=f"启动应用程序失败: {str(exc)}")

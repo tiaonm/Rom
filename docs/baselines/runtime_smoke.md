@@ -42,10 +42,19 @@ backend\.venv\Scripts\python.exe backend\tools\smoke_health.py
 
 脚本会选择空闲本地端口、启动真实后端、检查 `/health`，并在成功或失败后关闭子进程。
 
+关键 API 行为测试：
+
+```powershell
+$env:ASTRACORE_RUNTIME_SMOKE = "1"
+backend\.venv\Scripts\python.exe -m unittest backend.tests.test_runtime_api_smoke -v
+```
+
+该测试使用临时 SQLite 数据库和临时授权目录，不启动真实应用程序。它覆盖可信本地来源的令牌初始化、未授权请求拒绝、应用白名单拒绝、聊天输入校验、文件授权和越界拒绝，以及审计信息脱敏。
+
 ## 当前未覆盖
 
 - 安装包构建、安装和卸载。
-- 前端连接真实后端的端到端流程。
+- 浏览器/桌面界面的 UI 端到端流程。
 - AI 模型服务和第三方模型 API 的真实调用。
 - 需要管理员权限的 Windows 自动化操作。
 - 压力、长稳和性能基线。

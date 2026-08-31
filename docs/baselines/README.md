@@ -5,6 +5,7 @@
 - `api_routes.json`：HTTP 方法、路径、处理函数及所属模块。
 - `database_schema.json`：SQLAlchemy 表、字段类型及字段选项。
 - `runtime_smoke.md`：真实后端启动和健康检查的已验证基线。
+- `build_performance.md`：当前可确认的运行数据，以及尚待专用构建环境补齐的指标。
 
 检查基线是否仍与源码一致：
 

@@ -334,6 +334,8 @@ def create_chat_router(
                 "timestamp": get_current_timestamp()
             }
             
+        except HTTPException:
+            raise
         except Exception as e:
             logger.error(f"AI对话失败: {e}", exc_info=True)
             raise HTTPException(status_code=500, detail=f"AI对话失败: {str(e)}")
