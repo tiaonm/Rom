@@ -20,7 +20,9 @@ config_stub.settings = SimpleNamespace(
 sys.modules.setdefault("config", config_stub)
 
 from integrations.model_clients import DeepSeekClient, OllamaClient
+from models.ai_engine import AIEngine as CompatibilityAIEngine
 from runtime.local_tasks import LocalTaskRuntime
+from services.intent_engine import AIEngine
 
 
 class SourceContractTests(unittest.TestCase):
@@ -70,6 +72,30 @@ class SourceContractTests(unittest.TestCase):
         self.assertNotIn("DeepSeekClient", top_level_classes)
         self.assertNotIn("OllamaClient", top_level_classes)
         self.assertNotIn("LocalTaskRuntime", top_level_classes)
+        self.assertNotIn("AIEngine", top_level_classes)
+
+
+class IntentEngineTests(unittest.TestCase):
+    def make_engine(self, applications=None) -> AIEngine:
+        return AIEngine(
+            "unused-model-path",
+            {},
+            application_index_provider=lambda: dict(applications or {}),
+            application_preferences_provider=lambda: {"aliases": {}},
+        )
+
+    def test_legacy_import_points_to_active_implementation(self) -> None:
+        self.assertIs(AIEngine, CompatibilityAIEngine)
+
+    def test_questions_do_not_trigger_local_automation(self) -> None:
+        intent = self.make_engine().parse_intent("为什么打不开微信？")
+        self.assertEqual("unknown", intent["type"])
+
+    def test_scanned_application_can_be_resolved_without_hardcoding(self) -> None:
+        engine = self.make_engine({"自定义工具": r"C:\Tools\custom.exe"})
+        intent = engine.parse_intent("请打开自定义工具")
+        self.assertEqual("launch_app", intent["type"])
+        self.assertEqual(r"C:\Tools\custom.exe", intent["app_path"])
 
 
 class LocalTaskRuntimeTests(unittest.TestCase):
