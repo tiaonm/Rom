@@ -1,0 +1,13 @@
+# Dependencies required to start the current FastAPI backend.
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+python-multipart==0.0.6
+sqlalchemy==2.0.23
+pydantic-settings==2.1.0
+pywin32==308
+pywinauto==0.6.8
+psutil>=5.9,<7
+requests==2.31.0
+python-dotenv==1.0.0
+pillow==10.1.0
+pytesseract==0.3.13

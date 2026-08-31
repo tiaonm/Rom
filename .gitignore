@@ -1,0 +1,55 @@
+# Python caches and local environments
+__pycache__/
+*.py[cod]
+*.pyd
+*.so
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local secrets
+.env
+.env.*
+!.env.example
+
+# Backend runtime data
+backend/data/captures/
+backend/data/chat_uploads/
+backend/data/models/
+backend/data/tessdata/
+backend/data/*.db
+backend/data/*.db-*
+backend/data/application_index.json
+backend/data/application_preferences.json
+backend/logs/
+backend/static/
+logs/
+
+# Python packaging output
+backend/build/
+backend/dist/
+*.egg-info/
+
+# Frontend dependencies and build output
+frontend/node_modules/
+frontend/build/
+frontend/dist/
+frontend/release/
+frontend/.vite/
+
+# Desktop backend sidecars are reproducible release artifacts, not source.
+frontend/desktop/backend/AstraCoreBackend/
+frontend/src-tauri/binaries/
+
+# Rust/Tauri build output
+frontend/src-tauri/target/
+frontend/src-tauri/gen/
+
+# Editors and operating-system files
+.idea/
+.vscode/
+*.swp
+*.tmp
+Thumbs.db

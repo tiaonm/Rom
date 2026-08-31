@@ -1,0 +1,124 @@
+/* Keep the security radar surface consistent with the other light workspaces. */
+.monitor-workspace .security-console--radar,
+.monitor-workspace .packet-lab,
+.monitor-workspace .system-observatory {
+  border: 1px solid #eef1f4;
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 10px 32px rgba(33, 56, 86, .035);
+  overflow: hidden;
+}
+
+@media (max-width: 700px) {
+  .monitor-workspace .security-console--radar,
+  .monitor-workspace .packet-lab,
+  .monitor-workspace .system-observatory { border-radius: 14px; }
+}
+
+/* The three observability views share one compact primary navigation row. */
+.monitor-workspace .security-console__tabs,
+.monitor-workspace .network-topology-console__tabs,
+.monitor-workspace .system-observatory__tabs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 72px;
+  margin: 0;
+  padding: 13px 24px;
+  border-bottom: 1px solid #e9edf2;
+  background: linear-gradient(180deg, #ffffff 0%, #fdfefe 100%);
+}
+
+.monitor-workspace .security-console__tabs button,
+.monitor-workspace .network-topology-console__tabs button,
+.monitor-workspace .system-observatory__tabs button {
+  min-width: 116px;
+  padding: 10px 24px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  color: #9aaabc;
+  background: transparent;
+  font-size: 15px;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: color .18s ease, border-color .18s ease, background-color .18s ease, box-shadow .18s ease;
+}
+
+.monitor-workspace .security-console__tabs button:hover,
+.monitor-workspace .network-topology-console__tabs button:hover,
+.monitor-workspace .system-observatory__tabs button:hover {
+  color: #c68f25;
+  background: #fffbf3;
+}
+
+.monitor-workspace .security-console__tabs button.is-active,
+.monitor-workspace .network-topology-console__tabs button.is-active,
+.monitor-workspace .system-observatory__tabs button.is-active {
+  border-color: #f0dfb9;
+  color: #c78f24;
+  background: #fffaf0;
+  box-shadow: 0 5px 16px rgba(198, 143, 37, .08);
+}
+
+/* Keep page cards away from the clipped rounded shell on both sides. */
+.monitor-workspace .security-radar-layout,
+.monitor-workspace .network-topology-console__layout {
+  box-sizing: border-box;
+  width: 100%;
+  padding-right: 24px;
+  padding-left: 24px;
+}
+
+/* Leave a readable gutter between audit results and their inner scrollbar. */
+.monitor-workspace .security-console--radar .security-console__audit-list {
+  box-sizing: border-box;
+  padding-right: 12px;
+  scrollbar-gutter: stable;
+}
+
+/* A legacy inset rule retained a translate transform and pulled this copy
+   outside the topology card. Anchor it symmetrically inside the canvas. */
+.monitor-workspace .topology-map-card__empty {
+  right: 10%;
+  bottom: 12%;
+  left: 10%;
+  width: auto;
+  transform: none;
+}
+
+@media (max-width: 1180px) {
+  .monitor-workspace .security-radar-layout,
+  .monitor-workspace .network-topology-console__layout {
+    padding-right: 18px;
+    padding-left: 18px;
+  }
+}
+
+@media (max-width: 700px) {
+  .monitor-workspace .security-console__tabs,
+  .monitor-workspace .network-topology-console__tabs,
+  .monitor-workspace .system-observatory__tabs {
+    min-height: 62px;
+    overflow-x: auto;
+    padding: 10px 12px;
+  }
+
+  .monitor-workspace .security-console__tabs button,
+  .monitor-workspace .network-topology-console__tabs button,
+  .monitor-workspace .system-observatory__tabs button {
+    min-width: 96px;
+    flex: 0 0 auto;
+    padding: 8px 16px;
+    font-size: 14px;
+  }
+
+  .monitor-workspace .security-radar-layout,
+  .monitor-workspace .network-topology-console__layout {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  .monitor-workspace .security-console--radar .security-console__audit-list {
+    padding-right: 8px;
+  }
+}

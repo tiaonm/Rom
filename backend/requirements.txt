@@ -1,0 +1,39 @@
+﻿# Web框架
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+websockets==12.0
+python-multipart==0.0.6
+
+# AI/ML库
+torch==2.5.1
+transformers==4.35.2
+accelerate==0.24.1
+bitsandbytes==0.41.1
+peft==0.6.2
+trl==0.7.4
+sentence-transformers==2.2.2
+
+# 数据库（仅保留需pip安装的，sqlite3内置）
+sqlalchemy==2.0.23
+alembic==1.12.1
+pymysql==1.1.0
+# cx_Oracle==8.3.0  # 若无Oracle数据库，注释/删除
+
+# Windows自动化（适配Python 3.12）
+pywin32==308
+pywinauto==0.6.8
+psutil>=5.9,<7
+
+# 图像处理
+opencv-python==4.8.1.78
+pillow==10.1.0
+pytesseract==0.3.13
+
+# 网络请求
+requests==2.31.0
+
+# 配置管理
+python-dotenv==1.0.0
+pydantic-settings==2.1.0
+vosk==0.3.45
+jieba==0.42.1

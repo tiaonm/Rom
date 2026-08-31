@@ -1,0 +1,12 @@
+[package]
+name = "astracore_control"
+version = "1.0.2"
+description = "星枢智控本地任务自动化与安全审计平台"
+authors = ["AstraCore"]
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
