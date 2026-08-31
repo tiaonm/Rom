@@ -758,7 +758,9 @@ tests/
 - `docs/architecture/perception-contract.md`
 - `docs/architecture/device-contract.md`
 - `docs/architecture/migration-plan.md`
-- `docs/adr/ADR-001-modular-monolith.md` 至 `ADR-007-physical-safety-boundary.md`
+- ADR-001～007 的决策摘要见本文第 4 节，正式记录后续补齐。
+- `docs/adr/ADR-008-90-day-mvp-boundary.md` 至 `ADR-014-deterministic-physical-safety.md`
+- `docs/contracts/task-kernel-domain-contracts.md`
 
 ## 附录 B：Definition of Done
 
