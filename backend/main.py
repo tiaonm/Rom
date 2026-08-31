@@ -11,16 +11,10 @@ import logging
 import os
 import sys
 import time
-import socket
 from datetime import datetime, timezone
-import shlex
 import re
 import json
-import csv
-import io
-import ipaddress
 import hashlib
-import ctypes
 import secrets
 import shutil
 import subprocess
@@ -30,13 +24,12 @@ import webbrowser
 from contextlib import asynccontextmanager
 from typing import Optional, Dict, Any, List
 from pathlib import Path
-from collections import Counter, deque
 
 import uvicorn
 import requests
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -46,15 +39,18 @@ from api.v1.automation import create_automation_router
 from api.v1.chat import create_chat_router
 from api.v1.control_panel import create_control_panel_router
 from api.v1.files import create_file_router
+from api.v1.interactions import create_interaction_router
 from api.v1.software_downloads import create_software_download_router
 from api.v1.security_monitor import create_security_monitor_router
 from api.v1.packet_capture import create_packet_capture_router
+from api.v1.platform import create_platform_router
 from api.v1.storage import create_storage_router
 from database.data_access import DataAccess
 from services.automation_skills import compile_supported_workflow, list_skills, list_workflow_templates, normalize_application_name
 from services.automation_facade import WindowsAutomationService
 from services.intent_engine import AIEngine
 from services.security_sandbox import SecurityConfig, SecuritySandbox
+from services.security_status import create_security_status_reader
 from services.storage_service import StorageService
 from integrations.model_clients import DeepSeekClient
 from runtime.local_tasks import LocalTaskRuntime
@@ -123,7 +119,7 @@ def _is_allowed_frontend_origin(request: Request) -> bool:
 
 
 local_task_runtime = LocalTaskRuntime(
-    security_status_provider=lambda days: get_real_security_status(days),
+    security_status_provider=lambda days: security_status_reader(days),
     windows_automation_provider=lambda: windows_automation,
     security_sandbox_provider=lambda: security_sandbox,
 )
@@ -347,10 +343,6 @@ def resolve_persistently_allowed_application(application: str) -> str:
     """Use the stored exact path after a hash-verified whitelist lookup."""
     entry = get_persistently_allowed_application(application)
     return entry["path"] if entry else application
-
-
-class GuiPermissionRequest(BaseModel):
-    session_id: str
 
 
 def _is_within(path: Path, root: Path) -> bool:
@@ -795,6 +787,17 @@ def parse_windows_timestamp(value: Any) -> Optional[datetime]:
         return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
     except (TypeError, ValueError):
         return None
+
+
+security_status_reader = create_security_status_reader(
+    data_access_provider=lambda: data_access,
+    security_sandbox_provider=lambda: security_sandbox,
+    get_security_alert_policy=get_security_alert_policy,
+    read_powershell_json=read_powershell_json,
+    parse_windows_timestamp=parse_windows_timestamp,
+    upsert_local_security_events=upsert_local_security_events,
+    timestamp_provider=get_current_timestamp,
+)
 
 
 def record_chat_automation(intent: Dict[str, Any]) -> None:
@@ -1326,26 +1329,6 @@ app.add_middleware(
 )
 
 
-@app.get("/api/v1/auth/bootstrap")
-async def bootstrap_local_control(request: Request):
-    """Return this process's ephemeral token to the trusted local renderer.
-
-    This endpoint deliberately accepts neither arbitrary origins nor remote
-    clients.  The token is only a browser-to-local-service boundary; native
-    malware running as the same Windows user is outside that boundary and is
-    addressed separately through least privilege and Windows isolation.
-    """
-    if not _is_loopback_request(request) or not _is_allowed_frontend_origin(request):
-        raise HTTPException(status_code=403, detail="仅允许本机桌面界面初始化本地控制会话")
-    return JSONResponse(
-        content={"code": 200, "data": {
-            "token": LOCAL_CONTROL_TOKEN,
-            "session_id": LOCAL_CONTROL_SESSION_ID,
-        }},
-        headers={"Cache-Control": "no-store", "Pragma": "no-cache"},
-    )
-
-
 @app.middleware("http")
 async def require_local_control_token(request: Request, call_next):
     """Keep the local API loopback-only and authorize mutations plus sensitive reads.
@@ -1490,141 +1473,6 @@ async def global_exception_handler(request: Request, exc: Exception):
 
 
 # 基础健康检查接口
-@app.get("/")
-async def root():
-    """根路径健康检查"""
-    return {
-        "code": 200,
-        "message": "超控智能助手后端服务运行正常",
-        "data": {
-            "service": "chao-kong-backend",
-            "version": "1.0.0",
-            "status": "running",
-            "admin_rights": is_admin(),
-            "python_version": sys.version,
-            "dependencies": {
-                "psutil": psutil.__version__,
-                "pywinauto": pywinauto.__version__ if hasattr(pywinauto, '__version__') else "unknown"
-            }
-        },
-        "timestamp": get_current_timestamp()
-    }
-
-
-@app.get("/health")
-async def health_check():
-    """健康检查接口"""
-    services_status = {
-        "database": data_access is not None,
-        "ai_engine": ai_engine is not None,
-        "windows_automation": windows_automation is not None,
-        "security_sandbox": security_sandbox is not None
-    }
-    
-    return {
-        "code": 200,
-        "message": "服务状态检查完成",
-        "data": {
-            "status": "healthy" if all(services_status.values()) else "degraded",
-            "services": services_status,
-            "admin_rights": is_admin()
-        },
-        "timestamp": get_current_timestamp()
-    }
-
-
-@app.post("/api/v1/permissions/gui/allow_once")
-async def allow_gui_action_once(request: GuiPermissionRequest):
-    plan = pending_gui_actions.pop(request.session_id, None)
-    if not plan:
-        raise HTTPException(status_code=400, detail="没有待确认的界面自动化操作")
-    started_at = time.perf_counter()
-    result = execute_confirmed_gui_action(plan)
-    success = result.get("status") == "success"
-    if security_sandbox:
-        security_sandbox.audit_operation("gui_automation", success, result.get("message") or result.get("error", "GUI 自动化失败"))
-    record_file_automation(
-        f"GUI 自动化：{plan['action']} {plan['window']}",
-        {"type": "gui_automation", "plan": {key: value for key, value in plan.items() if key != "text"}},
-        "success" if success else "failed",
-        result.get("message") or result.get("error", "GUI 自动化失败"),
-        started_at,
-    )
-    if not success:
-        raise HTTPException(status_code=500, detail=result.get("error", "GUI 自动化失败"))
-    return {"code": 200, "message": result["message"], "data": {"action": plan["action"], "window": plan["window"]}}
-
-
-@app.post("/api/v1/music/netease/search/confirm")
-async def confirm_netease_music_search(request: dict):
-    """Run a previously confirmed NetEase search and return only visible candidate labels."""
-    session_id = str(request.get("session_id", ""))
-    token = str(request.get("confirmation_token", ""))
-    pending = pending_music_searches.get(session_id)
-    if not pending or pending.get("token") != token:
-        raise HTTPException(status_code=404, detail="音乐搜索确认已失效，请重新输入搜索指令")
-    if time.time() - pending["created_at"] > 300:
-        raise HTTPException(status_code=410, detail="音乐搜索确认已超过 5 分钟，请重新输入指令")
-    started_at = time.perf_counter()
-    try:
-        candidates = await asyncio.to_thread(search_netease_music, pending["query"])
-        # Consume the one-time token only after the search succeeds.  This
-        # permits a retry when the application was still starting, while the
-        # frontend independently prevents accidental double submissions.
-        pending_music_searches.pop(session_id, None)
-        pending_music_results[session_id] = {
-            "candidates": candidates,
-            "created_at": time.time(),
-        }
-        if security_sandbox:
-            security_sandbox.audit_operation(
-                "netease_music_search", True, f"网易云搜索已返回 {len(candidates)} 个本机可见候选项",
-                {"result_count": len(candidates)},
-            )
-        record_music_automation("success", f"网易云搜索完成，返回 {len(candidates)} 个候选项", started_at)
-        return {"code": 200, "message": "已读取候选结果，请选择要播放的版本", "data": {"candidates": candidates}}
-    except Exception as exc:
-        failure_stage = getattr(exc, "stage", "未知步骤")
-        logger.exception("网易云搜索失败（步骤：%s）", failure_stage)
-        if security_sandbox:
-            security_sandbox.audit_operation(
-                "netease_music_search", False, f"网易云搜索未完成：{failure_stage}",
-                {"error_type": type(exc).__name__, "failure_stage": failure_stage},
-            )
-        record_music_automation("failed", f"网易云搜索未完成：{failure_stage}", started_at)
-        raise HTTPException(status_code=502, detail=f"{failure_stage}失败：{exc}")
-
-
-@app.post("/api/v1/music/netease/play")
-async def play_selected_netease_music(request: dict):
-    """Play exactly one candidate the user selected in the current browser session."""
-    session_id = str(request.get("session_id", ""))
-    index = request.get("index")
-    try:
-        index = int(index)
-    except (TypeError, ValueError):
-        raise HTTPException(status_code=400, detail="请选择有效的歌曲序号")
-    pending = pending_music_results.pop(session_id, None)
-    if not pending or time.time() - pending["created_at"] > 300:
-        raise HTTPException(status_code=404, detail="候选结果已失效，请重新搜索")
-    candidates = pending["candidates"]
-    selected = next((item for item in candidates if item["index"] == index), None)
-    if not selected:
-        raise HTTPException(status_code=400, detail="所选歌曲不在本次候选结果中")
-    started_at = time.perf_counter()
-    try:
-        await asyncio.to_thread(play_netease_candidate, selected["title"])
-        if security_sandbox:
-            security_sandbox.audit_operation("netease_music_play", True, "已播放用户在本次候选结果中选择的歌曲")
-        record_music_automation("success", "已播放用户选择的网易云候选歌曲", started_at)
-        return {"code": 200, "message": "已请求网易云播放你选择的版本"}
-    except Exception as exc:
-        if security_sandbox:
-            security_sandbox.audit_operation("netease_music_play", False, "网易云播放操作未完成", {"error_type": type(exc).__name__})
-        record_music_automation("failed", "网易云播放操作未完成", started_at)
-        raise HTTPException(status_code=502, detail=str(exc))
-
-
 def build_chat_execution_report(response: str, model_name: str, intent: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Return a UI-safe distinction between text, planning and verified execution.
 
@@ -1732,260 +1580,43 @@ def build_local_knowledge_context(query: str) -> tuple[str, List[Dict[str, Any]]
 
 
 # AI 对话附件与历史接口。图片只保存到本机运行数据目录，OCR 默认调用本地 Tesseract。
-@app.post("/api/v1/commands/execute")
-async def execute_command(request: dict):
-    """执行系统命令"""
-    try:
-        command = request.get("command")
-        timeout = request.get("timeout", 30)
-        session_id = request.get("session_id", "default")
-        
-        if not command:
-            raise HTTPException(status_code=400, detail="命令不能为空")
-        
-        # 检查命令安全性
-        if not security_sandbox.check_command_safety(command):
-            raise HTTPException(status_code=403, detail=f"命令不在白名单中：{command}")
-        
-        # 执行命令
-        result = windows_automation.execute_command(command, timeout)
-        
-        # 审计日志
-        security_sandbox.audit_operation(
-            "command_execution",
-            result.exit_code == 0,
-            # Never retain the full command line: it may contain a path,
-            # argument or credential supplied by the user.  The executable
-            # name and result are sufficient for an audit trail.
-            f"执行受控命令：{os.path.basename(str(command).strip().split()[0])}，退出码：{result.exit_code}",
-            {
-                "command_name": os.path.basename(str(command).strip().split()[0]),
-                "exit_code": result.exit_code,
-                "duration_ms": round(result.execution_time * 1000, 2),
-            },
-        )
-        
-        return {
-            "code": 200,
-            "message": "命令执行成功",
-            "data": {
-                "command_id": f"cmd_{session_id}_{int(time.time())}",
-                "status": "completed",
-                "exit_code": result.exit_code,
-                "stdout": result.stdout,
-                "stderr": result.stderr,
-                "execution_time": result.execution_time
-            },
-            "timestamp": get_current_timestamp()
-        }
-        
-    except Exception as e:
-        logger.error(f"命令执行失败: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"命令执行失败: {str(e)}")
-
-
-# 系统信息接口
-@app.get("/api/v1/system/status")
-async def get_system_status():
-    """获取系统状态"""
-    try:
-        system_info = windows_automation.get_system_info()
-        security_status = security_sandbox.get_security_status()
-        
-        return {
-            "code": 200,
-            "message": "success",
-            "data": {
-                "system_info": system_info,
-                "security_status": security_status,
-                "service_status": {
-                    "api_server": "running",
-                    "ai_engine": "running" if ai_engine else "stopped",
-                    "automation_service": "running" if windows_automation else "stopped",
-                    "security_service": "running" if security_sandbox else "stopped"
-                },
-                "admin_rights": is_admin()
-            },
-            "timestamp": get_current_timestamp()
-        }
-        
-    except Exception as e:
-        logger.error(f"获取系统状态失败: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"获取系统状态失败: {str(e)}")
-
-
-@app.get("/api/v1/security/real_status")
-async def get_real_security_status(days: int = 1):
-    """Read Windows protection state and this app's audit log without changing any setting."""
-    alert_policy = get_security_alert_policy()
-    if days not in {1, 3, 7, 30, 180, 365}:
-        raise HTTPException(status_code=400, detail="不支持的审计时间范围")
-    defender = read_powershell_json(
-        "Get-MpComputerStatus | Select-Object AMServiceEnabled,AntivirusEnabled,RealTimeProtectionEnabled,BehaviorMonitorEnabled,IoavProtectionEnabled,NISEnabled,AntivirusSignatureLastUpdated,AntivirusSignatureVersion,QuickScanStartTime,FullScanStartTime | ConvertTo-Json -Compress"
-    )
-    firewall_profiles = read_powershell_json(
-        "Get-NetFirewallProfile | Select-Object Name,Enabled,DefaultInboundAction,DefaultOutboundAction,NotifyOnListen | ConvertTo-Json -Compress"
-    )
-    updates = read_powershell_json(
-        "Get-HotFix | Measure-Object | Select-Object Count | ConvertTo-Json -Compress"
-    )
-    pending_updates = read_powershell_json(
-        "$session = New-Object -ComObject Microsoft.Update.Session; $result = $session.CreateUpdateSearcher().Search('IsInstalled=0 and Type=\"Software\"'); [PSCustomObject]@{ PendingCount=$result.Updates.Count; Titles=@($result.Updates | Select-Object -First 10 -ExpandProperty Title) } | ConvertTo-Json -Compress"
-    )
-    uac = read_powershell_json(
-        "Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System' | Select-Object EnableLUA | ConvertTo-Json -Compress"
-    )
-    secure_boot = read_powershell_json("try { [PSCustomObject]@{ Supported=$true; Enabled=[bool](Confirm-SecureBootUEFI) } | ConvertTo-Json -Compress } catch { [PSCustomObject]@{ Supported=$false; Enabled=$false } | ConvertTo-Json -Compress }")
-    bitlocker = read_powershell_json("Get-BitLockerVolume | Select-Object MountPoint,VolumeStatus,ProtectionStatus,EncryptionPercentage | ConvertTo-Json -Compress")
-    defender_events = read_powershell_json("Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-Windows Defender/Operational'; StartTime=(Get-Date).AddDays(-1)} -MaxEvents 15 -ErrorAction SilentlyContinue | Select-Object TimeCreated,Id,LevelDisplayName,ProviderName,Message | ConvertTo-Json -Compress")
-
-    profiles = firewall_profiles if isinstance(firewall_profiles, list) else ([firewall_profiles] if firewall_profiles else [])
-    firewall_enabled = bool(profiles) and all(bool(item.get("Enabled")) for item in profiles)
-    antivirus_enabled = bool(defender and defender.get("AntivirusEnabled"))
-    realtime_enabled = bool(defender and defender.get("RealTimeProtectionEnabled"))
-    uac_enabled = bool(uac and uac.get("EnableLUA"))
-    secure_boot_enabled = bool(secure_boot and secure_boot.get("Supported") and secure_boot.get("Enabled"))
-    score_evidence = [
-        {"name": "Windows Defender", "enabled": antivirus_enabled, "weight": 25},
-        {"name": "实时防护", "enabled": realtime_enabled, "weight": 25},
-        {"name": "Windows 防火墙", "enabled": firewall_enabled, "weight": 20},
-        {"name": "UAC", "enabled": uac_enabled, "weight": 10},
-        {"name": "安全启动", "enabled": secure_boot_enabled, "weight": 10},
-        {"name": "本程序安全沙箱", "enabled": bool(security_sandbox and security_sandbox.config.sandbox_enabled), "weight": 10},
-    ]
-    score = sum(item["weight"] for item in score_evidence if item["enabled"])
-
-    baseline_events = []
-    # Do not turn an unavailable privileged query into a false security incident.
-    # Only a successfully read, explicitly disabled control becomes an event.
-    for name, available, enabled, severity, key in [
-        ("Windows Defender 防病毒", defender is not None, antivirus_enabled, "high", "defender_antivirus_disabled"),
-        ("Windows Defender 实时防护", defender is not None, realtime_enabled, "high", "defender_realtime_disabled"),
-        ("Windows 防火墙", bool(profiles), firewall_enabled, "high", "firewall_disabled"),
-        ("UAC 用户帐户控制", uac is not None, uac_enabled, "medium", "uac_disabled"),
-    ]:
-        if available and not enabled:
-            baseline_events.append({
-                "event_key": f"baseline:{key}", "category": "baseline", "severity": severity,
-                "title": f"{name}未启用或无法确认", "description": f"当前无法确认{name}处于启用状态，请检查系统设置或以管理员身份运行本地服务。",
-                "evidence": {"control": name, "enabled": False},
-            })
-    signature_time = parse_windows_timestamp(defender.get("AntivirusSignatureLastUpdated") if defender else None)
-    signature_age_days = round((datetime.now(timezone.utc) - signature_time).total_seconds() / 86400, 1) if signature_time else None
-    if signature_age_days is not None and signature_age_days > alert_policy["signature_stale_days"]:
-        baseline_events.append({
-            "event_key": "maintenance:defender_signature_stale", "category": "maintenance", "severity": "medium",
-            "title": f"Defender 病毒库超过 {alert_policy['signature_stale_days']} 天未更新", "description": f"当前签名距最近更新时间约 {signature_age_days} 天，建议检查网络连接后更新 Windows 安全中心。",
-            "evidence": {"signature_age_days": signature_age_days, "signature_version": defender.get("AntivirusSignatureVersion")},
-        })
-    pending_count = int(pending_updates.get("PendingCount", 0)) if isinstance(pending_updates, dict) else 0
-    if pending_count >= alert_policy["pending_updates_warning_threshold"]:
-        baseline_events.append({
-            "event_key": "maintenance:windows_updates_pending", "category": "maintenance", "severity": "medium",
-            "title": f"Windows 有 {pending_count} 项待安装更新", "description": "待安装更新通常不是入侵事件，但可能包含安全修复；建议在合适时间通过 Windows Update 完成更新。",
-            "evidence": {"pending_update_count": pending_count, "titles": (pending_updates.get("Titles") or [])[:10]},
-        })
-    for event in (defender_events if isinstance(defender_events, list) else ([defender_events] if defender_events else [])) if alert_policy["monitor_defender_events"] else []:
-        event_time = str(event.get("TimeCreated", ""))
-        event_id = event.get("Id", "unknown")
-        level = str(event.get("LevelDisplayName", "Information"))
-        severity = "high" if level.lower() in {"error", "critical"} else "medium" if level.lower() == "warning" else "info"
-        description = re.sub(r"\s+", " ", str(event.get("Message", "Windows Defender 事件"))).strip()[:500]
-        baseline_events.append({
-            "event_key": f"defender_event:{event_id}:{event_time}", "category": "defender", "severity": severity,
-            "title": f"Defender 事件 {event_id} · {level}", "description": description or "Windows Defender 记录了一条事件。",
-            "evidence": {"event_id": event_id, "provider": event.get("ProviderName"), "event_time": event_time},
-        })
-    upsert_local_security_events(baseline_events)
-
-    audit_events = []
-    if data_access:
-        for event in data_access.get_audit_logs(100, days=days):
-            audit_events.append({
-                "id": event["id"],
-                "type": event["event_type"],
-                "success": event["result"] == "success",
-                "message": event["action"],
-                "timestamp": event["created_at"],
-                "details": event.get("details", {}),
-            })
-    elif security_sandbox:
-        for index, event in enumerate(reversed(security_sandbox.audit_log[-50:]), start=1):
-            audit_events.append({
-                "id": index,
-                "type": event.get("type", "operation"),
-                "success": bool(event.get("success")),
-                "message": event.get("message", ""),
-                "timestamp": event.get("timestamp"),
-            })
-
-    return {
-        "code": 200,
-        "message": "读取真实安全状态成功",
-        "data": {
-            "score": score,
-            "defender": {
-                "available": defender is not None,
-                "antivirus_enabled": antivirus_enabled,
-                "realtime_enabled": realtime_enabled,
-                "behavior_monitor_enabled": bool(defender and defender.get("BehaviorMonitorEnabled")),
-                "download_protection_enabled": bool(defender and defender.get("IoavProtectionEnabled")),
-                "network_inspection_enabled": bool(defender and defender.get("NISEnabled")),
-                "signature_updated": defender.get("AntivirusSignatureLastUpdated") if defender else None,
-                "signature_version": defender.get("AntivirusSignatureVersion") if defender else None,
-                "quick_scan_started": defender.get("QuickScanStartTime") if defender else None,
-                "full_scan_started": defender.get("FullScanStartTime") if defender else None,
-            },
-            "firewall": {"available": bool(profiles), "enabled": firewall_enabled, "profiles": profiles},
-            "uac": {"available": uac is not None, "enabled": uac_enabled},
-            "secure_boot": {"available": secure_boot is not None and bool(secure_boot.get("Supported")), "enabled": secure_boot_enabled},
-            "bitlocker": {"available": bitlocker is not None, "volumes": bitlocker if isinstance(bitlocker, list) else ([bitlocker] if bitlocker else [])},
-            "updates": {"available": updates is not None, "installed_count": updates.get("Count") if updates else None, "pending_available": pending_updates is not None, "pending_count": pending_count, "pending_titles": (pending_updates.get("Titles") or [])[:10] if isinstance(pending_updates, dict) else []},
-            "alert_policy": alert_policy,
-            "score_evidence": score_evidence,
-            "defender_events": defender_events if isinstance(defender_events, list) else ([defender_events] if defender_events else []),
-            "security_events": data_access.get_security_events(100) if data_access else [],
-            "sandbox": security_sandbox.get_security_status() if security_sandbox else {},
-            "audit_events": audit_events,
-            "checked_at": get_current_timestamp(),
-        },
-    }
-
-
-@app.delete("/api/v1/security/audit_logs")
-async def delete_security_audit_logs(days: int = 1):
-    if days not in {1, 3, 7, 30, 180, 365}:
-        raise HTTPException(status_code=400, detail="不支持的审计时间范围")
-    if not data_access:
-        raise HTTPException(status_code=503, detail="数据库尚未初始化")
-    deleted = data_access.delete_audit_logs(days)
-    return {"code": 200, "message": f"已删除最近 {days} 天的审计记录", "data": {"deleted": deleted}}
-
-
-@app.get("/api/v1/security/audit_logs/export")
-async def export_security_audit_logs(days: int = 1):
-    """导出当前筛选范围内的本程序审计记录为 UTF-8 CSV。"""
-    if days not in {1, 3, 7, 30, 180, 365}:
-        raise HTTPException(status_code=400, detail="不支持的审计时间范围")
-    if not data_access:
-        raise HTTPException(status_code=503, detail="数据库尚未初始化")
-    output = io.StringIO()
-    writer = csv.writer(output)
-    writer.writerow(["编号", "时间", "操作类型", "结果", "说明", "技术详情"])
-    for event in data_access.get_audit_logs(1000, days=days):
-        writer.writerow([
-            event.get("id"), event.get("created_at"), event.get("event_type"), event.get("result"),
-            event.get("action"), json.dumps(event.get("details", {}), ensure_ascii=False),
-        ])
-    filename = f"astracore-audit-{days}days.csv"
-    return Response(
-        content="\ufeff" + output.getvalue(),
-        media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )
-
-
 app.include_router(create_storage_router(storage_service))
+
+
+app.include_router(
+    create_platform_router(
+        local_control_token=LOCAL_CONTROL_TOKEN,
+        local_control_session_id=LOCAL_CONTROL_SESSION_ID,
+        is_loopback_request=_is_loopback_request,
+        is_allowed_frontend_origin=_is_allowed_frontend_origin,
+        data_access_provider=lambda: data_access,
+        ai_engine_provider=lambda: ai_engine,
+        windows_automation_provider=lambda: windows_automation,
+        security_sandbox_provider=lambda: security_sandbox,
+        is_admin=is_admin,
+        timestamp_provider=get_current_timestamp,
+        psutil=psutil,
+        pywinauto=pywinauto,
+        logger=logger,
+    )
+)
+
+
+
+
+app.include_router(
+    create_interaction_router(
+        security_sandbox_provider=lambda: security_sandbox,
+        execute_confirmed_gui_action=execute_confirmed_gui_action,
+        record_file_automation=record_file_automation,
+        search_netease_music=search_netease_music,
+        play_netease_candidate=play_netease_candidate,
+        record_music_automation=record_music_automation,
+        logger=logger,
+    )
+)
+
+
 
 
 app.include_router(
@@ -2052,6 +1683,7 @@ app.include_router(
         local_task_runtime=local_task_runtime,
         data_access_provider=lambda: data_access,
         security_sandbox_provider=lambda: security_sandbox,
+        real_security_status_reader=security_status_reader,
         get_security_alert_policy=get_security_alert_policy,
         validate_security_alert_policy=validate_security_alert_policy,
         upsert_local_security_events=upsert_local_security_events,

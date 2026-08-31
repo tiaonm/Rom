@@ -1,11 +1,15 @@
 """Security status cache, incident, policy, and connection-metadata API."""
 
 from collections import Counter, deque
+import csv
+import io
 import ipaddress
+import json
 import time
 from typing import Any, Callable, Dict, Optional
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import Response
 
 
 class _ProviderProxy:
@@ -35,6 +39,7 @@ def create_security_monitor_router(
     local_task_runtime: Any,
     data_access_provider: Callable[[], Any],
     security_sandbox_provider: Callable[[], Any],
+    real_security_status_reader: Callable[[int], Any],
     get_security_alert_policy: Callable[[], Dict[str, Any]],
     validate_security_alert_policy: Callable[[Dict[str, Any]], Dict[str, Any]],
     upsert_local_security_events: Callable[[list[Dict[str, Any]]], None],
@@ -46,6 +51,10 @@ def create_security_monitor_router(
     data_access = _ProviderProxy(data_access_provider)
     security_sandbox = _ProviderProxy(security_sandbox_provider)
     get_current_timestamp = timestamp_provider
+
+    @router.get("/api/v1/security/real_status")
+    async def get_real_security_status(days: int = 1):
+        return await real_security_status_reader(days)
 
     @router.get("/api/v1/security/status_snapshot")
     async def get_security_status_snapshot(days: int = 1):
@@ -308,5 +317,35 @@ def create_security_monitor_router(
         }}
 
 
+
+    @router.delete("/api/v1/security/audit_logs")
+    async def delete_security_audit_logs(days: int = 1):
+        if days not in {1, 3, 7, 30, 180, 365}:
+            raise HTTPException(status_code=400, detail="不支持的审计时间范围")
+        if not data_access:
+            raise HTTPException(status_code=503, detail="数据库尚未初始化")
+        deleted = data_access.delete_audit_logs(days)
+        return {"code": 200, "message": f"已删除最近 {days} 天的审计记录", "data": {"deleted": deleted}}
+
+    @router.get("/api/v1/security/audit_logs/export")
+    async def export_security_audit_logs(days: int = 1):
+        if days not in {1, 3, 7, 30, 180, 365}:
+            raise HTTPException(status_code=400, detail="不支持的审计时间范围")
+        if not data_access:
+            raise HTTPException(status_code=503, detail="数据库尚未初始化")
+        output = io.StringIO()
+        writer = csv.writer(output)
+        writer.writerow(["编号", "时间", "操作类型", "结果", "说明", "技术详情"])
+        for event in data_access.get_audit_logs(1000, days=days):
+            writer.writerow([
+                event.get("id"), event.get("created_at"), event.get("event_type"), event.get("result"),
+                event.get("action"), json.dumps(event.get("details", {}), ensure_ascii=False),
+            ])
+        filename = f"astracore-audit-{days}days.csv"
+        return Response(
+            content="\ufeff" + output.getvalue(),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
 
     return router
