@@ -44,6 +44,7 @@ from config import settings
 from api.v1.applications import create_application_router
 from api.v1.control_panel import create_control_panel_router
 from api.v1.files import create_file_router
+from api.v1.software_downloads import create_software_download_router
 from api.v1.storage import create_storage_router
 from database.data_access import DataAccess
 from services.automation_skills import compile_supported_workflow, list_skills, list_workflow_templates, normalize_application_name
@@ -2098,63 +2099,6 @@ async def execute_command(request: dict):
         raise HTTPException(status_code=500, detail=f"命令执行失败: {str(e)}")
 
 
-@app.get("/api/v1/software_downloads/catalog")
-async def get_official_software_catalog():
-    """返回可下载软件的官方白名单；下载功能不暴露任意 URL 输入。"""
-    return {"code": 200, "message": "官方软件目录", "data": [
-        {"id": key, "name": item["name"], "publisher": item["publisher"], "source": urllib.parse.urlparse(item["url"]).netloc}
-        for key, item in OFFICIAL_SOFTWARE_CATALOG.items()
-    ]}
-
-
-@app.post("/api/v1/software_downloads/prepare")
-async def prepare_software_download(request: dict):
-    software_id = str(request.get("software_id", "")).strip()
-    item = OFFICIAL_SOFTWARE_CATALOG.get(software_id)
-    if not item:
-        raise HTTPException(status_code=404, detail="该软件不在官方软件下载白名单中")
-    token = secrets.token_urlsafe(24)
-    download_dir = Path.home() / "Downloads"
-    pending_software_downloads[token] = {"software_id": software_id, "expires": time.time() + 300}
-    return {"code": 200, "message": "请确认软件下载", "data": {
-        "confirmation_token": token, "name": item["name"], "publisher": item["publisher"],
-        "source": urllib.parse.urlparse(item["url"]).netloc, "save_path": str(download_dir / item["filename"]),
-    }}
-
-
-@app.post("/api/v1/software_downloads/confirm")
-async def confirm_software_download(request: dict):
-    token = str(request.get("confirmation_token", ""))
-    pending = pending_software_downloads.pop(token, None)
-    if not pending or pending["expires"] < time.time():
-        raise HTTPException(status_code=404, detail="下载确认已失效，请重新发起下载")
-    item = OFFICIAL_SOFTWARE_CATALOG[pending["software_id"]]
-    target = Path.home() / "Downloads" / item["filename"]
-    target.parent.mkdir(parents=True, exist_ok=True)
-    started_at = time.perf_counter()
-    try:
-        response = await asyncio.to_thread(requests.get, item["url"], stream=True, timeout=60)
-        response.raise_for_status()
-        total = 0
-        with target.open("wb") as output:
-            for chunk in response.iter_content(chunk_size=1024 * 1024):
-                if chunk:
-                    total += len(chunk)
-                    if total > 1024 * 1024 * 1024:
-                        raise ValueError("下载文件超过 1GB 安全上限")
-                    output.write(chunk)
-        if target.suffix.lower() not in {".exe", ".msi", ".zip"}:
-            target.unlink(missing_ok=True)
-            raise ValueError("下载文件类型不符合安全策略")
-        result_message = f"已从官方来源下载到：{target}（{total} 字节）"
-        record_file_automation(f"软件下载：{item['name']}", {"type": "official_download", "source": item["url"], "path": str(target)}, "success", result_message, started_at)
-        security_sandbox.audit_operation("software_download", True, result_message)
-        return {"code": 200, "message": "下载完成；为安全起见，系统没有自动安装或运行该文件", "data": {"path": str(target), "size": total}}
-    except Exception as exc:
-        target.unlink(missing_ok=True)
-        security_sandbox.audit_operation("software_download", False, f"软件下载失败：{item['name']}：{exc}")
-        raise HTTPException(status_code=502, detail=f"官方下载失败：{exc}")
-
 # 系统信息接口
 @app.get("/api/v1/system/status")
 async def get_system_status():
@@ -3251,6 +3195,17 @@ async def export_security_audit_logs(days: int = 1):
 
 
 app.include_router(create_storage_router(storage_service))
+
+
+app.include_router(
+    create_software_download_router(
+        catalog=OFFICIAL_SOFTWARE_CATALOG,
+        security_sandbox_provider=lambda: security_sandbox,
+        record_file_automation=record_file_automation,
+    )
+)
+
+
 
 
 app.include_router(
