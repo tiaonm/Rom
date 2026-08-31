@@ -23,6 +23,7 @@ from integrations.model_clients import DeepSeekClient, OllamaClient
 from models.ai_engine import AIEngine as CompatibilityAIEngine
 from runtime.local_tasks import LocalTaskRuntime
 from services.intent_engine import AIEngine
+from services.security_sandbox import SecurityConfig, SecuritySandbox
 
 
 class SourceContractTests(unittest.TestCase):
@@ -73,6 +74,9 @@ class SourceContractTests(unittest.TestCase):
         self.assertNotIn("OllamaClient", top_level_classes)
         self.assertNotIn("LocalTaskRuntime", top_level_classes)
         self.assertNotIn("AIEngine", top_level_classes)
+        self.assertNotIn("SecurityConfig", top_level_classes)
+        self.assertNotIn("SecuritySandbox", top_level_classes)
+        self.assertNotIn("WindowsAutomationService", top_level_classes)
 
 
 class IntentEngineTests(unittest.TestCase):
@@ -122,6 +126,33 @@ class LocalTaskRuntimeTests(unittest.TestCase):
         third = runtime.create_external_task("capture", "capture:1", "new run")
         self.assertFalse(third["deduplicated"])
         self.assertNotEqual(first["task"]["task_id"], third["task"]["task_id"])
+
+
+class SecuritySandboxTests(unittest.TestCase):
+    def test_command_allowlist_rejects_shell_syntax(self) -> None:
+        sandbox = SecuritySandbox(SecurityConfig({"allowed_commands": ["notepad.exe"]}))
+        self.assertTrue(sandbox.check_command_safety("notepad.exe notes.txt"))
+        self.assertFalse(sandbox.check_command_safety("notepad.exe & calc.exe"))
+
+    def test_confirmed_application_provider_extends_defaults(self) -> None:
+        sandbox = SecuritySandbox(
+            SecurityConfig({"allowed_commands": ["notepad.exe"]}),
+            application_allow_provider=lambda application: application.endswith("custom.exe"),
+        )
+        self.assertTrue(sandbox.check_application_safety("notepad"))
+        self.assertTrue(sandbox.check_application_safety(r"C:\Tools\custom.exe"))
+        self.assertFalse(sandbox.check_application_safety(r"C:\Tools\unknown.exe"))
+
+    def test_audit_sink_receives_bounded_metadata(self) -> None:
+        persisted = []
+        sandbox = SecuritySandbox(
+            SecurityConfig({"allowed_commands": []}),
+            audit_sink=persisted.append,
+        )
+        sandbox.audit_operation("test", True, "completed", {"process_id": 42})
+        self.assertEqual(1, len(persisted))
+        self.assertEqual(42, persisted[0]["details"]["process_id"])
+        self.assertEqual(1, sandbox.get_security_status()["audit_log_count"])
 
 
 class ModelClientTests(unittest.TestCase):

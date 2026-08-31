@@ -44,7 +44,9 @@ from pydantic import BaseModel
 from config import settings
 from database.data_access import DataAccess
 from services.automation_skills import compile_supported_workflow, list_skills, list_workflow_templates, normalize_application_name
+from services.automation_facade import WindowsAutomationService
 from services.intent_engine import AIEngine
+from services.security_sandbox import SecurityConfig, SecuritySandbox
 from integrations.model_clients import DeepSeekClient, OllamaClient, get_current_time_context
 from runtime.local_tasks import LocalTaskRuntime
 from runtime.permissions import (
@@ -70,12 +72,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 # 导入真实的Windows自动化模块（替换模拟类）
 try:
     # 直接从services目录导入（因为当前在backend目录下）
-    from services.windows_automation import (
-        WindowsAutomation as RealWindowsAutomation,
-        FileScanner,
-        is_admin,
-        run_as_admin
-    )
+    from services.windows_automation import is_admin, run_as_admin
     # 导入psutil和pywinauto（确保已安装：pip install psutil pywinauto）
     import psutil
     import pywinauto
@@ -85,81 +82,6 @@ except ImportError as e:
     sys.exit(1)
 
 # ========== 修复：提前定义SecurityConfig和SecuritySandbox类 ==========
-class SecurityConfig:
-    def __init__(self, config):
-        self.__dict__.update(config)
-
-class SecuritySandbox:
-    def __init__(self, config):
-        self.config = config
-        # Keep a bounded in-memory fallback. Persistent audit storage remains
-        # authoritative, while this prevents a long-running desktop session
-        # from consuming memory indefinitely.
-        self.audit_log = deque(maxlen=1000)
-        
-    def check_command_safety(self, command):
-        """Allow only one explicitly configured executable without shell syntax."""
-        if not isinstance(command, str) or not command.strip():
-            return False
-        if any(character in command for character in ("&", "|", ";", ">", "<", "\n", "\r", "`")):
-            return False
-        try:
-            executable = os.path.basename(shlex.split(command, posix=False)[0]).lower()
-        except ValueError:
-            return False
-        return executable in {item.lower() for item in self.config.allowed_commands}
-
-    def check_application_safety(self, application):
-        """Validate a launch target against defaults or user-confirmed local entries."""
-        if not isinstance(application, str) or not application.strip():
-            return False
-        executable = os.path.basename(application).lower()
-        allowed = {item.lower() for item in self.config.allowed_commands}
-        allowed_stems = {os.path.splitext(item)[0] for item in allowed}
-        return executable in allowed or executable in allowed_stems or is_persistently_allowed_application(application)
-    
-    def audit_operation(self, op_type: str, success: bool, message: str, details: Optional[Dict[str, Any]] = None):
-        """Persist an auditable, deliberately de-sensitised operation record.
-
-        ``details`` may contain only metadata needed to reproduce an operation
-        (such as HTTP status, duration or a process id).  Callers must never
-        pass chat text, passwords, tokens, Cookie values, uploaded contents or
-        captured network payloads.
-        """
-        event = {
-            "type": op_type,
-            "success": success,
-            "message": message,
-            "timestamp": time.time()
-        }
-        technical_details = {
-            "schema_version": 1,
-            "timestamp": event["timestamp"],
-        }
-        if details:
-            # Keep the data shape shallow and predictable for the audit UI.
-            # Individual callers only supply allow-listed, non-sensitive metadata.
-            technical_details.update({key: value for key, value in details.items() if value is not None})
-        self.audit_log.append(event)
-        if data_access:
-            data_access.save_audit_log({
-                "event_type": op_type,
-                "event_category": "application",
-                "action": message,
-                "result": "success" if success else "failed",
-                "risk_level": 1 if success else 2,
-                "details": technical_details,
-            })
-    
-    def get_security_status(self):
-        return {
-            "sandbox_enabled": self.config.sandbox_enabled,
-            "audit_enabled": True,
-            "audit_log_count": len(self.audit_log),
-            "allowed_commands": self.config.allowed_commands
-        }
-
-
 # 会话级权限只存在内存中：刷新浏览器或重启后端后会自动失效。
 # 这样即使网页长期打开，也不会把磁盘、联网或应用启动权限永久交给前端。
 # 会话权限和确认状态集中在 runtime.permissions，并继续保持仅驻留内存。
@@ -783,156 +705,6 @@ def open_authorized_website(session_id: str, message: str) -> Optional[str]:
 
 # ========== AI引擎类（支持任意软件识别+执行） ==========
 # ========== 关键修改2：封装真实的Windows自动化服务 ==========
-class WindowsAutomationService:
-    def __init__(self, sandbox):
-        self.sandbox = sandbox
-        self.automation = RealWindowsAutomation()
-        self.scanner = FileScanner()
-        
-    def execute_command(self, command, timeout):
-        """执行系统命令（调用真实实现）"""
-        try:
-            result = self.automation.execute_command(command, timeout)
-            return result
-        except Exception as e:
-            # 兼容模拟返回格式
-            return type('obj', (object,), {
-                "exit_code": -1,
-                "stdout": "",
-                "stderr": str(e),
-                "execution_time": 0
-            })
-    
-    def launch_app(self, app_path, args):
-        """启动应用程序（调用真实实现）。
-
-        这里不通过窗口标题判断成功，以避免不同软件版本窗口类名不同导致
-        “软件已启动但页面报失败”的误判。
-        """
-        try:
-            if app_path == "settings":
-                os.startfile("ms-settings:")
-                return {"status": "running", "process_id": None, "app_path": "ms-settings:"}
-            # 如果传入的是应用名（如notepad），自动扫描路径
-            if not os.path.exists(app_path):
-                software_paths = self.scanner.scan_installed_software(keywords=[app_path])
-                if app_path in software_paths:
-                    app_path = software_paths[app_path]
-                else:
-                    # 兼容cloudmusic
-                    if app_path == "netease-cloud-music" and "cloudmusic" in software_paths:
-                        app_path = software_paths["cloudmusic"]
-                    else:
-                        return {
-                            "status": "failed",
-                            "error": f"未找到应用程序：{app_path}"
-                        }
-            
-            # 启动应用（优先用类名）
-            window_class = None
-            if "notepad" in app_path.lower():
-                window_class = "Notepad"
-            elif "cloudmusic" in app_path.lower():
-                window_class = "Chrome_WidgetWin_0"  # 网易云音乐窗口类名
-            elif "wechat" in app_path.lower():
-                window_class = "WeChatMainWndForPC"  # 新增：微信窗口类名
-            elif "qq" in app_path.lower():
-                window_class = "TXGuiFoundation"     # 新增：QQ窗口类名
-            elif "huorong" in app_path.lower():
-                window_class = "HuorongMainFrame"    # 新增：火绒窗口类名
-            
-            result = self.automation.launch_app(
-                app_path=app_path,
-                args=args,
-                # A process remaining alive is the reliable cross-application
-                # launch signal.  Window class names vary by version and a
-                # mismatch must not terminate a successfully launched program.
-                wait_for_window=False,
-                window_class=None,
-                timeout=15
-            )
-            return result
-        except Exception as e:
-            return {
-                "status": "failed",
-                "error": str(e),
-                "process_id": None,
-                "app_path": app_path
-            }
-
-    def play_media(self) -> Dict[str, Any]:
-        """Send the Windows media-play key without reading or controlling app UI."""
-        try:
-            # VK_MEDIA_PLAY_PAUSE is handled by Windows' media session.  It is
-            # intentionally limited to playback and cannot type into a window.
-            media_play_pause = 0xB3
-            key_up = 0x0002
-            ctypes.windll.user32.keybd_event(media_play_pause, 0, 0, 0)
-            ctypes.windll.user32.keybd_event(media_play_pause, 0, key_up, 0)
-            return {"status": "success", "message": "已发送 Windows 媒体播放指令"}
-        except Exception as exc:
-            logger.error("发送媒体播放指令失败: %s", exc)
-            return {"status": "failed", "error": str(exc)}
-    
-    def get_system_info(self):
-        """获取系统信息（调用真实实现）"""
-        try:
-            return self.automation.get_system_info()
-        except Exception as e:
-            # 降级返回基础信息
-            return {
-                "cpu_usage": psutil.cpu_percent(interval=1),
-                "memory_usage": psutil.virtual_memory().percent,
-                "os": "Windows 10/11",
-                "python_version": sys.version,
-                "error": str(e)
-            }
-    
-    def scan_software(self, keywords=None, refresh: bool = False, deep_scan_d_drive: bool = False, progress_callback=None):
-        """新增：扫描已安装软件"""
-        try:
-            if not keywords:
-                keywords = ["notepad", "chrome", "word", "excel", "ppt", "edge", "cloudmusic", "wechat", "qq", "huorong"]
-            software_paths = self.scanner.scan_installed_software(keywords=keywords, refresh=refresh, deep_scan_d_drive=deep_scan_d_drive, progress_callback=progress_callback)
-            verification = {}
-            software_items = list(software_paths.items())
-            for item_index, (name, path) in enumerate(software_items, start=1):
-                verification[name] = self.scanner.get_application_verification(name, path)
-                if progress_callback:
-                    progress_callback({
-                        "progress": 94 + round((item_index / max(1, len(software_items))) * 5),
-                        "stage": "正在静态验证软件路径",
-                        "current_path": path,
-                        "completed_steps": item_index,
-                        "total_steps": len(software_items),
-                        "software": dict(software_paths),
-                    })
-            return {
-                "status": "success",
-                "software": software_paths,
-                "verification": verification
-            }
-        except Exception as e:
-            return {
-                "status": "failed",
-                "error": str(e)
-            }
-    
-    def kill_app(self, process_id):
-        """终止应用程序"""
-        try:
-            success = self.automation.kill_process(process_id)
-            return {
-                "status": "success" if success else "failed",
-                "process_id": process_id
-            }
-        except Exception as e:
-            return {
-                "status": "failed",
-                "error": str(e),
-                "process_id": process_id
-            }
-
 # ========== 新增：自动化任务模型 ==========
 class AutomationTask(BaseModel):
     task_name: str
@@ -1493,7 +1265,11 @@ async def lifespan(app: FastAPI):
             "allowed_file_extensions": settings.security_config.allowed_file_extensions,
             "audit_enabled": True
         })
-        security_sandbox = SecuritySandbox(security_config)
+        security_sandbox = SecuritySandbox(
+            security_config,
+            audit_sink=lambda payload: data_access.save_audit_log(payload) if data_access else None,
+            application_allow_provider=is_persistently_allowed_application,
+        )
         logger.info("安全沙箱初始化完成")
         
         # 初始化Windows自动化服务（替换模拟实现）
