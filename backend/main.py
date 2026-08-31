@@ -12,7 +12,7 @@ import os
 import sys
 import time
 import socket
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 import shlex
 import re
 import json
@@ -27,7 +27,6 @@ import subprocess
 import urllib.parse
 import xml.etree.ElementTree as ET
 import webbrowser
-import zipfile
 from contextlib import asynccontextmanager
 from typing import Optional, Dict, Any, List
 from pathlib import Path
@@ -43,11 +42,13 @@ from pydantic import BaseModel
 
 from config import settings
 from api.v1.control_panel import create_control_panel_router
+from api.v1.storage import create_storage_router
 from database.data_access import DataAccess
 from services.automation_skills import compile_supported_workflow, list_skills, list_workflow_templates, normalize_application_name
 from services.automation_facade import WindowsAutomationService
 from services.intent_engine import AIEngine
 from services.security_sandbox import SecurityConfig, SecuritySandbox
+from services.storage_service import StorageService
 from integrations.model_clients import DeepSeekClient, OllamaClient, get_current_time_context
 from runtime.local_tasks import LocalTaskRuntime
 from runtime.permissions import (
@@ -208,6 +209,16 @@ def load_local_chat_vision_images(attachments: Any) -> List[str]:
 
 
 application_preferences_path = local_data_directory() / "application_preferences.json"
+storage_service = StorageService(
+    settings=settings,
+    data_access_provider=lambda: data_access,
+    security_sandbox_provider=lambda: security_sandbox,
+    packet_capture_sessions_provider=lambda: packet_capture_sessions,
+    local_data_directory_provider=local_data_directory,
+    captures_directory_provider=captures_directory,
+    application_preferences_path=application_preferences_path,
+    logger=logger,
+)
 # 网络监控仅保留上一轮网卡计数器，用于计算速率；15 分钟未访问会自动过期，
 # 不保存报文、通信内容或长期流量历史。
 network_monitor_snapshot: Optional[Dict[str, float]] = None
@@ -1254,7 +1265,7 @@ async def lifespan(app: FastAPI):
         global data_access
         data_access = DataAccess(settings.database_url)
         logger.info("数据库连接初始化完成")
-        cleanup_result = apply_storage_retention()
+        cleanup_result = storage_service.apply_retention()
         logger.info("已应用本地数据保留策略: %s", cleanup_result)
         
         # 初始化安全沙箱（提前初始化，解决依赖问题）
@@ -3968,147 +3979,7 @@ async def export_security_audit_logs(days: int = 1):
     )
 
 
-STORAGE_RETENTION_OPTIONS = {1, 3, 7, 30, 180, 365}
-DEFAULT_STORAGE_POLICY = {"retention_days": 365, "capture_retention_hours": 24, "network_trend_minutes": 15}
-
-
-def get_storage_policy() -> Dict[str, int]:
-    """Read the persisted local retention policy with safe defaults."""
-    saved = data_access.get_settings("storage_policy") if data_access else {}
-    retention_days = int(saved.get("retention_days", DEFAULT_STORAGE_POLICY["retention_days"]))
-    capture_hours = int(saved.get("capture_retention_hours", DEFAULT_STORAGE_POLICY["capture_retention_hours"]))
-    if retention_days not in STORAGE_RETENTION_OPTIONS:
-        retention_days = DEFAULT_STORAGE_POLICY["retention_days"]
-    if not 1 <= capture_hours <= 24 * 30:
-        capture_hours = DEFAULT_STORAGE_POLICY["capture_retention_hours"]
-    return {**DEFAULT_STORAGE_POLICY, "retention_days": retention_days, "capture_retention_hours": capture_hours}
-
-
-def save_storage_policy(retention_days: int, capture_retention_hours: int) -> Dict[str, int]:
-    """Validate and persist the storage policy in the existing settings table."""
-    if retention_days not in STORAGE_RETENTION_OPTIONS:
-        raise ValueError("不支持的记录保留期限")
-    if not 1 <= capture_retention_hours <= 24 * 30:
-        raise ValueError("抓包保留时间应在 1 小时到 30 天之间")
-    policy = {**DEFAULT_STORAGE_POLICY, "retention_days": retention_days, "capture_retention_hours": capture_retention_hours}
-    if not data_access or not data_access.save_settings("storage_policy", policy):
-        raise RuntimeError("存储策略保存失败")
-    return policy
-
-
-def directory_size(path: Path) -> int:
-    """Count regular files only so storage statistics remain safe and fast."""
-    if not path.exists():
-        return 0
-    return sum(item.stat().st_size for item in path.rglob("*") if item.is_file())
-
-
-def remove_expired_captures(retention_hours: int) -> int:
-    """Remove only completed pcapng files older than the requested retention window."""
-    cutoff = time.time() - retention_hours * 3600
-    active_paths = {str(item.get("path")) for item in packet_capture_sessions.values() if item.get("process") and item["process"].poll() is None}
-    deleted = 0
-    for capture in captures_directory().glob("*.pcapng"):
-        if str(capture) in active_paths or capture.stat().st_mtime >= cutoff:
-            continue
-        try:
-            capture.unlink()
-            deleted += 1
-        except OSError as exc:
-            logger.warning("Unable to remove expired capture %s: %s", capture, exc)
-    return deleted
-
-
-def apply_storage_retention(retention_days: int = 365, capture_retention_hours: int = 24) -> Dict[str, int]:
-    """Apply the default local retention policy and compact SQLite afterward."""
-    if not data_access:
-        return {"audit_logs": 0, "automation_history": 0, "security_events": 0, "captures": 0}
-    cutoff = datetime.utcnow() - timedelta(days=retention_days)
-    deleted = data_access.purge_history_before(cutoff)
-    deleted["captures"] = remove_expired_captures(capture_retention_hours)
-    if any(deleted.values()):
-        data_access.vacuum_sqlite()
-    return deleted
-
-
-@app.get("/api/v1/storage/summary")
-async def get_storage_summary():
-    """Expose local database and cache sizes without reading private file contents."""
-    if not data_access:
-        raise HTTPException(status_code=503, detail="数据库尚未初始化")
-    data_dir = local_data_directory()
-    database_path = Path(urllib.parse.unquote(settings.database_url.removeprefix("sqlite:///")))
-    capture_dir = captures_directory()
-    return {
-        "code": 200,
-        "message": "本地存储统计读取成功",
-        "data": {
-            "database_path": str(database_path),
-            "database_bytes": database_path.stat().st_size if database_path.exists() else 0,
-            "capture_bytes": directory_size(capture_dir),
-            "capture_files": len(list(capture_dir.glob("*.pcapng"))),
-            "data_directory": str(data_dir),
-            "counts": data_access.get_storage_counts(),
-            "policy": get_storage_policy(),
-        },
-    }
-
-
-@app.put("/api/v1/storage/policy")
-async def update_storage_policy(request: dict):
-    """Persist retention choices without deleting any data."""
-    try:
-        policy = save_storage_policy(
-            int(request.get("retention_days", DEFAULT_STORAGE_POLICY["retention_days"])),
-            int(request.get("capture_retention_hours", DEFAULT_STORAGE_POLICY["capture_retention_hours"])),
-        )
-        return {"code": 200, "message": "保留策略已保存", "data": policy}
-    except (ValueError, TypeError) as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-    except RuntimeError as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
-
-
-@app.post("/api/v1/storage/cleanup")
-async def cleanup_local_storage(request: dict):
-    """Delete expired local metadata and capture files only after an explicit UI action."""
-    retention_days = int(request.get("retention_days", 365))
-    capture_retention_hours = int(request.get("capture_retention_hours", 24))
-    if retention_days not in STORAGE_RETENTION_OPTIONS:
-        raise HTTPException(status_code=400, detail="不支持的记录保留期限")
-    if not 1 <= capture_retention_hours <= 24 * 30:
-        raise HTTPException(status_code=400, detail="抓包保留时间应在 1 小时到 30 天之间")
-    save_storage_policy(retention_days, capture_retention_hours)
-    deleted = apply_storage_retention(retention_days, capture_retention_hours)
-    if security_sandbox:
-        security_sandbox.audit_operation(
-            "storage_cleanup",
-            True,
-            f"清理过期本地数据：记录保留 {retention_days} 天，抓包保留 {capture_retention_hours} 小时",
-            {
-                "audit_retention_days": retention_days,
-                "capture_retention_hours": capture_retention_hours,
-                "deleted_audit_records": deleted.get("audit_logs", 0),
-                "deleted_security_events": deleted.get("security_events", 0),
-                "deleted_capture_files": deleted.get("captures", 0),
-            },
-        )
-    return {"code": 200, "message": "本地缓存清理完成", "data": {"deleted": deleted}}
-
-
-@app.get("/api/v1/storage/backup")
-async def download_storage_backup():
-    """Create a portable backup of persisted metadata; raw capture files are excluded by design."""
-    database_path = Path(urllib.parse.unquote(settings.database_url.removeprefix("sqlite:///")))
-    backup_dir = local_data_directory() / "backups"
-    backup_dir.mkdir(parents=True, exist_ok=True)
-    backup_path = backup_dir / f"astracore-backup-{datetime.now().strftime('%Y%m%d-%H%M%S')}.zip"
-    with zipfile.ZipFile(backup_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        if database_path.exists():
-            archive.write(database_path, arcname="chao_kong.db")
-        if application_preferences_path.exists():
-            archive.write(application_preferences_path, arcname="application_preferences.json")
-    return FileResponse(backup_path, media_type="application/zip", filename=backup_path.name)
+app.include_router(create_storage_router(storage_service))
 
 
 app.include_router(

@@ -1,5 +1,7 @@
 import ast
+import logging
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -24,6 +26,7 @@ from models.ai_engine import AIEngine as CompatibilityAIEngine
 from runtime.local_tasks import LocalTaskRuntime
 from services.intent_engine import AIEngine
 from services.security_sandbox import SecurityConfig, SecuritySandbox
+from services.storage_service import StorageService
 
 
 class SourceContractTests(unittest.TestCase):
@@ -159,6 +162,45 @@ class SecuritySandboxTests(unittest.TestCase):
         self.assertEqual(1, len(persisted))
         self.assertEqual(42, persisted[0]["details"]["process_id"])
         self.assertEqual(1, sandbox.get_security_status()["audit_log_count"])
+
+
+class StorageServiceTests(unittest.TestCase):
+    class DataAccessStub:
+        def __init__(self):
+            self.settings = {}
+
+        def get_settings(self, setting_id):
+            return dict(self.settings.get(setting_id, {}))
+
+        def save_settings(self, setting_id, values):
+            self.settings[setting_id] = dict(values)
+            return True
+
+    def make_service(self, data_access, root: Path) -> StorageService:
+        return StorageService(
+            settings=SimpleNamespace(database_url=f"sqlite:///{(root / 'test.db').as_posix()}"),
+            data_access_provider=lambda: data_access,
+            security_sandbox_provider=lambda: None,
+            packet_capture_sessions_provider=lambda: {},
+            local_data_directory_provider=lambda: root,
+            captures_directory_provider=lambda: root / "captures",
+            application_preferences_path=root / "preferences.json",
+            logger=logging.getLogger("storage-test"),
+        )
+
+    def test_policy_is_validated_and_persisted(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            data_access = self.DataAccessStub()
+            service = self.make_service(data_access, Path(directory))
+            saved = service.save_policy(30, 48)
+            self.assertEqual(30, saved["retention_days"])
+            self.assertEqual(saved, service.get_policy())
+
+    def test_invalid_policy_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            service = self.make_service(self.DataAccessStub(), Path(directory))
+            with self.assertRaises(ValueError):
+                service.save_policy(2, 24)
 
 
 class ModelClientTests(unittest.TestCase):
