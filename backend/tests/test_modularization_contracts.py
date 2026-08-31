@@ -20,13 +20,26 @@ config_stub.settings = SimpleNamespace(
     ai_config=SimpleNamespace(temperature=0.7, max_tokens=1000)
 )
 sys.modules.setdefault("config", config_stub)
+if "fastapi" not in sys.modules:
+    fastapi_stub = ModuleType("fastapi")
+
+    class StubHTTPException(Exception):
+        def __init__(self, status_code, detail):
+            super().__init__(detail)
+            self.status_code = status_code
+            self.detail = detail
+
+    fastapi_stub.HTTPException = StubHTTPException
+    sys.modules["fastapi"] = fastapi_stub
 
 from integrations.model_clients import DeepSeekClient, OllamaClient
 from models.ai_engine import AIEngine as CompatibilityAIEngine
 from runtime.local_tasks import LocalTaskRuntime
 from services.intent_engine import AIEngine
+from services.file_policy import FileAccessPolicy
 from services.security_sandbox import SecurityConfig, SecuritySandbox
 from services.storage_service import StorageService
+from runtime.permissions import file_operation_permissions
 
 
 class SourceContractTests(unittest.TestCase):
@@ -86,6 +99,52 @@ class SourceContractTests(unittest.TestCase):
         self.assertNotIn("SecurityConfig", top_level_classes)
         self.assertNotIn("SecuritySandbox", top_level_classes)
         self.assertNotIn("WindowsAutomationService", top_level_classes)
+
+    def test_main_is_only_composition_and_http_shell(self) -> None:
+        self.assertLess(len(self.main_source.splitlines()), 1000)
+        direct_http_routes = []
+        for node in self.main_tree.body:
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            for decorator in node.decorator_list:
+                if (
+                    isinstance(decorator, ast.Call)
+                    and isinstance(decorator.func, ast.Attribute)
+                    and isinstance(decorator.func.value, ast.Name)
+                    and decorator.func.value.id == "app"
+                    and decorator.func.attr in {"get", "post", "put", "patch", "delete"}
+                ):
+                    direct_http_routes.append(node.name)
+        self.assertEqual([], direct_http_routes)
+
+    def test_logger_is_created_before_services_that_receive_it(self) -> None:
+        logger_line = self.main_source.index("logger = logging.getLogger(__name__)")
+        self.assertLess(logger_line, self.main_source.index("storage_service = StorageService("))
+        self.assertLess(logger_line, self.main_source.index("application_registry = ApplicationRegistry("))
+
+
+class FileAccessPolicyTests(unittest.TestCase):
+    def tearDown(self) -> None:
+        file_operation_permissions.clear()
+
+    def test_authorized_target_rejects_parent_traversal(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            file_operation_permissions["session"] = root
+            policy = FileAccessPolicy()
+            with self.assertRaises(Exception) as raised:
+                policy.authorized_target("session", "../outside.txt")
+            self.assertEqual(400, raised.exception.status_code)
+
+    def test_authorized_target_resolves_inside_session_root(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            child = root / "child"
+            child.mkdir()
+            file_operation_permissions["session"] = root
+            authorized_root, target = FileAccessPolicy().authorized_target("session", "child")
+            self.assertEqual(root, authorized_root)
+            self.assertEqual(child, target)
 
 
 class IntentEngineTests(unittest.TestCase):

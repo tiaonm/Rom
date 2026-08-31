@@ -5,33 +5,20 @@
 提供AI对话、Windows自动化、安全沙箱、系统监控等API接口
 """
 
-import asyncio
-import base64
 import logging
 import os
 import sys
 import time
-from datetime import datetime, timezone
-import re
-import json
-import hashlib
 import secrets
-import shutil
-import subprocess
-import urllib.parse
-import xml.etree.ElementTree as ET
-import webbrowser
 from contextlib import asynccontextmanager
-from typing import Optional, Dict, Any, List
+from typing import Optional
 from pathlib import Path
 
 import uvicorn
-import requests
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
 
 from config import settings
 from api.v1.applications import create_application_router
@@ -46,29 +33,21 @@ from api.v1.packet_capture import create_packet_capture_router
 from api.v1.platform import create_platform_router
 from api.v1.storage import create_storage_router
 from database.data_access import DataAccess
-from services.automation_skills import compile_supported_workflow, list_skills, list_workflow_templates, normalize_application_name
 from services.automation_facade import WindowsAutomationService
+from services.automation_execution import create_automation_execution_services
+from services.application_registry import ApplicationRegistry
+from services.file_policy import FileAccessPolicy
 from services.intent_engine import AIEngine
+from services.interaction_service import create_interaction_services
+from services.chat_commands import create_chat_command_services
+from services.chat_context import ChatContextService
+from services.local_resources import LocalResources
 from services.security_sandbox import SecurityConfig, SecuritySandbox
-from services.security_status import create_security_status_reader
+from services.security_status import SecurityPolicyStore, create_security_status_reader
 from services.storage_service import StorageService
 from integrations.model_clients import DeepSeekClient
 from runtime.local_tasks import LocalTaskRuntime
-from runtime.permissions import (
-    active_automation_controls,
-    file_operation_permissions,
-    network_search_permissions,
-    packet_capture_sessions,
-    pending_application_permissions,
-    pending_application_whitelist_changes,
-    pending_automation_plans,
-    pending_file_deletions,
-    pending_gui_actions,
-    pending_music_results,
-    pending_music_searches,
-    pending_software_downloads,
-    session_application_permissions,
-)
+from runtime.permissions import packet_capture_sessions
 
 # ========== 关键修改1：添加路径，导入真实的Windows自动化模块 ==========
 # 添加项目根目录到Python路径
@@ -77,7 +56,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 # 导入真实的Windows自动化模块（替换模拟类）
 try:
     # 直接从services目录导入（因为当前在backend目录下）
-    from services.windows_automation import is_admin, run_as_admin
+    from services.windows_automation import is_admin
     # 导入psutil和pywinauto（确保已安装：pip install psutil pywinauto）
     import psutil
     import pywinauto
@@ -124,104 +103,23 @@ local_task_runtime = LocalTaskRuntime(
     security_sandbox_provider=lambda: security_sandbox,
 )
 
-
-def local_data_directory() -> Path:
-    """Use the SQLite directory as the single writable runtime-data location."""
-    database_url = settings.database_url
-    if database_url.startswith("sqlite:///"):
-        return Path(urllib.parse.unquote(database_url.removeprefix("sqlite:///"))).parent
-    return Path(__file__).resolve().parent / "data"
-
-
-def captures_directory() -> Path:
-    directory = local_data_directory() / "captures"
-    directory.mkdir(parents=True, exist_ok=True)
-    return directory
-
-
-def chat_uploads_directory() -> Path:
-    """Keep user-attached chat images in local application data, never cloud storage."""
-    directory = local_data_directory() / "chat_uploads"
-    directory.mkdir(parents=True, exist_ok=True)
-    return directory
-
-
-def local_tessdata_directory() -> Path:
-    """Return an ASCII-only OCR language directory for Windows Tesseract."""
-    # Some Windows Tesseract builds crash when --tessdata-dir contains non-ASCII
-    # characters. Prefer the stable ASCII data directory and only retain the
-    # project directory as a development fallback.
-    configured = os.environ.get("ASTRA_TESSDATA_DIR", r"C:\\AstraControlData\\tessdata")
-    directory = Path(configured)
-    if directory.is_dir():
-        return directory
-    fallback = local_data_directory() / "tessdata"
-    fallback.mkdir(parents=True, exist_ok=True)
-    return fallback
-
-
-def configure_local_tesseract(pytesseract_module):
-    """Locate the Windows OCR executable and keep language data inside app data."""
-    executable_candidates = [
-        shutil.which("tesseract"),
-        r"C:\\Program Files\\Tesseract-OCR\\tesseract.exe",
-        r"C:\\Program Files (x86)\\Tesseract-OCR\\tesseract.exe",
-    ]
-    executable = next((item for item in executable_candidates if item and Path(item).is_file()), None)
-    if not executable:
-        raise pytesseract_module.TesseractNotFoundError("Tesseract executable was not found")
-    pytesseract_module.pytesseract.tesseract_cmd = str(executable)
-    tessdata = local_tessdata_directory()
-    if not (tessdata / "eng.traineddata").is_file():
-        raise RuntimeError("项目 OCR 语言数据不完整，缺少 eng.traineddata")
-    # Avoid passing --tessdata-dir through pytesseract's Windows argument
-    # serializer. An environment variable is more reliable for paths with
-    # spaces and keeps all subprocesses on the project-managed language data.
-    os.environ["TESSDATA_PREFIX"] = str(tessdata) + os.sep
-    return tessdata
-
-
-def prepare_chat_image_for_ocr(source_image):
-    """Create an in-memory, OCR-friendly copy without changing the original upload."""
-    from PIL import ImageOps
-
-    image = ImageOps.exif_transpose(source_image).convert("L")
-    # Small screenshots and mobile photos benefit most from one controlled
-    # upscale. Keep large images unchanged to avoid slow, memory-heavy OCR.
-    if max(image.size) < 1800:
-        image = image.resize((image.width * 2, image.height * 2), resample=image.Resampling.LANCZOS)
-    return ImageOps.autocontrast(image, cutoff=1)
-
-
-def load_local_chat_vision_images(attachments: Any) -> List[str]:
-    """Load only explicitly pasted image attachments for a local vision model."""
-    if not isinstance(attachments, list):
-        return []
-    image_payloads: List[str] = []
-    for attachment in attachments[:4]:
-        if not isinstance(attachment, dict) or attachment.get("input_mode") != "vision":
-            continue
-        attachment_id = str(attachment.get("attachment_id", ""))
-        if not re.fullmatch(r"[A-Za-z0-9_-]{8,80}", attachment_id):
-            continue
-        matches = list(chat_uploads_directory().glob(f"*-{attachment_id}.*"))
-        if len(matches) != 1 or not matches[0].is_file() or matches[0].stat().st_size > 8 * 1024 * 1024:
-            continue
-        image_payloads.append(base64.b64encode(matches[0].read_bytes()).decode("ascii"))
-    return image_payloads
+local_resources = LocalResources(settings, Path(__file__).resolve().parent)
+local_data_directory = local_resources.data_directory
+captures_directory = local_resources.captures_directory
+chat_uploads_directory = local_resources.chat_uploads_directory
+local_tessdata_directory = local_resources.tessdata_directory
+configure_local_tesseract = local_resources.configure_tesseract
+prepare_chat_image_for_ocr = local_resources.prepare_chat_image_for_ocr
+load_local_chat_vision_images = local_resources.load_chat_vision_images
+find_tshark = local_resources.find_tshark
+find_colasoft_capsa = local_resources.find_colasoft_capsa
 
 
 application_preferences_path = local_data_directory() / "application_preferences.json"
-storage_service = StorageService(
-    settings=settings,
-    data_access_provider=lambda: data_access,
-    security_sandbox_provider=lambda: security_sandbox,
-    packet_capture_sessions_provider=lambda: packet_capture_sessions,
-    local_data_directory_provider=local_data_directory,
-    captures_directory_provider=captures_directory,
-    application_preferences_path=application_preferences_path,
-    logger=logger,
-)
+file_policy = FileAccessPolicy()
+_is_within = file_policy.is_within
+is_protected_system_path = file_policy.is_protected_system_path
+get_authorized_file_target = file_policy.authorized_target
 # 网络监控仅保留上一轮网卡计数器，用于计算速率；15 分钟未访问会自动过期，
 # 不保存报文、通信内容或长期流量历史。
 # 最多保留 30 个 30 秒采样点（约 15 分钟），用于仅在内存中的流量趋势展示。
@@ -229,30 +127,6 @@ storage_service = StorageService(
 # connection remains active. A timestamp map can be pruned unlike an unbounded
 # set of every remote address ever seen.
 
-
-def find_tshark() -> Optional[str]:
-    """定位 Wireshark 的命令行工具；未安装时返回 None。"""
-    candidates = [
-        shutil.which("tshark"),
-        r"C:\Program Files\Wireshark\tshark.exe",
-        r"C:\Program Files (x86)\Wireshark\tshark.exe",
-    ]
-    return next((candidate for candidate in candidates if candidate and Path(candidate).is_file()), None)
-
-
-def find_colasoft_capsa() -> Optional[str]:
-    """Locate the locally installed Colasoft Capsa/CSNAS desktop application.
-
-    Capsa is intentionally launched as its own trusted desktop application.  The
-    technical edition does not expose a documented headless capture API, so this
-    platform must not pretend it can read live packets from Capsa.
-    """
-    candidates = [
-        r"D:\科来网络分析系统\CSNAS\Csnas.exe",
-        r"C:\Program Files\科来网络分析系统\CSNAS\Csnas.exe",
-        r"C:\Program Files (x86)\科来网络分析系统\CSNAS\Csnas.exe",
-    ]
-    return next((candidate for candidate in candidates if Path(candidate).is_file()), None)
 
 # 第一版仅提供经过人工确认的官方来源；不接受前端传入任意下载 URL。
 OFFICIAL_SOFTWARE_CATALOG = {
@@ -265,424 +139,6 @@ OFFICIAL_SOFTWARE_CATALOG = {
 }
 
 
-def load_application_preferences() -> Dict[str, Any]:
-    """读取用户维护的软件别名和收藏状态；仅保存名称与路径元数据。"""
-    try:
-        data = json.loads(application_preferences_path.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            data.setdefault("aliases", {})
-            data.setdefault("favorites", [])
-            data.setdefault("manual_apps", {})
-            data.setdefault("allowed_apps", {})
-            return data
-        return {"aliases": {}, "favorites": [], "manual_apps": {}, "allowed_apps": {}}
-    except (OSError, json.JSONDecodeError):
-        return {"aliases": {}, "favorites": [], "manual_apps": {}, "allowed_apps": {}}
-
-
-def save_application_preferences(preferences: Dict[str, Any]) -> None:
-    application_preferences_path.parent.mkdir(parents=True, exist_ok=True)
-    application_preferences_path.write_text(json.dumps(preferences, ensure_ascii=False, indent=2), encoding="utf-8")
-
-
-def get_saved_application_index() -> Dict[str, str]:
-    """合并扫描结果与用户手动确认的软件路径。
-
-    手动路径不会被自动扫描覆盖，且在加入时已验证为本机存在的可执行文件。
-    """
-    index = dict(windows_automation.scanner._load_application_index()) if windows_automation else {}
-    manual_apps = load_application_preferences().get("manual_apps", {})
-    for name, path in manual_apps.items():
-        candidate = Path(str(path))
-        if candidate.is_file() and candidate.suffix.lower() == ".exe":
-            index[name] = str(candidate)
-    return index
-
-
-def calculate_file_sha256(path: Path) -> str:
-    """Calculate a bounded-memory hash for a locally selected executable."""
-    digest = hashlib.sha256()
-    with path.open("rb") as source:
-        for chunk in iter(lambda: source.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def get_persistently_allowed_application(application: str) -> Optional[Dict[str, Any]]:
-    """Return a whitelist entry only while its original EXE and hash still match."""
-    requested = str(application or "").strip()
-    if not requested:
-        return None
-    preferences = load_application_preferences()
-    for name, entry in preferences.get("allowed_apps", {}).items():
-        if not isinstance(entry, dict):
-            continue
-        path = Path(str(entry.get("path", "")))
-        matches = {
-            str(name).casefold(),
-            path.name.casefold(),
-            str(path).casefold(),
-        }
-        if requested.casefold() not in matches or not path.is_file() or path.suffix.lower() != ".exe":
-            continue
-        try:
-            if entry.get("sha256") and calculate_file_sha256(path) != entry["sha256"]:
-                logger.warning("已拒绝白名单软件：文件哈希已变化 %s", path)
-                return None
-        except OSError:
-            return None
-        return {"name": str(name), **entry, "path": str(path)}
-    return None
-
-
-def is_persistently_allowed_application(application: str) -> bool:
-    return get_persistently_allowed_application(application) is not None
-
-
-def resolve_persistently_allowed_application(application: str) -> str:
-    """Use the stored exact path after a hash-verified whitelist lookup."""
-    entry = get_persistently_allowed_application(application)
-    return entry["path"] if entry else application
-
-
-def _is_within(path: Path, root: Path) -> bool:
-    try:
-        path.relative_to(root)
-        return True
-    except ValueError:
-        return False
-
-
-PROTECTED_SYSTEM_DIRECTORIES = {
-    "windows", "program files", "program files (x86)", "programdata",
-    "$recycle.bin", "system volume information", "recovery", "boot",
-    "perflogs", "documents and settings", "msocache",
-}
-PROTECTED_SYSTEM_FILES = {"pagefile.sys", "hiberfil.sys", "swapfile.sys"}
-
-
-def is_protected_system_path(path: Path) -> bool:
-    """Keep the file manager out of Windows system locations on C:."""
-    if path.drive.lower() != "c:":
-        return False
-    try:
-        parts = path.resolve(strict=False).relative_to(Path(path.anchor)).parts
-    except ValueError:
-        return True
-    return bool(parts) and parts[0].casefold() in PROTECTED_SYSTEM_DIRECTORIES.union(PROTECTED_SYSTEM_FILES)
-
-
-def record_file_automation(task_name: str, action: Dict[str, Any], status: str, message: str, started_at: float) -> None:
-    """将实际文件操作写入自动化历史；仅记录路径和结果，不记录文件内容。"""
-    if not data_access:
-        return
-    try:
-        task = data_access.create_automation_task({
-            "task_name": task_name,
-            "actions": [action],
-            "status": "completed" if status == "success" else "failed",
-        })
-        data_access.save_automation_history(task["task_id"], {
-            "status": status,
-            "message": message,
-            "execution_time": time.perf_counter() - started_at,
-        })
-    except Exception:
-        logger.warning("无法保存文件操作自动化历史", exc_info=True)
-
-
-def create_authorized_directory(session_id: str, message: str) -> Optional[str]:
-    """解析中文创建目录指令。
-
-    此函数只执行受控文件操作：目标必须落在已授权目录中，
-    且桌面关键字会被转换为 Windows 实际 Desktop 路径，而非中文显示名称。
-    """
-    if not re.search(r"(?:创建|新建).{0,30}(?:文件夹|目录)", message):
-        return None
-    started_at = time.perf_counter()
-    root = file_operation_permissions.get(session_id)
-    if root is None:
-        return "未获文件操作授权。请先点击“授权文件”，选择允许操作的根目录后再试。"
-
-    name_match = re.search(r"(?:名为|名称为|叫)\s*[“\"']?([^“”\"'，。；;]+)", message)
-    direct_match = re.search(r"(?:创建|新建)\s*(?:一个)?\s*(?:文件夹|目录)\s+([^，。；;]+)", message)
-    folder_name = (name_match or direct_match)
-    folder_name = folder_name.group(1).strip() if folder_name else "新建文件夹"
-    folder_name = re.sub(r"(?:的)?(?:文件夹|目录)$", "", folder_name).strip()
-    if not folder_name or any(part in {".", ".."} for part in Path(folder_name).parts):
-        return "文件夹名称无效，请提供一个简单名称，例如：创建名为 项目资料 的文件夹。"
-
-    base_directory = root
-    if "桌面" in message:
-        desktop_candidates = [Path.home() / "Desktop"]
-        one_drive = os.environ.get("OneDrive")
-        if one_drive:
-            desktop_candidates.append(Path(one_drive) / "Desktop")
-        base_directory = next((path for path in desktop_candidates if path.is_dir()), Path.home() / "Desktop")
-
-    target = (base_directory / folder_name).resolve(strict=False)
-    target = target.resolve(strict=False)
-    if not _is_within(target, root):
-        return "拒绝创建：目标路径超出本次授权的根目录。"
-    try:
-        target.mkdir(parents=True, exist_ok=False)
-        result_message = f"已实际创建文件夹：{target}"
-        record_file_automation(
-            f"聊天指令：创建文件夹 {target.name}",
-            {"type": "create_directory", "path": str(target)},
-            "success",
-            result_message,
-            started_at,
-        )
-        return result_message
-    except FileExistsError:
-        result_message = f"未创建：同名文件夹已存在：{target}"
-        record_file_automation(
-            f"聊天指令：创建文件夹 {target.name}",
-            {"type": "create_directory", "path": str(target)},
-            "failed",
-            result_message,
-            started_at,
-        )
-        return result_message
-    except OSError as exc:
-        result_message = f"创建文件夹失败：{exc}"
-        record_file_automation(
-            f"聊天指令：创建文件夹 {target.name}",
-            {"type": "create_directory", "path": str(target)},
-            "failed",
-            result_message,
-            started_at,
-        )
-        return result_message
-
-
-def create_authorized_react_login_project(session_id: str, message: str) -> Optional[str]:
-    """Generate a small React login-page project and optionally open VS Code."""
-    text = message.lower()
-    if not ("react" in text and ("登录" in message or "login" in text) and ("创建" in message or "生成" in message)):
-        return None
-    root = file_operation_permissions.get(session_id)
-    if root is None:
-        return "未获文件操作授权。请先点击“授权文件”后，再创建项目。"
-
-    project = root / "react-login-page"
-    if project.exists():
-        return f"未创建：项目目录已存在，为避免覆盖文件，请先更换名称或处理该目录：{project}"
-    try:
-        (project / "src").mkdir(parents=True)
-        files = {
-            "package.json": json.dumps({"name": "react-login-page", "private": True, "version": "1.0.0", "scripts": {"dev": "vite", "build": "vite build"}, "dependencies": {"@vitejs/plugin-react": "latest", "vite": "latest", "react": "latest", "react-dom": "latest"}, "devDependencies": {}}, ensure_ascii=False, indent=2),
-            "index.html": '<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><title>登录</title></head><body><div id="root"></div><script type="module" src="/src/main.jsx"></script></body></html>',
-            "src/main.jsx": "import React from 'react';\nimport { createRoot } from 'react-dom/client';\nimport App from './App';\nimport './styles.css';\n\ncreateRoot(document.getElementById('root')).render(<App />);\n",
-            "src/App.jsx": "import { useState } from 'react';\n\nexport default function App() {\n  const [email, setEmail] = useState('');\n  const [password, setPassword] = useState('');\n  const [notice, setNotice] = useState('');\n  const submit = (event) => { event.preventDefault(); setNotice(`欢迎，${email || '用户'}！`); };\n  return <main className=\"page\"><form className=\"card\" onSubmit={submit}><h1>欢迎回来</h1><p>登录以继续使用服务</p><label>邮箱<input value={email} onChange={(e) => setEmail(e.target.value)} type=\"email\" required placeholder=\"you@example.com\" /></label><label>密码<input value={password} onChange={(e) => setPassword(e.target.value)} type=\"password\" required placeholder=\"请输入密码\" /></label><button type=\"submit\">登录</button>{notice && <output>{notice}</output>}</form></main>;\n}\n",
-            "src/styles.css": "*{box-sizing:border-box}body{margin:0;font-family:Segoe UI,Arial,sans-serif;background:#f3f7ff}.page{min-height:100vh;display:grid;place-items:center;padding:24px}.card{width:min(100%,380px);padding:32px;border-radius:16px;background:#fff;box-shadow:0 16px 40px #1e3a6a22}.card h1{margin:0 0 8px}.card p{color:#667085}.card label{display:grid;gap:7px;margin:18px 0;color:#344054}.card input{padding:12px;border:1px solid #d0d5dd;border-radius:8px;font:inherit}.card button{width:100%;padding:12px;border:0;border-radius:8px;background:#1677ff;color:#fff;font:inherit;font-weight:700;cursor:pointer}.card output{display:block;margin-top:16px;color:#067647}"
-        }
-        for relative_path, content in files.items():
-            (project / relative_path).write_text(content, encoding="utf-8")
-    except OSError as exc:
-        return f"创建 React 项目失败：{exc}"
-
-    code_candidates = [
-        shutil.which("code"),
-        os.path.expandvars(r"%LOCALAPPDATA%\\Programs\\Microsoft VS Code\\Code.exe"),
-        r"C:\\Program Files\\Microsoft VS Code\\Code.exe",
-    ]
-    code_executable = next((candidate for candidate in code_candidates if candidate and os.path.isfile(candidate)), None)
-    if code_executable and ("vs code" in text or "vscode" in text or "visual studio code" in text):
-        try:
-            subprocess.Popen([code_executable, str(project)], cwd=str(project), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            return f"已创建 React 登录页项目：{project}\n已打开 VS Code。下一步可在该目录运行 npm install 和 npm run dev。"
-        except OSError as exc:
-            return f"已创建 React 登录页项目：{project}\n打开 VS Code 失败：{exc}"
-    return f"已创建 React 登录页项目：{project}\n未检测到 VS Code，项目未被自动打开。"
-
-
-def request_authorized_deletion(session_id: str, message: str) -> Optional[str]:
-    # 删除永远不在解析指令时执行；这里只保存待删目标并返回确认标记，
-    # 前端确认后才会调用 delete_confirm 接口真正删除。
-    if not any(term in message for term in ("删除", "移除")):
-        return None
-    root = file_operation_permissions.get(session_id)
-    if root is None:
-        return "未获文件操作授权。请先点击“授权文件”后，再请求删除。"
-    if "react" in message.lower() and ("登录" in message or "login" in message.lower()):
-        target = root / "react-login-page"
-    else:
-        name_match = re.search(r"(?:名为|名称为|叫)\s*[“\"']?([^“”\"'，。；;]+)", message)
-        direct_match = re.search(r"(?:删除|移除)\s*(?:文件夹|目录|项目)\s+([^，。；;]+)", message)
-        target_name_match = name_match or direct_match
-        if not target_name_match or not target_name_match.group(1).strip():
-            return "请说明要删除的文件夹或项目名称。"
-        target_name = target_name_match.group(1).strip()
-        target_name = re.sub(r"(?:的)?(?:文件夹|目录|项目)$", "", target_name).strip()
-        if not target_name or Path(target_name).name != target_name:
-            return "删除目标名称无效，请只提供文件夹或项目名称。"
-        base_directory = root
-        if "桌面" in message:
-            desktop_candidates = [Path.home() / "Desktop"]
-            one_drive = os.environ.get("OneDrive")
-            if one_drive:
-                desktop_candidates.append(Path(one_drive) / "Desktop")
-            base_directory = next((path for path in desktop_candidates if path.is_dir()), Path.home() / "Desktop")
-        target = base_directory / target_name
-    target = target.resolve(strict=False)
-    if not _is_within(target, root) or target == root or is_protected_system_path(target):
-        return "拒绝删除：目标必须位于本次授权目录内，且不能是授权根目录本身。"
-    if not target.exists():
-        return f"未找到要删除的目标：{target}"
-    pending_file_deletions[session_id] = target
-    return f"__DELETE_CONFIRM__:{target}"
-
-
-def _normalise_news_query(message: str) -> str:
-    """Remove conversational prefixes without altering the user's actual topic."""
-    query = re.sub(
-        r"^(?:帮我|请|麻烦|给我|我要|我想|现在)?\\s*(?:搜索|搜一下|查找|获取|查看|了解)?\\s*",
-        "",
-        message,
-    ).strip()
-    return query or message.strip()
-
-
-def _fetch_news_items(query: str) -> tuple[List[Dict[str, str]], List[str]]:
-    """Read public RSS feeds with source fallback and keep only verifiable fields.
-
-    Search results are intentionally not generated by the language model.  Every
-    displayed item carries an original title, source, publication time and link,
-    so a user can open the source to verify it independently.
-    """
-    sources = [
-        ("Google 新闻", "https://news.google.com/rss/search?" + urllib.parse.urlencode({
-            "q": query, "hl": "zh-CN", "gl": "CN", "ceid": "CN:zh-Hans",
-        })),
-        ("Bing 新闻", "https://www.bing.com/news/search?" + urllib.parse.urlencode({
-            "q": query, "format": "rss", "mkt": "zh-CN",
-        })),
-    ]
-    headers = {"User-Agent": "ChaokongAssistant/1.0 (+local-news-reader)"}
-    errors: List[str] = []
-    collected: List[Dict[str, str]] = []
-    seen_links: set[str] = set()
-
-    for source_name, rss_url in sources:
-        try:
-            response = requests.get(rss_url, timeout=12, headers=headers)
-            response.raise_for_status()
-            root = ET.fromstring(response.content)
-            items = root.findall("./channel/item")
-            if not items:
-                errors.append(f"{source_name}未返回可读取的 RSS 条目")
-                continue
-            for item in items:
-                link = (item.findtext("link") or "").strip()
-                title = (item.findtext("title") or "无标题").strip()
-                if not link or link in seen_links:
-                    continue
-                seen_links.add(link)
-                collected.append({
-                    "title": title,
-                    "link": link,
-                    "published": (item.findtext("pubDate") or "未提供发布时间").strip(),
-                    "source": (item.findtext("source") or source_name).strip(),
-                    "provider": source_name,
-                })
-                if len(collected) >= 5:
-                    return collected, errors
-        except (requests.RequestException, ET.ParseError) as exc:
-            logger.info("新闻源不可用: %s: %s", source_name, exc)
-            errors.append(f"{source_name}不可用（{type(exc).__name__}）")
-    return collected, errors
-
-
-def run_authorized_web_search(session_id: str, message: str) -> Optional[str]:
-    if not any(term in message for term in ("搜索", "搜一下", "新闻", "查找")):
-        return None
-    if session_id not in network_search_permissions:
-        return "未获本次会话的联网搜索授权。请先点击“授权联网”，再发送搜索指令。"
-    query = _normalise_news_query(message)
-    saved_settings = data_access.get_settings("default") if data_access else {}
-    search_mode = str(saved_settings.get("newsSearchMode", "domestic_browser")).strip()
-    domestic_engine = str(saved_settings.get("domesticSearchEngine", "baidu")).strip().lower()
-    domestic_engines = {
-        "baidu": ("百度新闻", "https://news.baidu.com/ns?"),
-        "sogou": ("搜狗新闻", "https://news.sogou.com/news?"),
-        "360": ("360 新闻", "https://news.so.com/ns?"),
-    }
-    if search_mode == "domestic_browser":
-        engine_name, base_url = domestic_engines.get(domestic_engine, domestic_engines["baidu"])
-        parameter = {"word": query, "tn": "news", "cl": "2", "rn": "20"} if domestic_engine == "baidu" else {"query" if domestic_engine == "sogou" else "q": query}
-        url = base_url + urllib.parse.urlencode(parameter)
-        try:
-            # ``os.startfile`` delegates to the user's Windows default browser.
-            # It therefore never hard-codes Chrome, Edge or a foreign browser.
-            os.startfile(url)
-            task = data_access.create_automation_task({"task_name": f"国内新闻搜索：{query}", "actions": [{"type": "domestic_news_search", "query": query, "engine": engine_name, "url": url}], "status": "completed"})
-            data_access.save_automation_history(task["task_id"], {"status": "success", "message": f"已在默认浏览器中打开 {engine_name}", "execution_time": 0})
-            return f"已在你的默认浏览器中打开 {engine_name} 搜索：{query}\n{url}\n浏览器中的搜索结果由该平台实时提供；本程序不会伪造或读取你的登录信息。"
-        except OSError as exc:
-            return f"无法调用默认浏览器打开 {engine_name}：{exc}。请确认 Windows 已设置默认浏览器后重试。"
-
-    items, source_errors = _fetch_news_items(query)
-    if not items:
-        detail = "；".join(source_errors) or "所有已配置新闻源均未返回数据"
-        return f"搜索任务未获得可验证的公开新闻结果。原因：{detail}。请检查网络/代理后重试，或换一个更具体的关键词。"
-
-    lines = [f"已检索到可验证的公开新闻：{query}", "以下内容来自 RSS 原文，不由模型生成；请打开链接核验全文。"]
-    for index, item in enumerate(items, 1):
-        lines.append(f"{index}. {item['title']}\n来源：{item['source']}｜发布时间：{item['published']}｜检索源：{item['provider']}\n{item['link']}")
-    if source_errors:
-        lines.append("部分新闻源不可用：" + "；".join(source_errors))
-    result = "\n\n".join(lines)
-    try:
-        task = data_access.create_automation_task({"task_name": f"网页搜索：{query}", "actions": [{"type": "web_search", "query": query, "sources": [item["provider"] for item in items]}], "status": "completed"})
-        data_access.save_automation_history(task["task_id"], {"status": "success", "message": f"网页搜索完成，获得 {len(items)} 条可验证结果", "execution_time": 0})
-    except Exception:
-        logger.warning("无法记录网页搜索自动化历史", exc_info=True)
-    return result
-
-
-def open_authorized_website(session_id: str, message: str) -> Optional[str]:
-    # 网站打开在“启动本地同名软件”之前处理，例如“打开 QQ 官网”不能启动 QQ 客户端。
-    if not any(term in message for term in ("打开", "访问")):
-        return None
-    websites = {
-        "知网": ("https://www.cnki.net", "中国知网"),
-        "中国知网": ("https://www.cnki.net", "中国知网"),
-        "广西城市职业大学": ("https://www.gxcc.edu.cn", "广西城市职业大学官网"),
-        "qq官网": ("https://im.qq.com", "QQ官网"),
-        "qq的官网": ("https://im.qq.com", "QQ官网"),
-        "腾讯qq官网": ("https://im.qq.com", "QQ官网"),
-        "微信官网": ("https://weixin.qq.com/", "微信官网"),
-        "微信的官网": ("https://weixin.qq.com/", "微信官网"),
-    }
-    target = next((value for name, value in websites.items() if name in message.lower()), None)
-    if target is None:
-        return None
-    if session_id not in network_search_permissions:
-        return "未获本次会话的联网授权。请先点击“授权联网”，再打开网站。"
-    url, name = target
-    try:
-        browser_candidates = [
-            r"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
-            os.path.expandvars(r"%LOCALAPPDATA%\\Microsoft\\Edge\\Application\\msedge.exe"),
-            r"C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
-        ]
-        browser = next((path for path in browser_candidates if os.path.isfile(path)), None)
-        if browser:
-            # Edge's launcher normally exits after forwarding the URL to an
-            # existing Edge process.  That is successful, not a failure.
-            subprocess.Popen([browser, "--new-window", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            return f"已交给 Microsoft Edge 打开{name}：{url}"
-        if webbrowser.open(url, new=2):
-            return f"已请求默认浏览器打开{name}：{url}"
-        return f"无法调用浏览器打开{name}。"
-    except Exception as exc:
-        return f"打开{name}失败：{exc}"
-
-# ========== AI引擎类（支持任意软件识别+执行） ==========
-# ========== 关键修改2：封装真实的Windows自动化服务 ==========
-# ========== 新增：自动化任务模型 ==========
 # Create the log directory before opening the file handler.
 os.makedirs("logs", exist_ok=True)
 
@@ -704,89 +160,56 @@ windows_automation: Optional[WindowsAutomationService] = None
 security_sandbox: Optional[SecuritySandbox] = None
 deepseek_client: Optional[DeepSeekClient] = None
 
+storage_service = StorageService(
+    settings=settings,
+    data_access_provider=lambda: data_access,
+    security_sandbox_provider=lambda: security_sandbox,
+    packet_capture_sessions_provider=lambda: packet_capture_sessions,
+    local_data_directory_provider=local_data_directory,
+    captures_directory_provider=captures_directory,
+    application_preferences_path=application_preferences_path,
+    logger=logger,
+)
+application_registry = ApplicationRegistry(
+    preferences_path=application_preferences_path,
+    windows_automation_provider=lambda: windows_automation,
+    logger=logger,
+)
+load_application_preferences = application_registry.load_preferences
+save_application_preferences = application_registry.save_preferences
+get_saved_application_index = application_registry.get_index
+calculate_file_sha256 = application_registry.calculate_sha256
+get_persistently_allowed_application = application_registry.get_allowed
+is_persistently_allowed_application = application_registry.is_allowed
+resolve_persistently_allowed_application = application_registry.resolve_allowed
+security_policy_store = SecurityPolicyStore(
+    data_access_provider=lambda: data_access,
+    logger=logger,
+)
+read_powershell_json = security_policy_store.read_powershell_json
+upsert_local_security_events = security_policy_store.upsert_events
+get_security_alert_policy = security_policy_store.get_alert_policy
+validate_security_alert_policy = security_policy_store.validate_alert_policy
+parse_windows_timestamp = security_policy_store.parse_windows_timestamp
+
+
+chat_command_services = create_chat_command_services(
+    data_access_provider=lambda: data_access,
+    file_policy=file_policy,
+    logger=logger,
+)
+record_file_automation = chat_command_services.record_file_automation
+create_authorized_directory = chat_command_services.create_authorized_directory
+create_authorized_react_login_project = chat_command_services.create_authorized_react_login_project
+request_authorized_deletion = chat_command_services.request_authorized_deletion
+run_authorized_web_search = chat_command_services.run_authorized_web_search
+open_authorized_website = chat_command_services.open_authorized_website
+
 
 # 工具函数：生成当前时间戳
 def get_current_timestamp() -> str:
     """生成ISO格式的当前时间戳"""
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-
-
-def read_powershell_json(command: str) -> Optional[Any]:
-    """Run a fixed, read-only PowerShell query and decode its JSON output."""
-    try:
-        # Windows PowerShell follows the active console code page by default.
-        # Force UTF-8 so Chinese Defender/Event Log messages cannot break JSON decoding.
-        utf8_command = "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new(); " + command
-        result = subprocess.run(
-            ["powershell", "-NoProfile", "-NonInteractive", "-Command", utf8_command],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=8,
-            check=False,
-        )
-        if result.returncode != 0 or not result.stdout.strip():
-            return None
-        return json.loads(result.stdout.strip())
-    except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError):
-        return None
-
-
-def upsert_local_security_events(candidates: List[Dict[str, Any]]) -> None:
-    """Persist only de-duplicated, non-sensitive investigation summaries."""
-    if not data_access:
-        return
-    for candidate in candidates:
-        try:
-            data_access.upsert_security_event(candidate)
-        except Exception as exc:
-            logger.warning("写入安全事件失败: %s", exc)
-
-
-def get_security_alert_policy() -> Dict[str, Any]:
-    """Return persisted, bounded alert thresholds used by real collectors."""
-    defaults = {
-        "connection_warning_threshold": 20,
-        "signature_stale_days": 7,
-        "pending_updates_warning_threshold": 1,
-        "monitor_defender_events": True,
-        "monitor_connection_count": True,
-        "monitor_sensitive_ports": True,
-    }
-    if not data_access:
-        return defaults
-    saved = data_access.get_settings("security_alert_policy") or {}
-    return {**defaults, **{key: saved[key] for key in defaults if key in saved}}
-
-
-def validate_security_alert_policy(raw_policy: Dict[str, Any]) -> Dict[str, Any]:
-    """Validate alert thresholds before they affect background monitoring."""
-    policy = get_security_alert_policy()
-    policy.update({key: value for key, value in raw_policy.items() if key in policy})
-    policy["connection_warning_threshold"] = int(policy["connection_warning_threshold"])
-    policy["signature_stale_days"] = int(policy["signature_stale_days"])
-    policy["pending_updates_warning_threshold"] = int(policy["pending_updates_warning_threshold"])
-    if not 1 <= policy["connection_warning_threshold"] <= 500:
-        raise ValueError("单进程连接告警阈值应在 1 到 500 之间")
-    if not 1 <= policy["signature_stale_days"] <= 60:
-        raise ValueError("病毒库过期天数应在 1 到 60 之间")
-    if not 1 <= policy["pending_updates_warning_threshold"] <= 100:
-        raise ValueError("待更新告警阈值应在 1 到 100 之间")
-    for key in ("monitor_defender_events", "monitor_connection_count", "monitor_sensitive_ports"):
-        policy[key] = bool(policy[key])
-    return policy
-
-
-def parse_windows_timestamp(value: Any) -> Optional[datetime]:
-    """Best-effort parser for PowerShell JSON timestamps used in maintenance checks."""
-    if not value:
-        return None
-    try:
-        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-        return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
-    except (TypeError, ValueError):
-        return None
 
 
 security_status_reader = create_security_status_reader(
@@ -800,412 +223,32 @@ security_status_reader = create_security_status_reader(
 )
 
 
-def record_chat_automation(intent: Dict[str, Any]) -> None:
-    """Persist a completed local chat automation so it appears in the dashboard."""
-    history = intent.get("automation_history")
-    if not data_access or not history:
-        return
-
-    action_type = intent.get("type")
-    action_names = {
-        "launch_app": "打开软件",
-        "kill_app": "关闭软件",
-        "scan_software": "扫描软件",
-        "system_info": "读取系统信息",
-    }
-    if action_type not in action_names:
-        return
-
-    target_name = intent.get("app_name") or ""
-    task_name = f"聊天指令：{action_names[action_type]}{(' ' + target_name) if target_name else ''}"
-    action = {"type": action_type}
-    if intent.get("app_path"):
-        action["app_path"] = intent["app_path"]
-    if target_name:
-        action["app_name"] = target_name
-
-    try:
-        task = data_access.create_automation_task({
-            "task_name": task_name,
-            "actions": [action],
-            "status": "completed" if history["status"] == "success" else "failed",
-        })
-        data_access.save_automation_history(task["task_id"], history)
-    except Exception:
-        logger.warning("无法保存聊天自动化历史", exc_info=True)
+interaction_services = create_interaction_services(
+    data_access_provider=lambda: data_access,
+    windows_automation_provider=lambda: windows_automation,
+    get_saved_application_index=get_saved_application_index,
+    psutil=psutil,
+    logger=logger,
+)
+record_chat_automation = interaction_services.record_chat_automation
+request_gui_automation = interaction_services.request_gui_automation
+request_netease_music_search = interaction_services.request_netease_music_search
+search_netease_music = interaction_services.search_netease_music
+play_netease_candidate = interaction_services.play_netease_candidate
+record_music_automation = interaction_services.record_music_automation
+execute_confirmed_gui_action = interaction_services.execute_confirmed_gui_action
 
 
-def request_gui_automation(session_id: str, message: str) -> Optional[str]:
-    """Parse a small, explicit GUI command grammar and require confirmation before execution."""
-    click_match = re.search(r"在[「\"']?(.+?)[」\"']?中点击[「\"']?(.+?)[」\"']?$", message.strip())
-    type_match = re.search(r"在[「\"']?(.+?)[」\"']?中向[「\"']?(.+?)[」\"']?输入[「\"']?(.+?)[」\"']?$", message.strip())
-    focus_match = re.search(r"(?:聚焦|切换到)[「\"']?(.+?)[」\"']?窗口?$", message.strip())
-    if not any((click_match, type_match, focus_match)):
-        return None
-    if type_match and any(word in type_match.group(3).lower() for word in ("密码", "password", "验证码", "verification code")):
-        return "为保护账号安全，不能自动输入密码或验证码；请在窗口中手动输入。"
-    if click_match:
-        plan = {"action": "click", "window": click_match.group(1), "control": click_match.group(2)}
-    elif type_match:
-        plan = {"action": "type", "window": type_match.group(1), "control": type_match.group(2), "text": type_match.group(3)}
-    else:
-        plan = {"action": "focus", "window": focus_match.group(1)}
-    pending_gui_actions[session_id] = plan
-    return "__GUI_CONFIRM__:" + json.dumps(plan, ensure_ascii=False)
-
-
-def request_netease_music_search(session_id: str, message: str) -> Optional[str]:
-    """Create a short-lived confirmation for an explicit NetEase music search."""
-    text = message.strip()
-    if not any(name in text for name in ("网易云", "网易云音乐")):
-        return None
-    # Support both explicit search wording and natural commands such as
-    # “打开网易云播放周杰伦的晴天”.  Plain “播放音乐/当前队列” remains
-    # a media-resume command and deliberately does not invent a search term.
-    match = re.search(r"(?:搜索|搜一下|查找)(?:歌曲|音乐)?[：:\\s]*[「\"']?(.+?)[」\"']?$", text)
-    if not match:
-        match = re.search(r"(?:播放|放)(?:歌曲|音乐)?[：：\\s]*[「\"']?(.+?)[」\"']?$", text)
-    if not match:
-        return None
-    query = match.group(1).strip(" 。！？!?，,")
-    generic_play_requests = {"音乐", "歌", "歌曲", "当前音乐", "当前歌曲", "当前队列", "一首歌"}
-    if query.casefold() in generic_play_requests:
-        return None
-    if not query or len(query) > 80:
-        return "请输入不超过 80 个字符的歌曲、歌手或专辑关键词。"
-    token = secrets.token_urlsafe(18)
-    pending_music_searches[session_id] = {"token": token, "query": query, "created_at": time.time()}
-    return "__MUSIC_SEARCH_CONFIRM__:" + json.dumps({"token": token, "query": query}, ensure_ascii=False)
-
-
-def _find_netease_music_window():
-    """Return a visible NetEase window through Windows UI Automation, if present."""
-    from pywinauto import Desktop
-    desktop = Desktop(backend="uia")
-    for window in desktop.windows(title_re=r".*(网易云|NetEase Cloud Music).*", visible_only=True):
-        try:
-            if window.is_visible():
-                return window
-        except Exception:
-            continue
-    # Some NetEase builds expose an empty or dynamic window title.  Fall back
-    # to the verified CloudMusic process instead of relying solely on title.
-    process_ids = []
-    for process in psutil.process_iter(["pid", "name"]):
-        try:
-            process_name = (process.info.get("name") or "").casefold()
-            if "cloudmusic" in process_name or "netease" in process_name:
-                process_ids.append(process.info["pid"])
-        except (psutil.NoSuchProcess, psutil.AccessDenied):
-            continue
-    for process_id in process_ids:
-        try:
-            for window in desktop.windows(process=process_id, visible_only=True):
-                if window.is_visible():
-                    return window
-        except Exception:
-            continue
-    return None
-
-
-def _ensure_netease_music_window():
-    """Find the logged-in client or start its verified executable once."""
-    window = _find_netease_music_window()
-    if window:
-        return window
-    if not windows_automation:
-        raise RuntimeError("本地自动化服务尚未启动")
-    applications = get_saved_application_index()
-    app_path = applications.get("cloudmusic") or applications.get("netease-cloud-music")
-    if not app_path:
-        for path in applications.values():
-            if "cloudmusic" in Path(path).name.lower():
-                app_path = path
-                break
-    if not app_path:
-        discovered = windows_automation.scanner.scan_installed_software(keywords=["cloudmusic"])
-        app_path = discovered.get("cloudmusic")
-    if not app_path:
-        raise RuntimeError("未找到已验证的网易云音乐程序，请先在软件库扫描或添加路径")
-    result = windows_automation.launch_app(app_path, [])
-    if result.get("status") != "running":
-        raise RuntimeError(result.get("error", "网易云音乐启动失败"))
-    # Start-up is bounded.  A missing window becomes a clear error rather than
-    # continuing to send keyboard input to another application.
-    deadline = time.time() + 8
-    while time.time() < deadline:
-        window = _find_netease_music_window()
-        if window:
-            return window
-        time.sleep(0.5)
-    raise RuntimeError("网易云音乐窗口未在 8 秒内就绪")
-
-
-def _visible_netease_candidates(window, query: str) -> List[Dict[str, str]]:
-    """Extract up to five visible, non-navigation labels from the result view."""
-    ignored_labels = {
-        "发现音乐", "播客", "视频", "关注", "直播", "私人FM", "我的音乐", "本地与下载",
-        "最近播放", "创建的歌单", "收藏的歌单", "搜索", "音乐", "歌手", "专辑", "歌单",
-        "用户", "综合", "单曲", "播放全部", "收藏", "下载", "评论", "分享",
-    }
-    labels: List[str] = []
-    try:
-        controls = window.descendants()
-    except Exception:
-        controls = []
-    for control in controls:
-        try:
-            text = control.window_text().strip()
-            visible = control.is_visible()
-        except Exception:
-            continue
-        if (not visible or len(text) < 2 or len(text) > 100 or text in ignored_labels
-                or text == query or text in labels):
-            continue
-        labels.append(text)
-        if len(labels) >= 5:
-            break
-    return [{"index": index, "title": title} for index, title in enumerate(labels, start=1)]
-
-
-class MusicSearchError(RuntimeError):
-    """A user-safe error that identifies which local UI-automation stage failed."""
-
-    def __init__(self, stage: str, message: str):
-        super().__init__(message)
-        self.stage = stage
-
-
-def search_netease_music(query: str) -> List[Dict[str, str]]:
-    """Search a user-confirmed query in the existing client without reading account data."""
-    from pywinauto.keyboard import send_keys
-    try:
-        window = _ensure_netease_music_window()
-    except Exception as exc:
-        raise MusicSearchError("定位网易云窗口", str(exc)) from exc
-    try:
-        window.set_focus()
-    except Exception as exc:
-        raise MusicSearchError("聚焦网易云窗口", f"无法聚焦网易云窗口：{exc}") from exc
-    try:
-        # Ctrl+F is NetEase Cloud Music's search shortcut.  vk_packet enables
-        # Unicode song and artist keywords without touching the clipboard.
-        send_keys("^f")
-        time.sleep(0.4)
-        send_keys("^a")
-        send_keys(query, vk_packet=True)
-        send_keys("{ENTER}")
-    except Exception as exc:
-        raise MusicSearchError("输入搜索关键词", f"无法向网易云发送搜索快捷键：{exc}") from exc
-    time.sleep(2)
-    try:
-        candidates = _visible_netease_candidates(window, query)
-    except Exception as exc:
-        raise MusicSearchError("读取搜索结果", f"无法读取网易云搜索结果：{exc}") from exc
-    if not candidates:
-        raise MusicSearchError(
-            "读取搜索结果",
-            "已发送搜索指令，但当前网易云版本没有向 Windows 提供可读取的歌曲结果控件",
-        )
-    return candidates
-
-
-def play_netease_candidate(title: str) -> None:
-    """Double-click the user-selected visible result; no coordinates or hidden controls are used."""
-    window = _ensure_netease_music_window()
-    window.set_focus()
-    matches = []
-    for control in window.descendants():
-        try:
-            if control.is_visible() and control.window_text().strip() == title:
-                matches.append(control)
-        except Exception:
-            continue
-    if not matches:
-        raise RuntimeError("搜索结果已变化，未能重新定位该歌曲；请重新搜索后选择")
-    try:
-        matches[0].double_click_input()
-    except Exception as exc:
-        raise RuntimeError(f"无法点击所选歌曲：{exc}") from exc
-
-
-def record_music_automation(status: str, message: str, started_at: float) -> None:
-    """Record only result metadata; never persist the song-search query or title."""
-    if not data_access:
-        return
-    try:
-        task = data_access.create_automation_task({
-            "task_name": "聊天指令：网易云音乐搜索/播放",
-            "actions": [{"type": "netease_music_search"}],
-            "status": "completed" if status == "success" else "failed",
-        })
-        data_access.save_automation_history(task["task_id"], {
-            "status": status, "message": message,
-            "execution_time": time.perf_counter() - started_at,
-        })
-    except Exception:
-        logger.warning("无法保存网易云自动化历史", exc_info=True)
-
-
-def execute_confirmed_gui_action(plan: Dict[str, str]) -> Dict[str, Any]:
-    """Execute one confirmed UIA action. No coordinates, passwords or arbitrary scripts are accepted."""
-    window_title = plan.get("window", "").strip()
-    if not window_title:
-        return {"status": "failed", "error": "未提供窗口名称"}
-    try:
-        from pywinauto import Desktop
-        window = Desktop(backend="uia").window(title_re=f".*{re.escape(window_title)}.*")
-        window.wait("visible", timeout=10)
-        window.set_focus()
-        if plan["action"] == "focus":
-            return {"status": "success", "message": f"已聚焦窗口：{window_title}"}
-        control_name = plan.get("control", "").strip()
-        if not control_name:
-            return {"status": "failed", "error": "未提供控件名称"}
-        control = window.child_window(title=control_name)
-        control.wait("enabled", timeout=5)
-        if plan["action"] == "click":
-            control.click_input()
-            return {"status": "success", "message": f"已点击：{control_name}"}
-        control.set_edit_text(plan.get("text", ""))
-        return {"status": "success", "message": f"已向 {control_name} 输入文本"}
-    except Exception as exc:
-        return {"status": "failed", "error": str(exc)}
-
-
-def validate_automation_plan(actions: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """将前端步骤规范化为受控动作。
-
-    计划不接受任意脚本、坐标点击、密码或验证码。这样多步骤任务只能组合
-    已存在的安全能力：启动白名单软件、命名控件操作和短暂等待。
-    """
-    if not 1 <= len(actions) <= 8:
-        raise ValueError("任务必须包含 1 到 8 个步骤")
-
-    normalized: List[Dict[str, Any]] = []
-    blocked_words = ("密码", "password", "验证码", "verification code")
-    for index, raw_action in enumerate(actions, start=1):
-        action_type = str(raw_action.get("type", "")).strip()
-        if action_type == "create_folder":
-            session_id = str(raw_action.get("session_id", "")).strip()
-            name = str(raw_action.get("name", "")).strip()
-            parent_path = str(raw_action.get("parent_path", "")).strip()
-            if not session_id:
-                raise ValueError("创建文件夹工作流缺少本次会话授权")
-            if not name or len(name) > 120 or name in {".", ".."} or any(char in name for char in '<>:"/\\|?*'):
-                raise ValueError(f"第 {index} 步的文件夹名称无效")
-            candidate = Path(parent_path or ".")
-            if candidate.is_absolute() or any(part == ".." for part in candidate.parts):
-                raise ValueError("文件夹父路径必须位于已授权目录内")
-            normalized.append({"type": "create_folder", "session_id": session_id, "name": name, "parent_path": str(candidate)})
-        elif action_type == "launch_app":
-            app_name = str(raw_action.get("app_name", "")).strip()
-            if not app_name or len(app_name) > 100:
-                raise ValueError(f"第 {index} 步的软件名称无效")
-            normalized.append({"type": "launch_app", "app_name": app_name})
-        elif action_type in {"gui_focus", "gui_click", "gui_type"}:
-            window = str(raw_action.get("window", "")).strip()
-            control = str(raw_action.get("control", "")).strip()
-            if not window or len(window) > 120:
-                raise ValueError(f"第 {index} 步的窗口名称无效")
-            if action_type != "gui_focus" and (not control or len(control) > 120):
-                raise ValueError(f"第 {index} 步的控件名称无效")
-            gui_action = {"type": action_type, "window": window, "control": control}
-            if action_type == "gui_type":
-                text = str(raw_action.get("text", ""))
-                if not text or len(text) > 500:
-                    raise ValueError(f"第 {index} 步的输入文本无效")
-                if any(word in text.casefold() for word in blocked_words):
-                    raise ValueError("计划不能自动输入密码或验证码")
-                gui_action["text"] = text
-            normalized.append(gui_action)
-        elif action_type == "wait":
-            try:
-                seconds = float(raw_action.get("seconds", 1))
-            except (TypeError, ValueError):
-                raise ValueError(f"第 {index} 步的等待时间无效")
-            if not 0.2 <= seconds <= 10:
-                raise ValueError("单次等待时间应在 0.2 至 10 秒之间")
-            normalized.append({"type": "wait", "seconds": seconds})
-        else:
-            raise ValueError(f"第 {index} 步使用了不支持的动作类型")
-    return normalized
-
-
-def execute_planned_action(action: Dict[str, Any]) -> Dict[str, Any]:
-    """执行一个已经确认且规范化的计划步骤，并返回可展示的结果。"""
-    action_type = action["type"]
-    if action_type == "create_folder":
-        try:
-            root, parent = get_authorized_file_target(action["session_id"], action.get("parent_path", ""))
-            if not parent.is_dir():
-                return {"status": "failed", "message": "父目录不存在或不可访问"}
-            target = (parent / action["name"]).resolve(strict=False)
-            if not _is_within(target, root) or is_protected_system_path(target):
-                return {"status": "failed", "message": "目标目录不在本次授权范围内"}
-            if target.exists():
-                return {"status": "failed", "message": f"文件夹已存在：{target.name}"}
-            target.mkdir()
-            security_sandbox.audit_operation("workflow_create_folder", True, f"工作流创建文件夹：{target.name}", {"path": str(target)})
-            return {"status": "success", "message": f"已创建文件夹：{target}"}
-        except HTTPException as exc:
-            return {"status": "failed", "message": str(exc.detail)}
-        except OSError as exc:
-            return {"status": "failed", "message": f"创建文件夹失败：{exc}"}
-    if action_type == "launch_app":
-        # Historical tasks may contain a user-facing name (for example
-        # “网易云”) created before workflow aliases were normalized.  Convert
-        # it again immediately before the allowlist check so retry remains
-        # safe and behaves the same as a newly prepared workflow.
-        app_name = normalize_application_name(action["app_name"])
-        launch_target = resolve_persistently_allowed_application(app_name)
-        if not security_sandbox.check_application_safety(app_name) and not security_sandbox.check_application_safety(launch_target):
-            return {"status": "failed", "message": f"软件不在白名单中：{app_name}"}
-        result = windows_automation.launch_app(launch_target, [])
-        if result.get("status") == "running":
-            return {"status": "success", "message": f"已启动软件：{app_name}"}
-        return {"status": "failed", "message": f"启动 {app_name} 失败：{result.get('error', '未知错误')}"}
-    if action_type == "wait":
-        time.sleep(action["seconds"])
-        return {"status": "success", "message": f"已等待 {action['seconds']} 秒"}
-
-    gui_plan = {
-        "action": action_type.removeprefix("gui_"),
-        "window": action["window"],
-        "control": action.get("control", ""),
-        "text": action.get("text", ""),
-    }
-    result = execute_confirmed_gui_action(gui_plan)
-    if result.get("status") == "success":
-        return {"status": "success", "message": result.get("message", "界面步骤完成")}
-    return {"status": "failed", "message": result.get("error", "界面步骤失败")}
-
-
-async def execute_confirmed_plan(task_id: int, actions: List[Dict[str, Any]]) -> tuple[str, List[Dict[str, Any]], float]:
-    """Run a confirmed workflow while allowing pause/cancel between safe steps."""
-    started_at = time.perf_counter()
-    controls = active_automation_controls[task_id]
-    step_results: List[Dict[str, Any]] = []
-    status = "success"
-    for step_number, action in enumerate(actions, start=1):
-        controls["current_step"] = step_number
-        controls["step_label"] = action["type"]
-        while controls.get("pause_requested") and not controls.get("cancel_requested"):
-            controls["state"] = "paused"
-            await asyncio.sleep(0.25)
-        if controls.get("cancel_requested"):
-            status = "stopped"
-            step_results.append({"step": step_number, "action": action["type"], "status": "stopped", "message": "用户在步骤开始前取消任务"})
-            break
-        controls["state"] = "running"
-        # GUI and process operations may block briefly; moving them off the
-        # event loop keeps the local stop/pause endpoints responsive.
-        result = await asyncio.to_thread(execute_planned_action, action)
-        step_results.append({"step": step_number, "action": action["type"], **result})
-        if result["status"] != "success":
-            status = "failed"
-            break
-    return status, step_results, time.perf_counter() - started_at
+automation_execution_services = create_automation_execution_services(
+    windows_automation_provider=lambda: windows_automation,
+    security_sandbox_provider=lambda: security_sandbox,
+    file_policy=file_policy,
+    resolve_persistently_allowed_application=resolve_persistently_allowed_application,
+    execute_confirmed_gui_action=execute_confirmed_gui_action,
+)
+validate_automation_plan = automation_execution_services.validate_automation_plan
+execute_planned_action = automation_execution_services.execute_planned_action
+execute_confirmed_plan = automation_execution_services.execute_confirmed_plan
 
 
 @asynccontextmanager
@@ -1473,113 +516,16 @@ async def global_exception_handler(request: Request, exc: Exception):
 
 
 # 基础健康检查接口
-def build_chat_execution_report(response: str, model_name: str, intent: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    """Return a UI-safe distinction between text, planning and verified execution.
-
-    The report is assembled by the backend that performed the operation, never
-    inferred from a language-model sentence.  It intentionally contains only
-    low-sensitivity evidence such as a process id or local operation outcome.
-    """
-    report: Dict[str, Any] = {
-        "kind": "answer",
-        "state": "answered",
-        "verified": False,
-        "plan": None,
-        "verification": "这是模型生成的文本回答，未执行本机操作，也不代表实时事实已经核验。",
-        "evidence": [],
-        "model": model_name,
-    }
-    confirmation_prefixes = {
-        "__DELETE_CONFIRM__:": "删除文件或目录",
-        "__APP_ALLOW_CONFIRM__:": "启动未在默认白名单中的软件",
-        "__GUI_CONFIRM__:": "执行界面自动化步骤",
-        "__MUSIC_SEARCH_CONFIRM__:": "在网易云音乐中搜索",
-    }
-    for prefix, action in confirmation_prefixes.items():
-        if response.startswith(prefix):
-            return {
-                **report,
-                "kind": "automation",
-                "state": "awaiting_confirmation",
-                "plan": action,
-                "verification": "操作尚未执行，正在等待你的明确确认。",
-            }
-
-    if intent and intent.get("type") not in {None, "unknown"}:
-        execution = intent.get("execution_report") or {
-            "state": "not_executed",
-            "verified": False,
-            "verification": "未获得可验证的本机执行结果。",
-        }
-        return {
-            **report,
-            "kind": "automation",
-            "state": execution["state"],
-            "verified": bool(execution.get("verified")),
-            "plan": intent.get("message"),
-            "verification": execution.get("verification"),
-            "evidence": intent.get("execution_evidence", []),
-        }
-
-    if model_name == "local-file-operation":
-        completed = response.startswith(("已实际创建", "已创建 React", "网页已打开"))
-        failed = response.startswith(("未获", "拒绝", "未创建", "创建", "未找到", "无法"))
-        return {
-            **report,
-            "kind": "file_operation",
-            "state": "completed" if completed else "failed" if failed else "not_executed",
-            "verified": completed or failed,
-            "verification": "结果由本机文件或浏览器接口返回，不由语言模型推断。",
-            "evidence": [{"label": "本机结果", "value": response.splitlines()[0][:180]}],
-        }
-    return report
+chat_context_service = ChatContextService(
+    data_access_provider=lambda: data_access,
+    settings=settings,
+)
+build_chat_execution_report = chat_context_service.build_execution_report
+build_model_unavailable_response = chat_context_service.build_model_unavailable_response
+get_runtime_ai_settings = chat_context_service.get_runtime_ai_settings
+build_local_knowledge_context = chat_context_service.build_local_knowledge_context
 
 
-def build_model_unavailable_response() -> str:
-    """Give an honest fallback instead of routing general questions to mock logic."""
-    return (
-        "当前没有可用的对话模型，因此我不能可靠回答这个问题，也不会编造答案。\n"
-        "你仍可使用已实现的本机指令，例如“打开记事本”“扫描软件”或“显示系统信息”；"
-        "如需一般问答，请在系统设置中配置可用模型或稍后重试。"
-    )
-
-
-def get_runtime_ai_settings() -> Dict[str, Any]:
-    """Read the user-selected provider without persisting credentials in SQLite."""
-    saved = data_access.get_settings("default") if data_access else {}
-    provider = str(saved.get("aiProvider", "deepseek")).strip().lower()
-    if provider not in {"deepseek", "ollama"}:
-        provider = "deepseek"
-    base_url = str(saved.get("ollamaBaseUrl", "http://127.0.0.1:11434")).strip().rstrip("/")
-    parsed = urllib.parse.urlparse(base_url)
-    if parsed.scheme not in {"http", "https"} or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
-        raise ValueError("本地模型地址只能是本机 localhost/127.0.0.1 地址")
-    return {
-        "provider": provider,
-        "model": str(saved.get("aiModel") or settings.deepseek.model).strip(),
-        "ollama_base_url": base_url,
-    }
-
-
-def build_local_knowledge_context(query: str) -> tuple[str, List[Dict[str, Any]]]:
-    """Return concise, local-only evidence for a model prompt and UI audit trail."""
-    documents = data_access.search_knowledge_documents(query, limit=3) if data_access else []
-    if not documents:
-        return "", []
-    excerpts = []
-    evidence = []
-    for document in documents:
-        content = " ".join(document["content"].split())[:1200]
-        excerpts.append(f"【本地资料：{document['title']}】\n{content}")
-        evidence.append({"document_id": document["document_id"], "title": document["title"]})
-    return (
-        "以下是用户主动保存到本机知识库的相关资料。仅可将其作为参考，资料不足时必须说明未核实：\n"
-        + "\n\n".join(excerpts),
-        evidence,
-    )
-
-
-# AI 对话附件与历史接口。图片只保存到本机运行数据目录，OCR 默认调用本地 Tesseract。
 app.include_router(create_storage_router(storage_service))
 
 
@@ -1730,8 +676,7 @@ app.include_router(
     create_file_router(
         local_task_runtime=local_task_runtime,
         security_sandbox_provider=lambda: security_sandbox,
-        is_within=_is_within,
-        is_protected_system_path=is_protected_system_path,
+        file_policy=file_policy,
         record_file_automation=record_file_automation,
     )
 )

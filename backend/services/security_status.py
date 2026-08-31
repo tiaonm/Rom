@@ -1,10 +1,90 @@
 """Read-only Windows security posture collection."""
 
 from datetime import datetime, timezone
+import json
 import re
+import subprocess
 from typing import Any, Callable, Dict, List, Optional
 
 from fastapi import HTTPException
+
+
+class SecurityPolicyStore:
+    """Persist bounded alert policy and read fixed Windows security queries."""
+
+    def __init__(self, data_access_provider: Callable[[], Any], logger: Any) -> None:
+        self.data_access_provider = data_access_provider
+        self.logger = logger
+
+    @staticmethod
+    def read_powershell_json(command: str) -> Optional[Any]:
+        try:
+            utf8_command = "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new(); " + command
+            result = subprocess.run(
+                ["powershell", "-NoProfile", "-NonInteractive", "-Command", utf8_command],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=8,
+                check=False,
+            )
+            if result.returncode != 0 or not result.stdout.strip():
+                return None
+            return json.loads(result.stdout.strip())
+        except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError):
+            return None
+
+    def upsert_events(self, candidates: List[Dict[str, Any]]) -> None:
+        data_access = self.data_access_provider()
+        if not data_access:
+            return
+        for candidate in candidates:
+            try:
+                data_access.upsert_security_event(candidate)
+            except Exception as exc:
+                self.logger.warning("写入安全事件失败: %s", exc)
+
+    def get_alert_policy(self) -> Dict[str, Any]:
+        defaults = {
+            "connection_warning_threshold": 20,
+            "signature_stale_days": 7,
+            "pending_updates_warning_threshold": 1,
+            "monitor_defender_events": True,
+            "monitor_connection_count": True,
+            "monitor_sensitive_ports": True,
+        }
+        data_access = self.data_access_provider()
+        if not data_access:
+            return defaults
+        saved = data_access.get_settings("security_alert_policy") or {}
+        return {**defaults, **{key: saved[key] for key in defaults if key in saved}}
+
+    def validate_alert_policy(self, raw_policy: Dict[str, Any]) -> Dict[str, Any]:
+        policy = self.get_alert_policy()
+        policy.update({key: value for key, value in raw_policy.items() if key in policy})
+        policy["connection_warning_threshold"] = int(policy["connection_warning_threshold"])
+        policy["signature_stale_days"] = int(policy["signature_stale_days"])
+        policy["pending_updates_warning_threshold"] = int(policy["pending_updates_warning_threshold"])
+        if not 1 <= policy["connection_warning_threshold"] <= 500:
+            raise ValueError("单进程连接告警阈值应在 1 到 500 之间")
+        if not 1 <= policy["signature_stale_days"] <= 60:
+            raise ValueError("病毒库过期天数应在 1 到 60 之间")
+        if not 1 <= policy["pending_updates_warning_threshold"] <= 100:
+            raise ValueError("待更新告警阈值应在 1 到 100 之间")
+        for key in ("monitor_defender_events", "monitor_connection_count", "monitor_sensitive_ports"):
+            policy[key] = bool(policy[key])
+        return policy
+
+    @staticmethod
+    def parse_windows_timestamp(value: Any) -> Optional[datetime]:
+        if not value:
+            return None
+        try:
+            parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+            return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+        except (TypeError, ValueError):
+            return None
 
 
 class _ProviderProxy:

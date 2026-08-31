@@ -33,37 +33,14 @@ def create_file_router(
     *,
     local_task_runtime: Any,
     security_sandbox_provider: Callable[[], Any],
-    is_within: Callable[[Path, Path], bool],
-    is_protected_system_path: Callable[[Path], bool],
+    file_policy: Any,
     record_file_automation: Callable[[str, dict[str, Any], str, str, float], None],
 ) -> APIRouter:
     router = APIRouter()
-
-    def authorized_target(session_id: str, relative_path: str = "") -> tuple[Path, Path]:
-        root = file_operation_permissions.get(session_id)
-        if root is None:
-            raise HTTPException(status_code=403, detail="未获文件操作授权，请先在文件管理页授权目录")
-        candidate = Path(relative_path or ".")
-        if candidate.is_absolute() or any(part == ".." for part in candidate.parts):
-            raise HTTPException(status_code=400, detail="路径必须是授权目录内的相对路径")
-        target = (root / candidate).resolve(strict=False)
-        if not is_within(target, root):
-            raise HTTPException(status_code=403, detail="目标超出本次授权目录")
-        if is_protected_system_path(target):
-            raise HTTPException(status_code=403, detail="系统目录受保护，无法查看或操作")
-        return root, target
-
-    def authorized_destination(session_id: str, relative_path: str, name: str) -> tuple[Path, Path, Path]:
-        root, parent = authorized_target(session_id, relative_path)
-        if not parent.is_dir():
-            raise HTTPException(status_code=404, detail="目标目录不存在")
-        clean_name = Path(str(name or "")).name
-        if not clean_name or clean_name in {".", ".."}:
-            raise HTTPException(status_code=400, detail="目标名称无效")
-        target = (parent / clean_name).resolve(strict=False)
-        if not is_within(target, root) or is_protected_system_path(target):
-            raise HTTPException(status_code=403, detail="目标超出授权范围或属于系统保护目录")
-        return root, parent, target
+    authorized_target = file_policy.authorized_target
+    authorized_destination = file_policy.authorized_destination
+    is_within = file_policy.is_within
+    is_protected_system_path = file_policy.is_protected_system_path
 
     @router.post("/api/v1/permissions/file_operations/grant")
     async def grant_file_operations(request: FilePermissionGrantRequest):
