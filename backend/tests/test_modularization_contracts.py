@@ -1,0 +1,136 @@
+import ast
+import sys
+import unittest
+from pathlib import Path
+from types import ModuleType, SimpleNamespace
+from unittest.mock import Mock, patch
+
+
+BACKEND_ROOT = Path(__file__).resolve().parents[1]
+if str(BACKEND_ROOT) not in sys.path:
+    sys.path.insert(0, str(BACKEND_ROOT))
+
+# The artifact runtime used for source tests intentionally has no application
+# dependencies installed. Provider HTTP calls are mocked in every client test.
+sys.modules.setdefault("requests", Mock())
+config_stub = ModuleType("config")
+config_stub.settings = SimpleNamespace(
+    ai_config=SimpleNamespace(temperature=0.7, max_tokens=1000)
+)
+sys.modules.setdefault("config", config_stub)
+
+from integrations.model_clients import DeepSeekClient, OllamaClient
+from runtime.local_tasks import LocalTaskRuntime
+
+
+class SourceContractTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.main_source = (BACKEND_ROOT / "main.py").read_text(encoding="utf-8")
+        cls.main_tree = ast.parse(cls.main_source)
+
+    def test_all_backend_python_files_parse(self) -> None:
+        for path in BACKEND_ROOT.rglob("*.py"):
+            if "__pycache__" in path.parts:
+                continue
+            with self.subTest(path=path.relative_to(BACKEND_ROOT)):
+                ast.parse(path.read_text(encoding="utf-8-sig"), filename=str(path))
+
+    def test_api_v1_route_surface_is_preserved(self) -> None:
+        routes = set()
+        for node in ast.walk(self.main_tree):
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            for decorator in node.decorator_list:
+                if not isinstance(decorator, ast.Call) or not isinstance(decorator.func, ast.Attribute):
+                    continue
+                if not isinstance(decorator.func.value, ast.Name) or decorator.func.value.id != "app":
+                    continue
+                if decorator.func.attr not in {"get", "post", "put", "patch", "delete"}:
+                    continue
+                if decorator.args and isinstance(decorator.args[0], ast.Constant):
+                    routes.add((decorator.func.attr.upper(), decorator.args[0].value))
+
+        self.assertEqual(102, len(routes))
+        self.assertTrue(
+            {
+                ("GET", "/health"),
+                ("POST", "/api/v1/chat/completions"),
+                ("POST", "/api/v1/applications/launch"),
+                ("POST", "/api/v1/file_operations/move"),
+                ("GET", "/api/v1/security/audit_logs/export"),
+                ("POST", "/api/v1/automation/plans/confirm"),
+            }.issubset(routes)
+        )
+
+    def test_main_no_longer_redeclares_extracted_components(self) -> None:
+        top_level_classes = {
+            node.name for node in self.main_tree.body if isinstance(node, ast.ClassDef)
+        }
+        self.assertNotIn("DeepSeekClient", top_level_classes)
+        self.assertNotIn("OllamaClient", top_level_classes)
+        self.assertNotIn("LocalTaskRuntime", top_level_classes)
+
+
+class LocalTaskRuntimeTests(unittest.TestCase):
+    def make_runtime(self) -> LocalTaskRuntime:
+        async def security_status(_days: int):
+            return {"code": 200, "data": {}}
+
+        return LocalTaskRuntime(
+            security_status_provider=security_status,
+            windows_automation_provider=lambda: None,
+            security_sandbox_provider=lambda: None,
+        )
+
+    def test_external_tasks_are_deduplicated_until_terminal(self) -> None:
+        runtime = self.make_runtime()
+        first = runtime.create_external_task("capture", "capture:1", "queued")
+        second = runtime.create_external_task("capture", "capture:1", "queued again")
+
+        self.assertFalse(first["deduplicated"])
+        self.assertTrue(second["deduplicated"])
+        self.assertEqual(first["task"]["task_id"], second["task"]["task_id"])
+
+        runtime.update_external_task(first["task"]["task_id"], "completed", "done")
+        third = runtime.create_external_task("capture", "capture:1", "new run")
+        self.assertFalse(third["deduplicated"])
+        self.assertNotEqual(first["task"]["task_id"], third["task"]["task_id"])
+
+
+class ModelClientTests(unittest.TestCase):
+    @patch("integrations.model_clients.requests.post")
+    def test_deepseek_filters_untrusted_message_shapes(self, post: Mock) -> None:
+        response = Mock()
+        response.json.return_value = {"choices": [{"message": {"content": "ok"}}]}
+        post.return_value = response
+        client = DeepSeekClient("secret", "https://example.invalid/", "model", 12)
+
+        result = client.chat(
+            [
+                {"role": "user", "content": "hello"},
+                {"role": "tool", "content": "must not pass"},
+                {"role": "assistant", "content": {"not": "text"}},
+            ]
+        )
+
+        self.assertEqual("ok", result)
+        sent_messages = post.call_args.kwargs["json"]["messages"]
+        self.assertEqual([{"role": "user", "content": "hello"}], sent_messages[1:])
+        response.raise_for_status.assert_called_once()
+
+    @patch("integrations.model_clients.requests.post")
+    def test_ollama_limits_local_vision_attachments(self, post: Mock) -> None:
+        response = Mock()
+        response.json.return_value = {"message": {"content": "ok"}}
+        post.return_value = response
+        client = OllamaClient("http://127.0.0.1:11434/", "vision-model")
+
+        client.chat([{"role": "user", "content": "look", "images": ["1", "2", "3", "4", "5", 6]}])
+
+        sent_messages = post.call_args.kwargs["json"]["messages"]
+        self.assertEqual(["1", "2", "3", "4"], sent_messages[1]["images"])
+
+
+if __name__ == "__main__":
+    unittest.main()

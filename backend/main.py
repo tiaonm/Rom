@@ -44,6 +44,23 @@ from pydantic import BaseModel
 from config import settings
 from database.data_access import DataAccess
 from services.automation_skills import compile_supported_workflow, list_skills, list_workflow_templates, normalize_application_name
+from integrations.model_clients import DeepSeekClient, OllamaClient, get_current_time_context
+from runtime.local_tasks import LocalTaskRuntime
+from runtime.permissions import (
+    active_automation_controls,
+    file_operation_permissions,
+    network_search_permissions,
+    packet_capture_sessions,
+    pending_application_permissions,
+    pending_application_whitelist_changes,
+    pending_automation_plans,
+    pending_file_deletions,
+    pending_gui_actions,
+    pending_music_results,
+    pending_music_searches,
+    pending_software_downloads,
+    session_application_permissions,
+)
 
 # ========== 关键修改1：添加路径，导入真实的Windows自动化模块 ==========
 # 添加项目根目录到Python路径
@@ -142,123 +159,9 @@ class SecuritySandbox:
         }
 
 
-class DeepSeekClient:
-    """Small server-side client for DeepSeek's OpenAI-compatible chat API."""
-
-    def __init__(self, api_key: str, base_url: str, model: str, timeout_seconds: int):
-        self.api_key = api_key
-        self.base_url = base_url.rstrip("/")
-        self.model = model
-        self.timeout_seconds = timeout_seconds
-
-    def chat(self, messages: List[Dict[str, Any]], local_context: str = "") -> str:
-        safe_messages = [
-            {"role": message["role"], "content": message["content"]}
-            for message in messages
-            if message.get("role") in {"system", "user", "assistant"}
-            and isinstance(message.get("content"), str)
-        ]
-        if not safe_messages:
-            raise ValueError("没有可发送给 DeepSeek 的消息")
-
-        response = requests.post(
-            f"{self.base_url}/chat/completions",
-            headers={
-                "Authorization": f"Bearer {self.api_key}",
-                "Content-Type": "application/json",
-            },
-            json={
-                "model": self.model,
-                "messages": [
-                    {
-                        "role": "system",
-                        "content": (
-                            "你是超控助手。用简洁中文回答；不要声称已执行任何未实际执行的系统操作。\n"
-                            "你不能访问用户电脑、文件、进程、浏览器页面或实时互联网，除非服务端在消息中"
-                            "明确提供了对应结果。遇到最新资讯、实时状态、软件是否已完成、账号状态等无法核实"
-                            "的内容，必须明确说明“未核实”，不得编造来源、数据、执行结果或引用。\n"
-                            f"{get_current_time_context()}\n"
-                            "涉及今天、日期、相对时间或当前时间时，必须以以上服务端时间为准，"
-                            "不要使用训练数据中的日期或自行猜测时间。\n"
-                            + (local_context if local_context else "")
-                        ),
-                    },
-                    *safe_messages,
-                ],
-                "thinking": {"type": "disabled"},
-                "temperature": settings.ai_config.temperature,
-                "max_tokens": settings.ai_config.max_tokens,
-            },
-            timeout=self.timeout_seconds,
-        )
-        response.raise_for_status()
-        payload = response.json()
-        content = payload.get("choices", [{}])[0].get("message", {}).get("content")
-        if not content:
-            raise RuntimeError("DeepSeek 返回了空响应")
-        return content
-
-
-class OllamaClient:
-    """Local-only Ollama chat client.  It never sends a prompt to the internet."""
-
-    def __init__(self, base_url: str, model: str, timeout_seconds: int = 90):
-        self.base_url = base_url.rstrip("/")
-        self.model = model
-        self.timeout_seconds = timeout_seconds
-
-    def chat(self, messages: List[Dict[str, Any]], local_context: str = "") -> str:
-        safe_messages = []
-        for message in messages:
-            if message.get("role") not in {"system", "user", "assistant"} or not isinstance(message.get("content"), str):
-                continue
-            safe_message = {"role": message["role"], "content": message["content"]}
-            # Ollama accepts base64 images only for local vision-capable models.
-            if isinstance(message.get("images"), list):
-                safe_message["images"] = [item for item in message["images"] if isinstance(item, str)][:4]
-            safe_messages.append(safe_message)
-        if not safe_messages:
-            raise ValueError("没有可发送给本地模型的消息")
-        system_context = (
-            "你是超控助手。用简洁中文回答；不要声称已执行任何未实际执行的本机操作。\n"
-            "你只能依据当前对话与服务端提供的本地资料回答。未知或无法验证的内容必须明确说明“未核实”。\n"
-            f"{get_current_time_context()}\n{local_context}"
-        )
-        response = requests.post(
-            f"{self.base_url}/api/chat",
-            json={"model": self.model, "messages": [{"role": "system", "content": system_context}, *safe_messages], "stream": False,
-                  "options": {"temperature": settings.ai_config.temperature, "num_predict": settings.ai_config.max_tokens}},
-            timeout=self.timeout_seconds,
-        )
-        response.raise_for_status()
-        payload = response.json()
-        content = payload.get("message", {}).get("content")
-        if not content:
-            raise RuntimeError("本地 Ollama 模型返回了空响应")
-        return content
-
-
 # 会话级权限只存在内存中：刷新浏览器或重启后端后会自动失效。
 # 这样即使网页长期打开，也不会把磁盘、联网或应用启动权限永久交给前端。
-file_operation_permissions: Dict[str, Path] = {}
-pending_file_deletions: Dict[str, Path] = {}
-network_search_permissions: set[str] = set()
-pending_application_permissions: Dict[str, str] = {}
-session_application_permissions: Dict[str, set[str]] = {}
-pending_gui_actions: Dict[str, Dict[str, str]] = {}
-# 多步骤计划只在内存中短暂保存，确认后立即移除，避免浏览器刷新后仍可执行旧计划。
-pending_automation_plans: Dict[str, Dict[str, Any]] = {}
-# Controls are intentionally memory-only and tied to a currently running task.
-# They disappear after completion/restart, so a stale browser request cannot
-# pause or cancel a future task with the same id.
-active_automation_controls: Dict[int, Dict[str, Any]] = {}
-pending_software_downloads: Dict[str, Dict[str, Any]] = {}
-packet_capture_sessions: Dict[str, Dict[str, Any]] = {}
-# 网易云搜索词和候选结果只在当前会话内短暂保留；不写入审计日志或数据库。
-pending_music_searches: Dict[str, Dict[str, Any]] = {}
-pending_music_results: Dict[str, Dict[str, Any]] = {}
-pending_application_whitelist_changes: Dict[str, Dict[str, Any]] = {}
-
+# 会话权限和确认状态集中在 runtime.permissions，并继续保持仅驻留内存。
 # 每次后端启动生成的本地控制令牌。它不写入数据库、日志或磁盘；重启后即失效。
 # 令牌用于阻止其他网页借浏览器调用本机的“写入/执行”接口。它不是 Windows
 # 账户凭据，也不应被当作管理员授权使用。
@@ -287,278 +190,11 @@ def _is_allowed_frontend_origin(request: Request) -> bool:
     return (request.headers.get("origin") or "").rstrip("/").lower() in LOCAL_FRONTEND_ORIGINS
 
 
-class LocalTaskRuntime:
-    """Small in-process task runtime for safe, deduplicated local checks.
-
-    It is intentionally not a general shell executor. Each supported task type
-    is registered by a dedicated endpoint and has its own validation, timeout
-    and audit path. The runtime only manages state, cancellation boundaries and
-    cached results.
-    """
-    def __init__(self) -> None:
-        self.tasks: Dict[str, Dict[str, Any]] = {}
-        self.active_keys: Dict[str, str] = {}
-        self.security_snapshots: Dict[int, Dict[str, Any]] = {}
-
-    def get_task(self, task_id: str) -> Optional[Dict[str, Any]]:
-        task = self.tasks.get(task_id)
-        return dict(task) if task else None
-
-    def get_snapshot(self, days: int) -> Optional[Dict[str, Any]]:
-        snapshot = self.security_snapshots.get(days)
-        return dict(snapshot) if snapshot else None
-
-    def create_external_task(self, task_type: str, dedupe_key: str, message: str, metadata: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-        """Register a validated process whose lifecycle is managed elsewhere.
-
-        Packet capture is driven by TShark directly because it needs a live
-        process handle for cancellation.  This helper gives it the same task
-        state, deduplication and UI contract as the in-runtime task types,
-        without turning the runtime into an arbitrary command executor.
-        """
-        existing_id = self.active_keys.get(dedupe_key)
-        active_statuses = {"queued", "running", "capturing", "analysing"}
-        if existing_id and self.tasks.get(existing_id, {}).get("status") in active_statuses:
-            return {"task": self.get_task(existing_id), "deduplicated": True}
-        task_id = secrets.token_urlsafe(12)
-        task = {
-            "task_id": task_id, "type": task_type, "status": "queued",
-            "created_at": time.time(), "started_at": None, "finished_at": None,
-            "message": message, "error": None, "result": None,
-            "metadata": dict(metadata or {}),
-        }
-        self.tasks[task_id] = task
-        self.active_keys[dedupe_key] = task_id
-        return {"task": self.get_task(task_id), "deduplicated": False}
-
-    def update_external_task(self, task_id: str, status: str, message: str, *, result: Optional[Dict[str, Any]] = None, error: Optional[str] = None) -> Optional[Dict[str, Any]]:
-        """Advance one registered external task and release its dedupe key."""
-        task = self.tasks.get(task_id)
-        if not task:
-            return None
-        update: Dict[str, Any] = {"status": status, "message": message}
-        if status in {"running", "capturing", "analysing"} and not task.get("started_at"):
-            update["started_at"] = time.time()
-        if result is not None:
-            update["result"] = result
-        if error:
-            update["error"] = error[:300]
-        if status in {"completed", "failed", "cancelled"}:
-            update["finished_at"] = time.time()
-            for key, value in list(self.active_keys.items()):
-                if value == task_id:
-                    self.active_keys.pop(key, None)
-        task.update(update)
-        return self.get_task(task_id)
-
-    async def run_security_check(self, days: int, force: bool = False) -> Dict[str, Any]:
-        dedupe_key = f"security_status:{days}"
-        existing_id = self.active_keys.get(dedupe_key)
-        if existing_id and self.tasks.get(existing_id, {}).get("status") in {"queued", "running"}:
-            return {"task": self.get_task(existing_id), "deduplicated": True}
-        if not force:
-            snapshot = self.security_snapshots.get(days)
-            if snapshot and time.time() - snapshot["cached_at"] < 300:
-                return {"task": None, "snapshot": dict(snapshot), "deduplicated": True}
-
-        task_id = secrets.token_urlsafe(12)
-        task = {
-            "task_id": task_id,
-            "type": "security_status_check",
-            "status": "queued",
-            "created_at": time.time(),
-            "started_at": None,
-            "finished_at": None,
-            "days": days,
-            "message": "安全检查已排队",
-            "error": None,
-        }
-        self.tasks[task_id] = task
-        self.active_keys[dedupe_key] = task_id
-        asyncio.create_task(self._execute_security_check(task_id, dedupe_key, days))
-        return {"task": self.get_task(task_id), "deduplicated": False}
-
-    async def _execute_security_check(self, task_id: str, dedupe_key: str, days: int) -> None:
-        task = self.tasks[task_id]
-        task.update({"status": "running", "started_at": time.time(), "message": "正在读取本机安全状态"})
-        try:
-            # PowerShell/Defender queries are blocking on Windows. Run them in
-            # a worker thread so the API keeps serving cached UI requests.
-            payload = await asyncio.wait_for(
-                asyncio.to_thread(lambda: asyncio.run(get_real_security_status(days))), timeout=90
-            )
-            if payload.get("code") != 200:
-                raise RuntimeError(payload.get("message", "安全状态读取失败"))
-            snapshot = {"data": payload["data"], "cached_at": time.time(), "days": days}
-            self.security_snapshots[days] = snapshot
-            task.update({"status": "completed", "finished_at": time.time(), "message": "安全检查完成"})
-        except Exception as exc:
-            task.update({"status": "failed", "finished_at": time.time(), "message": "安全检查失败", "error": str(exc)[:300]})
-        finally:
-            self.active_keys.pop(dedupe_key, None)
-            # Retain only recent task states; snapshots remain separately cached.
-            if len(self.tasks) > 100:
-                finished = sorted(self.tasks.values(), key=lambda item: item["created_at"])
-                for old_task in finished[:len(self.tasks) - 100]:
-                    if old_task["status"] in {"completed", "failed", "cancelled"}:
-                        self.tasks.pop(old_task["task_id"], None)
-
-    async def run_application_launch(self, app_name: str, app_path: str) -> Dict[str, Any]:
-        """Queue one explicit, allow-listed application launch.
-
-        A task can only be created for a path that the caller has already
-        validated against the local software index.  This runtime never accepts
-        command-line text or arbitrary shell expressions.
-        """
-        dedupe_key = f"application_launch:{app_path.casefold()}"
-        existing_id = self.active_keys.get(dedupe_key)
-        if existing_id and self.tasks.get(existing_id, {}).get("status") in {"queued", "running"}:
-            return {"task": self.get_task(existing_id), "deduplicated": True}
-        task_id = secrets.token_urlsafe(12)
-        task = {
-            "task_id": task_id,
-            "type": "application_launch",
-            "status": "queued",
-            "created_at": time.time(),
-            "started_at": None,
-            "finished_at": None,
-            "app_name": app_name,
-            "app_path": app_path,
-            "message": "软件启动任务已排队",
-            "error": None,
-            "result": None,
-        }
-        self.tasks[task_id] = task
-        self.active_keys[dedupe_key] = task_id
-        asyncio.create_task(self._execute_application_launch(task_id, dedupe_key, app_name, app_path))
-        return {"task": self.get_task(task_id), "deduplicated": False}
-
-    async def _execute_application_launch(self, task_id: str, dedupe_key: str, app_name: str, app_path: str) -> None:
-        task = self.tasks[task_id]
-        task.update({"status": "running", "started_at": time.time(), "message": "正在启动已授权软件"})
-        try:
-            result = await asyncio.wait_for(asyncio.to_thread(windows_automation.launch_app, app_path, []), timeout=30)
-            if result.get("status") != "running":
-                raise RuntimeError(result.get("error", "软件未能启动"))
-            safe_result = {"process_id": result.get("process_id"), "app_path": app_path}
-            task.update({"status": "completed", "finished_at": time.time(), "message": f"已启动 {app_name}", "result": safe_result})
-            if security_sandbox:
-                security_sandbox.audit_operation(
-                    "application_launch", True, f"通过受控任务启动应用程序：{app_name}",
-                    {"application_name": app_name, "process_id": result.get("process_id"), "launch_status": "running"},
-                )
-        except Exception as exc:
-            task.update({"status": "failed", "finished_at": time.time(), "message": "软件启动失败", "error": str(exc)[:300]})
-            if security_sandbox:
-                security_sandbox.audit_operation("application_launch", False, f"受控任务启动失败：{app_name}", {"application_name": app_name, "error_type": type(exc).__name__})
-        finally:
-            self.active_keys.pop(dedupe_key, None)
-
-    async def run_file_operation(self, operation: str, target_path: Path, runner) -> Dict[str, Any]:
-        """Queue a pre-authorized file operation without accepting raw paths later."""
-        dedupe_key = f"file:{operation}:{str(target_path).casefold()}"
-        existing_id = self.active_keys.get(dedupe_key)
-        if existing_id and self.tasks.get(existing_id, {}).get("status") in {"queued", "running"}:
-            return {"task": self.get_task(existing_id), "deduplicated": True}
-        task_id = secrets.token_urlsafe(12)
-        task = {
-            "task_id": task_id, "type": f"file_{operation}", "status": "queued",
-            "created_at": time.time(), "started_at": None, "finished_at": None,
-            "target_name": target_path.name, "message": "文件操作任务已排队", "error": None, "result": None,
-        }
-        self.tasks[task_id] = task
-        self.active_keys[dedupe_key] = task_id
-        asyncio.create_task(self._execute_file_operation(task_id, dedupe_key, operation, runner))
-        return {"task": self.get_task(task_id), "deduplicated": False}
-
-    async def _execute_file_operation(self, task_id: str, dedupe_key: str, operation: str, runner) -> None:
-        task = self.tasks[task_id]
-        task.update({"status": "running", "started_at": time.time(), "message": "正在执行已授权文件操作"})
-        try:
-            result = await asyncio.wait_for(asyncio.to_thread(runner), timeout=60)
-            task.update({"status": "completed", "finished_at": time.time(), "message": result.get("message", "文件操作完成"), "result": result.get("data")})
-        except Exception as exc:
-            task.update({"status": "failed", "finished_at": time.time(), "message": "文件操作失败", "error": str(exc)[:300]})
-        finally:
-            self.active_keys.pop(dedupe_key, None)
-
-    async def run_software_scan(self, deep_scan_d_drive: bool = False) -> Dict[str, Any]:
-        """Queue a read-only software index scan and expose bounded progress."""
-        dedupe_key = f"software_scan:{'deep_d' if deep_scan_d_drive else 'standard'}"
-        existing_id = self.active_keys.get(dedupe_key)
-        if existing_id and self.tasks.get(existing_id, {}).get("status") in {"queued", "running"}:
-            return {"task": self.get_task(existing_id), "deduplicated": True}
-        task_id = secrets.token_urlsafe(12)
-        task = {
-            "task_id": task_id, "type": "software_scan", "status": "queued",
-            "created_at": time.time(), "started_at": None, "finished_at": None,
-            "message": "D 盘深度扫描已排队" if deep_scan_d_drive else "软件扫描已排队",
-            "progress": 0, "stage": "等待扫描器", "current_path": "",
-            "completed_steps": 0, "total_steps": 0, "eta_seconds": None,
-            "items": [], "error": None, "result": None,
-            "metadata": {"deep_scan_d_drive": bool(deep_scan_d_drive)},
-        }
-        self.tasks[task_id] = task
-        self.active_keys[dedupe_key] = task_id
-        asyncio.create_task(self._execute_software_scan(task_id, dedupe_key, deep_scan_d_drive))
-        return {"task": self.get_task(task_id), "deduplicated": False}
-
-    async def _execute_software_scan(self, task_id: str, dedupe_key: str, deep_scan_d_drive: bool) -> None:
-        task = self.tasks[task_id]
-        started_at = time.time()
-        task.update({"status": "running", "started_at": started_at, "message": "正在扫描本机软件"})
-
-        def receive_progress(update: Dict[str, Any]) -> None:
-            progress = max(0, min(100, int(update.get("progress", 0))))
-            elapsed = max(0.1, time.time() - started_at)
-            eta = round((elapsed / progress) * (100 - progress)) if 0 < progress < 100 else 0
-            software = update.get("software") or {}
-            task.update({
-                "progress": progress,
-                "stage": str(update.get("stage") or "正在扫描"),
-                "message": str(update.get("stage") or "正在扫描本机软件"),
-                "current_path": str(update.get("current_path") or ""),
-                "completed_steps": int(update.get("completed_steps") or 0),
-                "total_steps": int(update.get("total_steps") or 0),
-                "eta_seconds": eta,
-                "items": [{"name": name, "path": path, "status": "discovered"} for name, path in list(software.items())[-12:]],
-            })
-
-        try:
-            result = await asyncio.to_thread(
-                windows_automation.scan_software, None, True, deep_scan_d_drive, receive_progress
-            )
-            if result.get("status") != "success":
-                raise RuntimeError(result.get("error", "软件扫描失败"))
-            software = result.get("software") or {}
-            verification = result.get("verification") or {}
-            task.update({
-                "status": "completed", "finished_at": time.time(), "progress": 100,
-                "stage": "软件扫描完成", "message": f"扫描完成，发现 {len(software)} 个可启动软件",
-                "eta_seconds": 0,
-                "items": [{
-                    "name": name, "path": path,
-                    "status": (verification.get(name) or {}).get("status", "discovered"),
-                } for name, path in list(software.items())[-12:]],
-                "result": result,
-            })
-            if security_sandbox:
-                security_sandbox.audit_operation(
-                    "software_scan", True, f"完成{'D盘深度' if deep_scan_d_drive else '常规'}软件扫描，发现 {len(software)} 项",
-                    {"operation_status": "completed", "deep_scan_d_drive": bool(deep_scan_d_drive)},
-                )
-        except Exception as exc:
-            task.update({
-                "status": "failed", "finished_at": time.time(), "stage": "扫描失败",
-                "message": "软件扫描失败", "error": str(exc)[:300], "eta_seconds": 0,
-            })
-            if security_sandbox:
-                security_sandbox.audit_operation("software_scan", False, "软件扫描失败", {"error_type": type(exc).__name__})
-        finally:
-            self.active_keys.pop(dedupe_key, None)
-
-
-local_task_runtime = LocalTaskRuntime()
+local_task_runtime = LocalTaskRuntime(
+    security_status_provider=lambda days: get_real_security_status(days),
+    windows_automation_provider=lambda: windows_automation,
+    security_sandbox_provider=lambda: security_sandbox,
+)
 
 
 def local_data_directory() -> Path:
@@ -1634,17 +1270,6 @@ deepseek_client: Optional[DeepSeekClient] = None
 def get_current_timestamp() -> str:
     """生成ISO格式的当前时间戳"""
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-
-
-def get_current_time_context() -> str:
-    """Return the server clock for every model request in a stable, explicit format."""
-    now_utc = datetime.now(timezone.utc)
-    local_time = now_utc.astimezone()
-    return (
-        "服务端当前真实时间（来自运行服务的操作系统时钟）："
-        f"UTC {now_utc.isoformat(timespec='seconds')}；"
-        f"本地 {local_time.isoformat(timespec='seconds')}。"
-    )
 
 
 def read_powershell_json(command: str) -> Optional[Any]:
