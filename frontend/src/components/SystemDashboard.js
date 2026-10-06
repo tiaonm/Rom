@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Button, Empty, Spin, message } from 'antd';
 import { CloudServerOutlined, DesktopOutlined, HddOutlined, ReloadOutlined, SafetyCertificateOutlined, ThunderboltOutlined } from '@ant-design/icons';
 
-const STATUS_URL = 'http://localhost:32684/api/v1/system/status';
+const STATUS_URL = 'http://localhost:32684/api/v2/system/status';
 const clamp = (value) => Math.min(100, Math.max(0, Number(value) || 0));
 // 兼容后端不同版本的资源字段，并在缺少百分比时按已用/总量计算。
 const normalizeUsage = (resource = {}) => {
@@ -44,9 +44,11 @@ export default function SystemDashboard({ systemStatus, onOpenSecurity, onOpenPa
       const payload = await response.json();
       setSnapshot(payload.data || {});
       setLastUpdated(new Date());
+      return true;
     } catch (error) {
       console.error('Unable to load system status', error);
       message.warning('系统状态暂时无法刷新，正在保留上次可用数据。');
+      return false;
     } finally { setLoading(false); }
   }, []);
   useEffect(() => { loadSnapshot(); const timer = window.setInterval(loadSnapshot, 30000); return () => window.clearInterval(timer); }, [loadSnapshot]);
@@ -72,15 +74,15 @@ export default function SystemDashboard({ systemStatus, onOpenSecurity, onOpenPa
     ['CPU 核心', cpuCount ? cpuCount + ' 核' : '—'], ['总内存', memory.total ? gigabytes(memory.total) : '—'],
     ['磁盘总量', disk.total ? gigabytes(disk.total) : '—'], ['管理员权限', isAdmin === undefined ? '—' : isAdmin ? '管理员权限' : '普通权限'],
   ];
-  const checkService = async (key) => { setSelectedService(key); setCheckingService(true); try { await loadSnapshot(); message.success(serviceName(key) + ' 已完成状态复检。'); } finally { setCheckingService(false); } };
+  const checkService = async (key) => { setSelectedService(key); setCheckingService(true); try { if (await loadSnapshot()) message.success(serviceName(key) + ' 已完成状态复检。'); } finally { setCheckingService(false); } };
 
   return <section className="system-observatory">
-    <nav className="system-observatory__tabs" aria-label="安全监控导航"><button type="button" onClick={onOpenSecurity}>安全雷达</button><button type="button" onClick={onOpenPacketAnalysis}>网络态势</button><button type="button" className="is-active">系统监控</button></nav>
+    <nav className="system-observatory__tabs" aria-label="安全监控导航"><button type="button" onClick={onOpenSecurity}>安全雷达</button><button type="button" disabled title="V2 尚未发布网络采集能力">网络态势（待开放）</button><button type="button" className="is-active">系统监控</button></nav>
     <section className="system-observatory__statusbar"><div><ThunderboltOutlined /><b>设备运行态势</b><span>每30秒自动刷新</span><small>更新于 {updatedLabel}</small></div><Button icon={<ReloadOutlined spin={loading} />} onClick={loadSnapshot}>刷新状态</Button></section>
     <section className="system-observatory__summary-grid">
       <article className="system-observatory__summary-card"><span className="system-observatory__summary-icon is-gold"><DesktopOutlined /></span><div><small>本机设备</small><strong>{osName}</strong><em>{stats.architecture || stats.machine || '—'}</em></div></article>
       <article className="system-observatory__summary-card"><span className="system-observatory__summary-icon is-cyan"><CloudServerOutlined /></span><div><small>服务心跳</small><strong>{runningCount}/{entries.length || 4}</strong><em>项服务正在运行</em></div></article>
-      <article className="system-observatory__summary-card"><span className="system-observatory__summary-icon is-green"><SafetyCertificateOutlined /></span><div><small>安全状态</small><strong>{enabledSecurity}</strong><em>已通过的安全项</em></div></article>
+      <article className="system-observatory__summary-card"><span className="system-observatory__summary-icon is-green"><SafetyCertificateOutlined /></span><div><small>安全状态</small><strong>{enabledSecurity}</strong><em>平台配置项（非安全验收）</em></div></article>
     </section>
     <section className="system-observatory__meters">
       <MeterRow icon={<ThunderboltOutlined />} label="处理器" detail={cpuCount ? cpuCount + ' 核处理器' : '实时 CPU 使用率'} value={cpuUsage} tone="gold" />

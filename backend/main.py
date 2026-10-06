@@ -6,6 +6,14 @@
 """
 
 import logging
+import asyncio
+from runtime.task_maintenance import TaskMaintenance
+from runtime.worker_supervisor import WorkerSupervisor
+from api.v2.pdf_organizer import create_pdf_organizer_router
+from api.v2.action_dialogue import create_action_dialogue_router
+from api.v2.project_inspections import create_project_inspection_router
+from api.entrypoint_governance import install_entrypoint_governance
+from services.action_dialogue_service import ActionDialogueService
 import os
 import sys
 import time
@@ -21,17 +29,31 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from config import settings
-from api.v1.applications import create_application_router
-from api.v1.automation import create_automation_router
-from api.v1.chat import create_chat_router
-from api.v1.control_panel import create_control_panel_router
-from api.v1.files import create_file_router
-from api.v1.interactions import create_interaction_router
-from api.v1.software_downloads import create_software_download_router
-from api.v1.security_monitor import create_security_monitor_router
-from api.v1.packet_capture import create_packet_capture_router
-from api.v1.platform import create_platform_router
-from api.v1.storage import create_storage_router
+from api.v2.tasks import create_task_router
+from api.v2.task_anchors import create_task_anchor_router
+from api.v2.memory_context import create_memory_context_router
+from api.v2.execution_jobs import create_execution_job_router
+from api.v2.verifications import create_verification_router
+from api.v2.orchestrations import create_orchestration_router
+from api.v2.planner import create_planner_router
+from api.v2.report_understanding import create_report_understanding_router
+from api.v2.capability_candidates import create_capability_candidate_router
+from api.v2.python_execution import create_python_execution_router
+from api.v2.coding_tasks import create_coding_task_router
+from api.v2.network_search import create_network_search_router
+from services.network_search_service import NetworkSearchService
+from api.v2.activity import create_activity_router
+from api.v2.local.applications import create_application_router
+from api.v2.local.automation import create_automation_router
+from api.v2.local.chat import create_chat_router
+from api.v2.local.control_panel import create_control_panel_router
+from api.v2.local.files import create_file_router
+from api.v2.local.interactions import create_interaction_router
+from api.v2.local.software_downloads import create_software_download_router
+from api.v2.local.security_monitor import create_security_monitor_router
+from api.v2.local.packet_capture import create_packet_capture_router
+from api.v2.local.platform import create_platform_router
+from api.v2.local.storage import create_storage_router
 from database.data_access import DataAccess
 from services.automation_facade import WindowsAutomationService
 from services.automation_execution import create_automation_execution_services
@@ -46,8 +68,28 @@ from services.security_sandbox import SecurityConfig, SecuritySandbox
 from services.security_status import SecurityPolicyStore, create_security_status_reader
 from services.storage_service import StorageService
 from integrations.model_clients import DeepSeekClient
+from infrastructure.migrations import upgrade_database
+from infrastructure.task_event_store import TaskEventStore
+from infrastructure.execution_queue_store import ExecutionQueueStore
+from infrastructure.file_operation_journal_store import FileOperationJournalStore
+from infrastructure.process_launch_journal_store import ProcessLaunchJournalStore
+from infrastructure.task_anchor_store import TaskAnchorStore
+from infrastructure.memory_context_store import MemoryContextStore
+from infrastructure.memory_candidate_store import MemoryCandidateStore
+from infrastructure.verification_store import VerificationStore
+from infrastructure.orchestration_store import OrchestrationStore
 from runtime.local_tasks import LocalTaskRuntime
 from runtime.permissions import packet_capture_sessions
+from runtime.worker_identity import is_worker_endpoint, verify_worker_token
+from services.task_application_service import TaskApplicationService
+from services.execution_queue_service import ExecutionQueueService
+from services.file_operation_journal_service import FileOperationJournalService
+from services.process_launch_journal_service import ProcessLaunchJournalService
+from services.task_anchor_service import TaskAnchorService
+from services.memory_context_service import ContextCompilerService, MemoryLedgerService
+from services.memory_candidate_service import MemoryCandidateService
+from services.verification_service import VerificationService
+from services.trusted_task_orchestrator import TrustedTaskOrchestrator
 
 # ========== 关键修改1：添加路径，导入真实的Windows自动化模块 ==========
 # 添加项目根目录到Python路径
@@ -76,6 +118,8 @@ LOCAL_CONTROL_TOKEN = secrets.token_urlsafe(48)
 # 由服务端签发的会话标识，用于替代前端自行拼出的 session_id。它同样仅
 # 存在于当前后端进程，重启后所有目录、联网和应用启动授权都会自然失效。
 LOCAL_CONTROL_SESSION_ID = secrets.token_urlsafe(24)
+# Worker 根密钥只存在于控制面；独立进程接收绑定 ID/profile 的派生令牌。
+WORKER_ROOT_SECRET = os.environ.get("ASTRACORE_WORKER_ROOT_SECRET") or secrets.token_urlsafe(48)
 LOCAL_FRONTEND_ORIGINS = {
     "http://localhost:3000",
     "http://127.0.0.1:3000",
@@ -105,6 +149,7 @@ local_task_runtime = LocalTaskRuntime(
 
 local_resources = LocalResources(settings, Path(__file__).resolve().parent)
 local_data_directory = local_resources.data_directory
+network_search_service = NetworkSearchService(lambda: local_data_directory() / 'network-searches')
 captures_directory = local_resources.captures_directory
 chat_uploads_directory = local_resources.chat_uploads_directory
 local_tessdata_directory = local_resources.tessdata_directory
@@ -139,15 +184,18 @@ OFFICIAL_SOFTWARE_CATALOG = {
 }
 
 
-# Create the log directory before opening the file handler.
-os.makedirs("logs", exist_ok=True)
+# Create the log directory before opening the file handler. Test and worker
+# processes may opt into a private directory so they never compete for the
+# desktop server's fixed log file on Windows.
+log_directory = Path(os.environ.get("ASTRACORE_LOG_DIR", "logs")).expanduser()
+log_directory.mkdir(parents=True, exist_ok=True)
 
 # 配置日志
 logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
     handlers=[
-        logging.FileHandler('logs/app.log'),
+        logging.FileHandler(log_directory / 'app.log'),
         logging.StreamHandler()
     ]
 )
@@ -159,6 +207,17 @@ ai_engine: Optional[AIEngine] = None
 windows_automation: Optional[WindowsAutomationService] = None
 security_sandbox: Optional[SecuritySandbox] = None
 deepseek_client: Optional[DeepSeekClient] = None
+task_store: Optional[TaskEventStore] = None
+task_application_service: Optional[TaskApplicationService] = None
+execution_queue_service: Optional[ExecutionQueueService] = None
+file_operation_journal_service: Optional[FileOperationJournalService] = None
+process_launch_journal_service: Optional[ProcessLaunchJournalService] = None
+task_anchor_service: Optional[TaskAnchorService] = None
+memory_ledger_service: Optional[MemoryLedgerService] = None
+context_compiler_service: Optional[ContextCompilerService] = None
+memory_candidate_service: Optional[MemoryCandidateService] = None
+verification_service: Optional[VerificationService] = None
+trusted_task_orchestrator: Optional[TrustedTaskOrchestrator] = None
 
 storage_service = StorageService(
     settings=settings,
@@ -254,6 +313,10 @@ execute_confirmed_plan = automation_execution_services.execute_confirmed_plan
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """应用生命周期管理"""
+    maintenance = None
+    maintenance_task = None
+    supervisor = None
+    supervisor_task = None
     # 启动时初始化服务
     logger.info("正在初始化超控后端服务...")
     
@@ -264,8 +327,56 @@ async def lifespan(app: FastAPI):
             # 可选：自动提权
             # run_as_admin()
         
-        # 初始化数据库连接
-        global data_access
+        # 先执行版本化迁移，再创建旧数据访问层和新的任务事件存储。
+        # 迁移失败时服务拒绝启动，避免应用在未知 Schema 上继续写入。
+        global data_access, task_store, task_application_service, execution_queue_service, verification_service, file_operation_journal_service, process_launch_journal_service, task_anchor_service, memory_ledger_service, context_compiler_service, memory_candidate_service, trusted_task_orchestrator
+        upgrade_database(settings.database_url)
+        task_store = TaskEventStore(settings.database_url)
+        task_application_service = TaskApplicationService(task_store, application_registry)
+        execution_queue_store = ExecutionQueueStore(task_store)
+        execution_queue_service = ExecutionQueueService(execution_queue_store)
+        file_operation_journal_store = FileOperationJournalStore(execution_queue_store)
+        file_operation_journal_service = FileOperationJournalService(file_operation_journal_store)
+        process_launch_journal_store = ProcessLaunchJournalStore(execution_queue_store)
+        process_launch_journal_service = ProcessLaunchJournalService(process_launch_journal_store)
+        task_anchor_service = TaskAnchorService(TaskAnchorStore(task_store))
+        memory_context_store = MemoryContextStore(task_store)
+        expired_memories = memory_context_store.expire_memories()
+        if expired_memories:
+            logger.info("启动时已擦除 %s 条到期记忆及其派生上下文", expired_memories)
+        expired_contexts = memory_context_store.expire_contexts()
+        if expired_contexts:
+            logger.info("启动时已擦除 %s 个到期 Context Package 正文", expired_contexts)
+        memory_ledger_service = MemoryLedgerService(memory_context_store)
+        memory_candidate_store = MemoryCandidateStore(task_store)
+        reconciled_candidates = memory_candidate_store.reconcile_acceptances()
+        if reconciled_candidates:
+            logger.warning("启动时已对账修复 %s 条候选接受记录", reconciled_candidates)
+        expired_candidates = memory_candidate_store.expire()
+        if expired_candidates:
+            logger.info("启动时已擦除 %s 个到期记忆候选正文", expired_candidates)
+        memory_candidate_service = MemoryCandidateService(memory_candidate_store, memory_ledger_service)
+        context_compiler_service = ContextCompilerService(
+            task_store, task_anchor_service, memory_context_store
+        )
+        # Verifier 与 Worker 使用不同代码路径；前端只能触发验证，不能提交 verdict。
+        verification_service = VerificationService(
+            task_store,
+            VerificationStore(task_store),
+            file_operation_journal_store,
+            process_launch_journal_store,
+        )
+        # 编排器只组合既有应用服务，不直接持有或执行 Worker 适配器。
+        trusted_task_orchestrator = TrustedTaskOrchestrator(
+            OrchestrationStore(task_store), task_application_service,
+            execution_queue_service, verification_service, task_anchor_service,
+        )
+        recovered_jobs = execution_queue_service.recover_expired()
+        if recovered_jobs:
+            logger.warning("启动时恢复了 %s 个过期 Worker 租约", len(recovered_jobs))
+        logger.info("任务内核数据库迁移与事件存储初始化完成")
+
+        # 初始化旧版数据库连接；V1 表暂时仍由 DataAccess 负责。
         data_access = DataAccess(settings.database_url)
         logger.info("数据库连接初始化完成")
         cleanup_result = storage_service.apply_retention()
@@ -332,6 +443,18 @@ async def lifespan(app: FastAPI):
             logger.warning("未配置 DEEPSEEK__API_KEY，普通对话将使用本地兜底回复")
         
         logger.info("超控后端服务启动完成")
+        # 生命周期只负责装配，周期维护逻辑保持在独立模块。
+        # 开发版默认托管 V2 Worker；回归测试可显式关闭，旧 V1 不受影响。
+        automatic = os.environ.get("ASTRACORE_AUTO_WORKERS", "1") == "1"
+        supervisor = WorkerSupervisor(WORKER_ROOT_SECRET,
+            os.environ.get("ASTRACORE_WORKER_API_URL", f"http://127.0.0.1:{settings.port}"),
+            enabled=automatic)
+        maintenance = TaskMaintenance(task_application_service, execution_queue_service,
+            orchestrator=trusted_task_orchestrator if supervisor.enabled else None)
+        app.state.worker_supervisor = supervisor
+        app.state.task_maintenance = maintenance
+        supervisor_task = asyncio.create_task(supervisor.run())
+        maintenance_task = asyncio.create_task(maintenance.run())
         yield
         
     except Exception as e:
@@ -339,10 +462,21 @@ async def lifespan(app: FastAPI):
         raise
     
     finally:
+        # 先停止派发与 Worker，再关闭数据库；剩余租约下次启动按日志恢复。
+        if supervisor is not None:
+            supervisor.stop()
+        if maintenance is not None:
+            maintenance.stop()
+        if supervisor_task is not None:
+            await supervisor_task
+        if maintenance_task is not None:
+            await maintenance_task
         # 关闭时清理资源
         logger.info("正在关闭超控后端服务...")
         if data_access:
             data_access.close()
+        if task_store:
+            task_store.close()
         logger.info("超控后端服务已关闭")
 
 
@@ -372,6 +506,11 @@ app.add_middleware(
 )
 
 
+# 保存可增长的路由列表；随后注册的路由同样覆盖。鉴权和审计中间件位于闸门外层，
+# 因此政策拒绝也会留下审计记录，且不能由未认证客户端直接探测控制面。
+install_entrypoint_governance(app)
+
+
 @app.middleware("http")
 async def require_local_control_token(request: Request, call_next):
     """Keep the local API loopback-only and authorize mutations plus sensitive reads.
@@ -380,25 +519,42 @@ async def require_local_control_token(request: Request, call_next):
     saved as blobs, so they no longer need to carry a secret in a URL.
     """
     path = request.url.path
-    is_api_call = path.startswith("/api/v1/")
+    is_v2_call = path.startswith("/api/v2/")
+    is_api_call = is_v2_call
     request_method = request.method.upper()
     is_state_change = request_method not in {"GET", "HEAD", "OPTIONS"}
     is_read_request = request_method in {"GET", "HEAD"}
-    is_bootstrap = path == "/api/v1/auth/bootstrap"
+    is_bootstrap = path == "/api/v2/auth/bootstrap"
+    worker_endpoint = is_worker_endpoint(request_method, path)
     sensitive_read_paths = {
-        "/api/v1/chat/history",
-        "/api/v1/chat/conversations",
-        "/api/v1/security/audit_logs",
-        "/api/v1/security/audit_logs/export",
-        "/api/v1/storage/backup",
+        "/api/v2/chat/history",
+        "/api/v2/chat/conversations",
+        "/api/v2/security/audit_logs",
+        "/api/v2/security/audit_logs/export",
+        "/api/v2/storage/backup",
     }
     is_sensitive_read = is_read_request and (
-        path in sensitive_read_paths
-        or path.startswith("/api/v1/security/packet_capture/")
+        is_api_call
+        or path in sensitive_read_paths
+        or path.startswith("/api/v2/security/packet_capture/")
     )
     if is_api_call and not _is_loopback_request(request):
         return JSONResponse(status_code=403, content={"code": 403, "message": "API 仅允许本机访问", "data": None})
-    if is_api_call and (is_state_change or is_sensitive_read) and not is_bootstrap:
+    if worker_endpoint:
+        worker_id = request.headers.get("X-Worker-ID", "")
+        worker_profile = request.headers.get("X-Worker-Profile", "")
+        worker_token = request.headers.get("X-Worker-Token", "")
+        if not verify_worker_token(
+            WORKER_ROOT_SECRET, worker_id, worker_profile, worker_token
+        ):
+            return JSONResponse(
+                status_code=401,
+                content={"code": 401, "message": "Worker 身份或隔离域无效", "data": None},
+                headers={"Cache-Control": "no-store"},
+            )
+        request.state.worker_id = worker_id
+        request.state.worker_profile = worker_profile
+    elif is_api_call and (is_state_change or is_sensitive_read) and not is_bootstrap:
         supplied_token = request.headers.get("X-Local-Control-Token", "")
         supplied_session = request.headers.get("X-Local-Control-Session", "")
         # Browser multipart uploads can lose custom headers during a renderer
@@ -406,7 +562,7 @@ async def require_local_control_token(request: Request, call_next):
         # accept bounded image bytes into the local chat cache. Keep the same
         # loopback + trusted-renderer boundary while retaining token checks for
         # every other mutation endpoint.
-        is_local_chat_image_upload = path in {"/api/v1/chat/ocr", "/api/v1/chat/attachments"}
+        is_local_chat_image_upload = path in {"/api/v2/chat/ocr", "/api/v2/chat/attachments"}
         is_trusted_image_upload = (
             is_local_chat_image_upload
             and _is_loopback_request(request)
@@ -427,17 +583,19 @@ async def require_local_control_token(request: Request, call_next):
 
 def describe_program_operation(method: str, path: str) -> tuple[str, str]:
     """Create an audit label without retaining request content or query parameters."""
-    if path.startswith("/api/v1/file_operations/"):
+    if path.startswith("/api/v2/tasks"):
+        return "task_kernel", f"可信任务操作：{method} {path.rsplit('/', 1)[-1]}"
+    if path.startswith("/api/v2/file_operations/"):
         return "file_manager", f"文件管理：{method} {path.rsplit('/', 1)[-1]}"
-    if path.startswith("/api/v1/permissions/"):
+    if path.startswith("/api/v2/permissions/"):
         return "permission", f"权限操作：{method}"
-    if path.startswith("/api/v1/system/scan_software"):
+    if path.startswith("/api/v2/system/scan_software"):
         return "system", "扫描已安装软件"
-    if path.startswith("/api/v1/automation/"):
+    if path.startswith("/api/v2/automation/"):
         return "automation", f"自动化控制：{method} {path.rsplit('/', 1)[-1]}"
-    if path.startswith("/api/v1/applications/"):
+    if path.startswith("/api/v2/applications/"):
         return "application", f"应用程序操作：{method}"
-    if path == "/api/v1/chat/completions":
+    if path == "/api/v2/chat/completions":
         return "chat", "提交智能对话指令（内容未记录）"
     return "api", f"程序操作：{method} {path}"
 
@@ -457,7 +615,7 @@ def describe_request_client(request: Request) -> str:
 async def audit_program_requests(request: Request, call_next):
     """Audit meaningful mutations, not high-frequency read-only polling."""
     path = request.url.path
-    excluded_paths = {"/health", "/api/v1/security/real_status", "/docs", "/openapi.json"}
+    excluded_paths = {"/health", "/api/v2/security/real_status", "/docs", "/openapi.json"}
     # Dashboard polling and list reads happen frequently. Recording each GET
     # makes the audit table grow faster than a user can investigate it.
     if request.method in {"GET", "HEAD", "OPTIONS"} or path in excluded_paths or path.startswith("/static/"):
@@ -528,6 +686,63 @@ build_local_knowledge_context = chat_context_service.build_local_knowledge_conte
 
 app.include_router(create_storage_router(storage_service))
 
+# V2 任务接口与 V1 兼容 API 隔离；服务实例在 lifespan 中完成初始化。
+app.include_router(
+    create_task_router(service_provider=lambda: task_application_service)
+)
+app.include_router(
+    create_task_anchor_router(service_provider=lambda: task_anchor_service)
+)
+app.include_router(
+    create_memory_context_router(
+        ledger_provider=lambda: memory_ledger_service,
+        compiler_provider=lambda: context_compiler_service,
+        candidate_provider=lambda: memory_candidate_service,
+    )
+)
+app.include_router(
+    create_execution_job_router(
+        service_provider=lambda: execution_queue_service,
+        journal_service_provider=lambda: file_operation_journal_service,
+        process_journal_service_provider=lambda: process_launch_journal_service,
+    )
+)
+app.include_router(
+    create_verification_router(service_provider=lambda: verification_service)
+)
+app.include_router(
+    create_orchestration_router(service_provider=lambda: trusted_task_orchestrator,
+        runtime_provider=lambda: {
+            **(app.state.worker_supervisor.status() if hasattr(app.state, "worker_supervisor") else {"enabled": False}),
+            **(app.state.task_maintenance.status() if hasattr(app.state, "task_maintenance") else {}),
+        })
+)
+app.include_router(create_planner_router(
+    service_provider=lambda: task_application_service,
+    settings_provider=get_runtime_ai_settings,
+))
+app.include_router(create_report_understanding_router(
+    service_provider=lambda: trusted_task_orchestrator, settings_provider=get_runtime_ai_settings))
+app.include_router(create_python_execution_router(
+    service_provider=lambda: trusted_task_orchestrator,
+    workspace_provider=lambda: local_data_directory() / "python-executions"))
+app.include_router(create_coding_task_router(
+    workspace_provider=lambda: local_data_directory() / "coding-tasks",
+    settings_provider=get_runtime_ai_settings))
+app.include_router(create_network_search_router(network_search_service))
+app.include_router(create_activity_router(task_store_provider=lambda: task_store,
+    registry_provider=lambda: application_registry,
+    coding_root_provider=lambda: local_data_directory() / 'coding-tasks',
+    network_provider=lambda: network_search_service,
+    data_provider=lambda: data_access))
+app.include_router(create_capability_candidate_router(
+    service_provider=lambda: trusted_task_orchestrator, settings_provider=get_runtime_ai_settings))
+app.include_router(create_pdf_organizer_router(
+    service_provider=lambda: trusted_task_orchestrator, secret=WORKER_ROOT_SECRET))
+action_dialogue = ActionDialogueService(lambda: trusted_task_orchestrator, application_registry, WORKER_ROOT_SECRET)
+app.include_router(create_action_dialogue_router(service=action_dialogue, settings_provider=get_runtime_ai_settings,
+    history_provider=lambda: data_access))
+
 
 app.include_router(
     create_platform_router(
@@ -589,6 +804,8 @@ app.include_router(
         build_model_unavailable_response=build_model_unavailable_response,
         timestamp_provider=get_current_timestamp,
         logger=logger,
+        context_compiler_provider=lambda: context_compiler_service,
+        action_dialogue_provider=lambda: action_dialogue,
     )
 )
 
@@ -674,6 +891,7 @@ app.include_router(
 
 app.include_router(
     create_file_router(
+        network_permission_status=network_search_service.status,
         local_task_runtime=local_task_runtime,
         security_sandbox_provider=lambda: security_sandbox,
         file_policy=file_policy,
@@ -697,6 +915,8 @@ app.include_router(
 )
 
 
+# 注册完成后安装统一入口治理；本模块不承载具体放行规则。
+app.include_router(create_project_inspection_router())
 # ========== 核心新增：自动化任务相关接口 ==========
 # 挂载静态文件
 if os.path.exists("static"):

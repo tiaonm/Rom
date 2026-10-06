@@ -1,12 +1,18 @@
-"""Local application index, preferences, and hash-bound trust entries."""
+"""本地应用索引、用户偏好与哈希绑定信任记录。
+
+信任项绑定应用路径及文件哈希，防止原可执行文件被替换后继续沿用旧授权。
+应用启动仍需由调用方经过会话确认与安全沙箱。
+"""
 
 import hashlib
 import json
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any, Callable, Dict, Optional
 
 
 class ApplicationRegistry:
+    """维护可发现应用、用户别名以及可撤销的本地信任状态。"""
+
     def __init__(
         self,
         preferences_path: Path,
@@ -48,6 +54,13 @@ class ApplicationRegistry:
         return index
 
     @staticmethod
+    def application_id(name: str, path: str) -> str:
+        """扫描名称可含中文；以名称和 Windows 路径绑定稳定 ASCII 标识，不授予信任。"""
+        identity = json.dumps([str(name).casefold(), str(PureWindowsPath(path)).casefold()],
+                              ensure_ascii=False, separators=(",", ":"))
+        return "app-" + hashlib.sha256(identity.encode("utf-8")).hexdigest()
+
+    @staticmethod
     def calculate_sha256(path: Path) -> str:
         digest = hashlib.sha256()
         with path.open("rb") as source:
@@ -63,7 +76,8 @@ class ApplicationRegistry:
             if not isinstance(entry, dict):
                 continue
             path = Path(str(entry.get("path", "")))
-            matches = {str(name).casefold(), path.name.casefold(), str(path).casefold()}
+            matches = {str(name).casefold(), path.name.casefold(), str(path).casefold(),
+                       self.application_id(name, str(path))}
             if requested.casefold() not in matches or not path.is_file() or path.suffix.lower() != ".exe":
                 continue
             try:

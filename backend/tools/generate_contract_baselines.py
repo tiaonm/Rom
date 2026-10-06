@@ -19,6 +19,7 @@ PROJECT_ROOT = BACKEND_ROOT.parent
 BASELINE_ROOT = PROJECT_ROOT / "docs" / "baselines"
 API_BASELINE = BASELINE_ROOT / "api_routes.json"
 DATABASE_BASELINE = BASELINE_ROOT / "database_schema.json"
+TASK_KERNEL_BASELINE = BASELINE_ROOT / "task_kernel_schema.json"
 HTTP_METHODS = {"get", "post", "put", "patch", "delete"}
 
 
@@ -111,6 +112,61 @@ def build_database_snapshot() -> dict[str, Any]:
     }
 
 
+def build_task_kernel_snapshot() -> dict[str, Any]:
+    """静态提取任务内核表结构，避免基线检查导入数据库运行时。"""
+
+    schema_path = BACKEND_ROOT / "infrastructure" / "task_kernel_schema.py"
+    tree = ast.parse(schema_path.read_text(encoding="utf-8-sig"), filename=str(schema_path))
+    tables = []
+    for statement in tree.body:
+        if not isinstance(statement, ast.Assign) or len(statement.targets) != 1:
+            continue
+        target = statement.targets[0]
+        value = statement.value
+        if (
+            not isinstance(target, ast.Name)
+            or not isinstance(value, ast.Call)
+            or not isinstance(value.func, ast.Name)
+            or value.func.id != "Table"
+            or len(value.args) < 2
+            or not isinstance(value.args[0], ast.Constant)
+        ):
+            continue
+        columns = []
+        constraints = []
+        # Table 的前两个参数是表名和 metadata，其余参数才是列与约束。
+        for argument in value.args[2:]:
+            if not isinstance(argument, ast.Call) or not isinstance(argument.func, ast.Name):
+                continue
+            if argument.func.id == "Column":
+                if len(argument.args) < 2 or not isinstance(argument.args[0], ast.Constant):
+                    raise ValueError(f"Task-kernel column needs literal name and type: {schema_path}:{argument.lineno}")
+                columns.append(
+                    {
+                        "name": argument.args[0].value,
+                        "type": _expression(argument.args[1]),
+                        "options": {keyword.arg: _expression(keyword.value) for keyword in argument.keywords},
+                    }
+                )
+            else:
+                constraints.append(_expression(argument))
+        tables.append(
+            {
+                "symbol": target.id,
+                "name": value.args[0].value,
+                "columns": columns,
+                "constraints": constraints,
+            }
+        )
+    tables.sort(key=lambda table: table["name"])
+    return {
+        "format_version": 1,
+        "source": _relative(schema_path),
+        "table_count": len(tables),
+        "tables": tables,
+    }
+
+
 def render(snapshot: dict[str, Any]) -> str:
     return json.dumps(snapshot, ensure_ascii=False, indent=2, sort_keys=False) + "\n"
 
@@ -119,6 +175,7 @@ def snapshots() -> dict[Path, str]:
     return {
         API_BASELINE: render(build_api_snapshot()),
         DATABASE_BASELINE: render(build_database_snapshot()),
+        TASK_KERNEL_BASELINE: render(build_task_kernel_snapshot()),
     }
 
 

@@ -8,7 +8,9 @@ import {
   StarOutlined, ToolOutlined, WindowsFilled,
 } from '@ant-design/icons';
 
-const API_BASE = 'http://localhost:32684/api/v1';
+import DialogueTaskPanel, { dialogueRequest } from './DialogueTaskPanel';
+
+const API_BASE = 'http://localhost:32684/api/v2';
 
 /** 管理扫描结果和用户明确登记的软件路径；不会在本页直接启动程序。 */
 export default function SoftwareLibrary() {
@@ -20,7 +22,8 @@ export default function SoftwareLibrary() {
   const [focusedApp, setFocusedApp] = useState(null);
   const [search, setSearch] = useState('');
   const [source, setSource] = useState('all');
-  const [launchingTasks, setLaunchingTasks] = useState({});
+  const [launching, setLaunching] = useState(false);
+  const [launchDraft, setLaunchDraft] = useState(null);
   const [whitelistPending, setWhitelistPending] = useState(null);
   const [whitelistLoading, setWhitelistLoading] = useState(false);
   const [form] = Form.useForm();
@@ -125,50 +128,13 @@ export default function SoftwareLibrary() {
     }
   };
 
-  const pollLaunchTask = (taskId, appName) => {
-    let attempts = 0;
-    const timer = window.setInterval(async () => {
-      attempts += 1;
-      try {
-        const response = await fetch(`${API_BASE}/runtime/tasks/${taskId}`);
-        const payload = await response.json();
-        if (!response.ok || payload.code !== 200) throw new Error(payload.detail || payload.message);
-        const task = payload.data;
-        setLaunchingTasks((previous) => ({ ...previous, [appName]: task.status }));
-        if (task.status === 'completed') {
-          window.clearInterval(timer);
-          setLaunchingTasks((previous) => { const next = { ...previous }; delete next[appName]; return next; });
-          message.success(task.message || `已启动 ${appName}`);
-        } else if (task.status === 'failed' || attempts >= 30) {
-          window.clearInterval(timer);
-          setLaunchingTasks((previous) => { const next = { ...previous }; delete next[appName]; return next; });
-          message.error(task.error || task.message || `启动 ${appName} 失败或超时`);
-        }
-      } catch (error) {
-        window.clearInterval(timer);
-        setLaunchingTasks((previous) => { const next = { ...previous }; delete next[appName]; return next; });
-        message.error(`读取启动任务失败：${error.message || '后端未连接'}`);
-      }
-    }, 800);
-  };
-
   const launchApp = async (app) => {
-    setLaunchingTasks((previous) => ({ ...previous, [app.name]: 'queued' }));
+    setLaunching(true);
     try {
-      const response = await fetch(`${API_BASE}/runtime/application_launches`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ app_name: app.name, confirmed: true }),
-      });
-      const payload = await response.json();
-      if (!response.ok || payload.code !== 200) throw new Error(payload.detail || payload.message);
-      const task = payload.data?.task;
-      if (!task?.task_id) throw new Error('未创建启动任务');
-      setLaunchingTasks((previous) => ({ ...previous, [app.name]: task.status }));
-      pollLaunchTask(task.task_id, app.name);
-    } catch (error) {
-      setLaunchingTasks((previous) => { const next = { ...previous }; delete next[app.name]; return next; });
-      message.error(`启动失败：${error.message || '请检查软件路径'}`);
-    }
+      // Draft only. Confirmation, approval and acceptance remain separate.
+      setLaunchDraft(await dialogueRequest('/action-dialogue/turn', { text: `启动 ${app.name}` }));
+    } catch (error) { message.error(`无法准备启动任务：${error.message}`); }
+    finally { setLaunching(false); }
   };
 
   const openManualEditor = (app = null) => {
@@ -214,11 +180,15 @@ export default function SoftwareLibrary() {
         <div className="software-asset-card__hero"><span className={`software-asset-icon ${icon.tone}`} title={icon.label}>{app.icon_url ? <img src={app.icon_url} alt="" onError={(event) => { event.currentTarget.style.display = 'none'; }} /> : <SoftwareIcon />}</span><Button type="text" aria-label="收藏软件" icon={app.favorite ? <StarFilled /> : <StarOutlined />} onClick={(event) => { event.stopPropagation(); savePreference(app, { favorite: !app.favorite }); }} /></div>
         <h3 title={app.name}>{app.name}</h3><p title={app.path}>{app.path}</p>
         <div className="software-asset-card__tags"><Tag color={app.source === 'manual' ? 'cyan' : 'blue'}>{app.source === 'manual' ? '手动添加' : '扫描发现'}</Tag><Tag color={app.whitelisted ? 'green' : 'default'}>{app.whitelisted ? '已在白名单' : '需授权'}</Tag></div>
-        <footer><Button type="primary" size="small" icon={<PlayCircleOutlined />} loading={Boolean(launchingTasks[app.name])} onClick={(event) => { event.stopPropagation(); Modal.confirm({ title: `启动“${app.name}”？`, content: '将仅启动软件库中已登记的本地 EXE 文件，并写入安全审计记录。', okText: '确认启动', cancelText: '取消', onOk: () => launchApp(app) }); }}>启动</Button><Button size="small" onClick={(event) => { event.stopPropagation(); prepareWhitelistChange(app, app.whitelisted ? 'remove' : 'add'); }}>{app.whitelisted ? '移出白名单' : '加入白名单'}</Button><Button size="small" onClick={(event) => { event.stopPropagation(); verifyApp(app); }}>验证</Button><Button size="small" onClick={(event) => { event.stopPropagation(); setSelectedApp(app); setAliasOpen(true); }}>别名</Button>{app.source === 'manual' && <Popconfirm title="仅从软件库移除此路径，不会卸载软件。" onConfirm={() => removeManual(app)}><Button danger size="small" onClick={(event) => event.stopPropagation()}>移除</Button></Popconfirm>}</footer>
+        <footer><Button type="primary" size="small" icon={<PlayCircleOutlined />} loading={launching} onClick={(event) => { event.stopPropagation(); launchApp(app); }}>准备启动</Button><Button size="small" onClick={(event) => { event.stopPropagation(); prepareWhitelistChange(app, app.whitelisted ? 'remove' : 'add'); }}>{app.whitelisted ? '移出白名单' : '加入白名单'}</Button><Button size="small" onClick={(event) => { event.stopPropagation(); verifyApp(app); }}>验证</Button><Button size="small" onClick={(event) => { event.stopPropagation(); setSelectedApp(app); setAliasOpen(true); }}>别名</Button>{app.source === 'manual' && <Popconfirm title="仅从软件库移除此路径，不会卸载软件。" onConfirm={() => removeManual(app)}><Button danger size="small" onClick={(event) => event.stopPropagation()}>移除</Button></Popconfirm>}</footer>
       </article>;
       })}
       {!loading && !filteredApps.length && <div className="software-assets-view__empty">没有匹配的软件；可刷新扫描结果，或手动添加已存在的 EXE 路径。</div>}
     </div>
+    <Modal title="受控应用启动" open={Boolean(launchDraft)} footer={null} onCancel={() => setLaunchDraft(null)} width={900}>
+      <p>关闭窗口不会取消已创建的任务；已创建任务可在任务工具中继续查看。启动前仍须确认范围和审批。</p>
+      <DialogueTaskPanel value={launchDraft} onChange={setLaunchDraft} onResult={(text) => message.info(text)} isConnected />
+    </Modal>
     <Modal title={selectedApp ? '编辑手动软件路径' : '手动添加本地软件'} open={modalOpen} onCancel={() => setModalOpen(false)} onOk={() => form.submit()} okText="保存路径">
       <Form form={form} layout="vertical" onFinish={addManual}>
         <Form.Item name="app_name" label="软件名称" rules={[{ required: true, message: '请输入软件名称' }]}><Input placeholder="例如：eNSP" /></Form.Item>

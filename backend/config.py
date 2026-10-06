@@ -128,7 +128,9 @@ class Settings(BaseSettings):
         return self.ai_config.default_model_path
     
     class Config:
-        env_file = ".env"
+        # 开发环境按配置模块定位，避免从项目根目录启动时丢失模型密钥。
+        # 安装版仍从用户运行目录读取，不把开发机 .env 打包进安装文件。
+        env_file = str(Path.cwd() / '.env' if getattr(sys, 'frozen', False) else Path(__file__).resolve().with_name('.env'))
         env_nested_delimiter = "__"
 
 

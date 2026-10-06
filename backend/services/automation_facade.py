@@ -1,5 +1,10 @@
-"""Facade adapting Windows automation results to the API's stable response shapes."""
+"""Windows 自动化兼容门面。
 
+统一包装底层自动化、文件扫描和应用启动结果，保持 `/api/v2` 响应结构
+稳定。新增安全校验应放在明确的授权边界，而不是散落到各个路由中。
+"""
+
+from runtime.execution_policy import deny_legacy_action
 import ctypes
 import logging
 import os
@@ -13,11 +18,14 @@ logger = logging.getLogger(__name__)
 
 
 class WindowsAutomationService:
+    """把底层 Windows 自动化能力适配为旧 API 依赖的稳定服务接口。"""
+
     def __init__(self, sandbox):
         self.sandbox = sandbox
         self.automation = RealWindowsAutomation()
         self.scanner = FileScanner()
 
+    @deny_legacy_action
     def execute_command(self, command, timeout):
         """执行系统命令（调用真实实现）"""
         try:
@@ -32,6 +40,7 @@ class WindowsAutomationService:
                 "execution_time": 0
             })
 
+    @deny_legacy_action
     def launch_app(self, app_path, args):
         """启动应用程序（调用真实实现）。
 
@@ -89,6 +98,7 @@ class WindowsAutomationService:
                 "app_path": app_path
             }
 
+    @deny_legacy_action
     def play_media(self) -> Dict[str, Any]:
         """Send the Windows media-play key without reading or controlling app UI."""
         try:
@@ -149,6 +159,7 @@ class WindowsAutomationService:
                 "error": str(e)
             }
 
+    @deny_legacy_action
     def kill_app(self, process_id):
         """终止应用程序"""
         try:

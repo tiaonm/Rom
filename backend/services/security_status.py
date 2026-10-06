@@ -1,4 +1,8 @@
-"""Read-only Windows security posture collection."""
+"""Windows 安全状态的只读采集与告警策略服务。
+
+PowerShell 命令均为代码中固定的只读查询，不接受用户拼接命令；读取失败时返回
+可解释的降级状态，不能因为安全组件不可用而伪造“安全”结论。
+"""
 
 from datetime import datetime, timezone
 import json
@@ -10,7 +14,7 @@ from fastapi import HTTPException
 
 
 class SecurityPolicyStore:
-    """Persist bounded alert policy and read fixed Windows security queries."""
+    """持久化有边界的告警策略，并执行固定的 Windows 安全查询。"""
 
     def __init__(self, data_access_provider: Callable[[], Any], logger: Any) -> None:
         self.data_access_provider = data_access_provider
@@ -111,6 +115,8 @@ def create_security_status_reader(
     upsert_local_security_events: Callable[[List[Dict[str, Any]]], None],
     timestamp_provider: Callable[[], str],
 ) -> Callable[[int], Any]:
+    """创建安全快照读取器，集中完成采集、规范化、告警和审计。"""
+
     data_access = _ProviderProxy(data_access_provider)
     security_sandbox = _ProviderProxy(security_sandbox_provider)
     get_current_timestamp = timestamp_provider

@@ -1,1 +1,1 @@
-"""In-process runtime state and bounded background task coordination."""
+"""进程内临时状态与有边界后台任务协调；重启后状态不会保留。"""

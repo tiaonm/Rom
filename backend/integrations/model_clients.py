@@ -1,4 +1,8 @@
-"""Model-provider clients kept independent from the FastAPI application module."""
+"""模型供应商适配层。
+
+本模块只负责把统一的聊天消息转换成 DeepSeek/Ollama 请求并规范化响应，
+不得依赖 FastAPI 路由，也不得在此决定工具授权或本地操作权限。
+"""
 
 from datetime import datetime, timezone
 from typing import Any, Dict, List
@@ -9,7 +13,7 @@ from config import settings
 
 
 def get_current_time_context() -> str:
-    """Return the server clock for every model request in a stable format."""
+    """为模型请求提供格式稳定的服务器时间上下文，避免模型猜测当前时间。"""
     now_utc = datetime.now(timezone.utc)
     local_time = now_utc.astimezone()
     return (
@@ -20,7 +24,7 @@ def get_current_time_context() -> str:
 
 
 class DeepSeekClient:
-    """Small server-side client for DeepSeek's OpenAI-compatible chat API."""
+    """DeepSeek OpenAI 兼容接口的轻量客户端；只处理远程模型通信。"""
 
     def __init__(self, api_key: str, base_url: str, model: str, timeout_seconds: int):
         self.api_key = api_key
@@ -51,6 +55,8 @@ class DeepSeekClient:
                         "role": "system",
                         "content": (
                             "你是超控助手。用简洁中文回答；不要声称已执行任何未实际执行的系统操作。\n"
+                            "当前请求已交给配置好的语言模型。你可以解释、编写和修复代码文本；不要把旧聊天中的模型不可用通知当作当前状态。\n"
+                            "应用有独立的编程任务面板，用于确认范围后创建工作副本、Python 测试或网页预览；普通文本回答不能代替这些操作。\n"
                             "你不能访问用户电脑、文件、进程、浏览器页面或实时互联网，除非服务端在消息中"
                             "明确提供了对应结果。遇到最新资讯、实时状态、软件是否已完成、账号状态等无法核实"
                             "的内容，必须明确说明“未核实”，不得编造来源、数据、执行结果或引用。\n"
@@ -64,7 +70,8 @@ class DeepSeekClient:
                 ],
                 "thinking": {"type": "disabled"},
                 "temperature": settings.ai_config.temperature,
-                "max_tokens": settings.ai_config.max_tokens,
+                # 场景可进一步收紧输出预算，但不能超过全局配置。
+                "max_tokens": min(12000, self.coding_budget) if getattr(self, 'coding_budget', 0) else min(settings.ai_config.max_tokens, getattr(self, 'max_output_tokens', settings.ai_config.max_tokens)),
             },
             timeout=self.timeout_seconds,
         )
@@ -76,7 +83,7 @@ class DeepSeekClient:
         return content
 
 class OllamaClient:
-    """Local-only Ollama chat client. It never sends a prompt to the internet."""
+    """仅连接本机 Ollama 的客户端，不把提示词发送到互联网。"""
 
     def __init__(self, base_url: str, model: str, timeout_seconds: int = 90):
         self.base_url = base_url.rstrip("/")
@@ -108,7 +115,7 @@ class OllamaClient:
                 "stream": False,
                 "options": {
                     "temperature": settings.ai_config.temperature,
-                    "num_predict": settings.ai_config.max_tokens,
+                    "num_predict": min(12000, self.coding_budget) if getattr(self, 'coding_budget', 0) else min(settings.ai_config.max_tokens, getattr(self, 'max_output_tokens', settings.ai_config.max_tokens)),
                 },
             },
             timeout=self.timeout_seconds,

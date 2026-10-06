@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { Badge, Button, Layout, Space, Tag, Typography } from 'antd';
+import { Badge, Button, Drawer, Layout, Space, Tag, Typography } from 'antd';
 import {
   AppstoreOutlined,
   MenuFoldOutlined,
@@ -11,6 +11,9 @@ import {
 import './App.css';
 import './components/SettingsPanel.css';
 import './components/SecurityMonitor.css';
+import TaskAnchorPanel from './components/TaskAnchorPanel';
+import ConversationAnchorPanel from './components/ConversationAnchorPanel';
+import './components/WorkspaceStudio.css';
 
 // 首屏仅加载工作台。资源管理、抓包和设置等重量级页面在用户实际打开时
 // 再下载，避免开发服务器首次请求数千个模块而出现长时间白屏。
@@ -39,6 +42,10 @@ function App() {
   const [systemStatus, setSystemStatus] = useState({});
   const [isConnected, setIsConnected] = useState(false);
   const [navCollapsed, setNavCollapsed] = useState(false);
+  const [taskDetailsOpen, setTaskDetailsOpen] = useState(false);
+  const [taskToolsOpen, setTaskToolsOpen] = useState(false);
+  const [contextPreferences, setContextPreferences] = useState({ useMemory: true, allowCloud: false });
+  const openAnchor = () => { setTaskToolsOpen(false); setTaskDetailsOpen(true); };
 
   const checkConnection = async () => {
     try {
@@ -66,7 +73,7 @@ function App() {
   ], []);
 
   const renderContent = () => {
-    if (selectedMenu === 'workspace') return <ChatInterface isConnected={isConnected} />;
+    if (selectedMenu === 'workspace') return <ChatInterface isConnected={isConnected} contextPreferences={contextPreferences} onContextPreferencesChange={setContextPreferences} onOpenAnchor={openAnchor} />;
     if (selectedMenu === 'resources') return <ResourceCenter />;
     if (selectedMenu === 'settings') return <SettingsPanel />;
 
@@ -115,6 +122,7 @@ function App() {
           </div>
           <Space size={10}>
             <Text className="clock-app-header__description">{meta.description}</Text>
+            {selectedMenu === 'workspace' && <Button className="studio-task-details-entry" size="small" onClick={openAnchor}>对话锚点</Button>}
             <Tag className={`connection-tag ${isConnected ? 'is-online' : 'is-offline'}`}>
               <Badge status={isConnected ? 'success' : 'error'} />
               {isConnected ? '服务已连接' : '服务未连接'}
@@ -124,8 +132,13 @@ function App() {
         </header>}
 
         <Content className={`clock-app-content ${selectedMenu === 'settings' ? 'settings-route-content' : ''}`}>
-          <Suspense fallback={<PageLoading />}><main className="clock-content-surface">{renderContent()}</main></Suspense>
+          <div className={selectedMenu === 'workspace' ? 'workspace-anchor-layout' : ''}>
+            <Suspense fallback={<PageLoading />}><main className="clock-content-surface">{renderContent()}</main></Suspense>
+          </div>
         </Content>
+        <Drawer title={taskToolsOpen ? '任务工具' : '对话锚点'} open={taskDetailsOpen} onClose={() => setTaskDetailsOpen(false)} width={520} rootClassName="task-details-drawer" styles={{ body: { padding: 0, overflow: 'hidden' } }}>
+          {taskToolsOpen ? <div className="anchor-advanced-tools"><Button onClick={() => setTaskToolsOpen(false)}>← 返回对话锚点</Button><TaskAnchorPanel isConnected={isConnected} embedded /></div> : <ConversationAnchorPanel isConnected={isConnected} preferences={contextPreferences} onPreferencesChange={setContextPreferences} onOpenTools={() => setTaskToolsOpen(true)} />}
+        </Drawer>
       </Layout>
     </Layout>
   );

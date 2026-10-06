@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Button, Form, Input, Modal, Space, Table, Typography, Upload, message,
+  Alert, Button, Input, Modal, Space, Table, Typography, message,
 } from 'antd';
 import {
   CodeOutlined, DeleteOutlined, DownloadOutlined, FileImageOutlined,
@@ -9,7 +9,8 @@ import {
 } from '@ant-design/icons';
 
 const { Text } = Typography;
-const API_BASE = 'http://localhost:32684/api/v1/file_operations';
+const WRITE_NOTICE = '此页当前支持授权浏览、预览和下载；文件整理可在智能工作台创建受控任务。上传、新建、复制、删除及回收站恢复的独立 V2 接口尚未迁移完成，并非永久取消这些功能。';
+const API_BASE = 'http://localhost:32684/api/v2/file_operations';
 
 // 文件管理使用后端签发的本次桌面会话；后端重启后需要重新授权。
 
@@ -47,7 +48,7 @@ const getTimeGroup = (timestamp) => {
 const FileManager = () => {
   const sessionIdRef = useRef(window.__ASTRA_CONTROL_SESSION_ID__ || 'local-session-unavailable');
   const [grantedRoot, setGrantedRoot] = useState('');
-  const [rootInput, setRootInput] = useState('C:\\Users\\hegua');
+  const [rootInput, setRootInput] = useState('');
   const [currentPath, setCurrentPath] = useState('');
   const [files, setFiles] = useState([]);
   const [storage, setStorage] = useState(null);
@@ -57,13 +58,11 @@ const FileManager = () => {
   const [searchText, setSearchText] = useState('');
   const [fileFilter, setFileFilter] = useState('all');
   const [permissionOpen, setPermissionOpen] = useState(true);
-  const [createOpen, setCreateOpen] = useState(false);
-  const [createForm] = Form.useForm();
-  const [operation, setOperation] = useState(null);
-  const [operationForm] = Form.useForm();
   const [preview, setPreview] = useState(null);
   const [recycleOpen, setRecycleOpen] = useState(false);
   const [recycleItems, setRecycleItems] = useState([]);
+
+  useEffect(() => () => { if (preview?.imageUrl) URL.revokeObjectURL(preview.imageUrl); }, [preview]);
 
   const loadFiles = async (path = currentPath) => {
     // 后端只接受相对路径，并再次校验授权根目录；前端校验不能替代后端校验。
@@ -102,7 +101,7 @@ const FileManager = () => {
   const grantRoot = async () => {
     setLoading(true);
     try {
-      const response = await fetch('http://localhost:32684/api/v1/permissions/file_operations/grant', {
+      const response = await fetch('http://localhost:32684/api/v2/permissions/file_operations/grant', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -124,103 +123,21 @@ const FileManager = () => {
     }
   };
 
-  const waitForRuntimeTask = async (taskId) => {
-    for (let attempt = 0; attempt < 90; attempt += 1) {
-      await new Promise((resolve) => window.setTimeout(resolve, 700));
-      const response = await fetch(`http://localhost:32684/api/v1/runtime/tasks/${taskId}`);
-      const payload = await response.json();
-      if (!response.ok || payload.code !== 200) throw new Error(payload.detail || payload.message);
-      const task = payload.data;
-      if (task.status === 'completed') return task;
-      if (task.status === 'failed' || task.status === 'cancelled') throw new Error(task.error || task.message || '文件操作失败');
-    }
-    throw new Error('文件操作等待超时；请稍后刷新目录查看结果');
+  const readFileBlob = async (path) => {
+    const query = new URLSearchParams({ session_id: sessionIdRef.current, path });
+    const response = await fetch(`${API_BASE}/download?${query}`);
+    if (!response.ok) throw new Error('读取文件失败，请检查目录授权');
+    return response.blob();
   };
 
-  const performCreateFolder = async (name) => {
-    setLoading(true);
+  const downloadFile = async (record) => {
     try {
-      const response = await fetch(`${API_BASE}/create_directory`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session_id: sessionIdRef.current, parent_path: currentPath, name }),
-      });
-      const payload = await response.json();
-      if (!response.ok || payload.code !== 200) throw new Error(payload.detail || payload.message);
-      const task = payload.data?.task;
-      if (!task?.task_id) throw new Error('未创建文件操作任务');
-      const completed = await waitForRuntimeTask(task.task_id);
-      message.success(completed.message || '文件夹已创建');
-      createForm.resetFields();
-      setCreateOpen(false);
-      await loadFiles();
-    } catch (error) {
-      message.error(`创建失败：${error.message || '未知错误'}`);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const createFolder = ({ name }) => {
-    const targetPath = `${grantedRoot}${currentPath ? `\\${currentPath}` : ''}\\${name}`;
-    Modal.confirm({
-      title: '确认新建文件夹',
-      content: `即将在以下位置创建文件夹：${targetPath}`,
-      okText: '确认创建',
-      cancelText: '取消',
-      onOk: () => performCreateFolder(name),
-    });
-  };
-
-  const uploadFile = async ({ file, onSuccess, onError }) => {
-    setLoading(true);
-    try {
-      const formData = new FormData();
-      formData.append('session_id', sessionIdRef.current);
-      formData.append('parent_path', currentPath);
-      formData.append('file', file);
-      const response = await fetch(`${API_BASE}/upload`, { method: 'POST', body: formData });
-      const payload = await response.json();
-      if (!response.ok || payload.code !== 200) throw new Error(payload.detail || payload.message);
-      message.success(payload.message);
-      onSuccess?.(payload);
-      await loadFiles();
-    } catch (error) {
-      message.error(`上传失败：${error.message || '未知错误'}`);
-      onError?.(error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const downloadFile = (record) => {
-    const query = new URLSearchParams({ session_id: sessionIdRef.current, path: record.key });
-    window.open(`${API_BASE}/download?${query}`, '_blank', 'noopener,noreferrer');
-  };
-
-  const openOperation = (type, record) => {
-    setOperation({ type, record });
-    operationForm.setFieldsValue({ target_parent_path: currentPath, target_name: record.name, new_name: record.name });
-  };
-
-  const performOperation = async (values) => {
-    if (!operation) return;
-    const { type, record } = operation;
-    const endpoint = type === 'rename' ? 'rename' : type;
-    const body = type === 'rename'
-      ? { session_id: sessionIdRef.current, path: record.key, new_name: values.new_name }
-      : { session_id: sessionIdRef.current, source_path: record.key, target_parent_path: values.target_parent_path || '', target_name: values.target_name };
-    setLoading(true);
-    try {
-      const response = await fetch(`${API_BASE}/${endpoint}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      const payload = await response.json();
-      if (!response.ok || payload.code !== 200) throw new Error(payload.detail || payload.message);
-      message.success(payload.message);
-      setOperation(null);
-      await loadFiles();
-    } catch (error) {
-      message.error(`${type === 'copy' ? '复制' : type === 'move' ? '移动' : '重命名'}失败：${error.message || '未知错误'}`);
-    } finally { setLoading(false); }
+      const url = URL.createObjectURL(await readFileBlob(record.key));
+      const link = document.createElement('a');
+      link.href = url; link.download = record.name;
+      document.body.appendChild(link); link.click(); link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) { message.error(error.message); }
   };
 
   const previewFile = async (record) => {
@@ -229,7 +146,8 @@ const FileManager = () => {
       const response = await fetch(`${API_BASE}/preview?${query}`);
       const payload = await response.json();
       if (!response.ok || payload.code !== 200) throw new Error(payload.detail || payload.message);
-      setPreview({ ...payload.data, path: record.key });
+      const imageUrl = payload.data.kind === 'image' ? URL.createObjectURL(await readFileBlob(record.key)) : undefined;
+      setPreview({ ...payload.data, path: record.key, imageUrl });
     } catch (error) { message.error(`预览失败：${error.message || '未知错误'}`); }
   };
 
@@ -241,51 +159,6 @@ const FileManager = () => {
       setRecycleItems(payload.data || []);
       setRecycleOpen(true);
     } catch (error) { message.error(`读取回收站失败：${error.message || '请先授权目录'}`); }
-  };
-
-  const restoreRecycleItem = (item) => Modal.confirm({
-    title: '确认恢复文件', content: `将恢复“${item.name}”到原位置：${item.deleted_from || '系统记录的位置'}`,
-    okText: '确认恢复', cancelText: '取消', onOk: async () => {
-      const response = await fetch(`${API_BASE}/recycle_bin/restore`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session_id: sessionIdRef.current, key: item.key }) });
-      const payload = await response.json();
-      if (!response.ok || payload.code !== 200) throw new Error(payload.detail || payload.message);
-      message.success(payload.message); await openRecycleBin(); await loadFiles();
-    },
-  });
-
-  const deleteItems = (records) => {
-    // 删除操作必须先确认。后端也会拒绝删除授权根目录，避免误删整块磁盘。
-    if (!records.length) return;
-    Modal.confirm({
-      title: '确认删除',
-      content: `确定要删除 ${records.map((item) => item.name).join('、')} 吗？此操作不可恢复。`,
-      okText: '删除',
-      okType: 'danger',
-      cancelText: '取消',
-      onOk: async () => {
-        setLoading(true);
-        try {
-          for (const record of records) {
-            const response = await fetch(`${API_BASE}/delete`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ session_id: sessionIdRef.current, path: record.key }),
-            });
-            const payload = await response.json();
-            if (!response.ok || payload.code !== 200) throw new Error(payload.detail || payload.message);
-            const task = payload.data?.task;
-            if (!task?.task_id) throw new Error('未创建删除任务');
-            await waitForRuntimeTask(task.task_id);
-          }
-          message.success('删除完成');
-          await loadFiles();
-        } catch (error) {
-          message.error(`删除失败：${error.message || '未知错误'}`);
-        } finally {
-          setLoading(false);
-        }
-      },
-    });
   };
 
   const navigateTo = (record) => {
@@ -313,6 +186,7 @@ const FileManager = () => {
 
   return (
     <div className="resource-file-manager source-file-view">
+      <Alert type="info" showIcon message="文件浏览（只读）" description={WRITE_NOTICE} />
       <div className="source-files-layout">
         <aside className="source-disk-dashboard">
           <div className="source-dashboard-title"><HddOutlined /> 本机磁盘</div>
@@ -332,8 +206,8 @@ const FileManager = () => {
           <header className="source-masonry-toolbar">
             <label className="source-search-box"><SearchOutlined /><input placeholder="搜索当前目录..." value={searchText} onChange={(event) => setSearchText(event.target.value)} /></label>
             <div className="source-toolbar-actions">
-              <Upload showUploadList={false} customRequest={uploadFile} disabled={!grantedRoot}><button type="button" disabled={!grantedRoot}><UploadOutlined /> 上传</button></Upload>
-              <button type="button" onClick={() => setCreateOpen(true)} disabled={!grantedRoot}><PlusOutlined /> 新建</button>
+              <button type="button" disabled title={WRITE_NOTICE}><UploadOutlined /> 上传（待开放）</button>
+              <button type="button" disabled title={WRITE_NOTICE}><PlusOutlined /> 新建（待开放）</button>
               <button type="button" onClick={navigateUp} disabled={!currentPath || !grantedRoot}><UpOutlined /> 上一级</button>
               <button type="button" onClick={() => loadFiles()} disabled={!grantedRoot}><ReloadOutlined /> 刷新</button>
             </div>
@@ -343,7 +217,7 @@ const FileManager = () => {
             {[['all', '📁 全部'], ['folder', '📂 文件夹'], ['code', '💻 代码'], ['log', '📋 日志'], ['config', '⚙️ 配置'], ['image', '🖼️ 图片']].map(([key, label]) => <button key={key} type="button" className={fileFilter === key ? 'is-active' : ''} onClick={() => setFileFilter(key)}>{label}</button>)}
           </nav>
           <div className="source-file-path"><Text>授权目录：{grantedRoot || '尚未授权'}</Text>{breadcrumbs.map((part, index) => <React.Fragment key={`${part}-${index}`}><Text type="secondary">/</Text><button type="button" onClick={() => loadFiles(breadcrumbs.slice(0, index + 1).join('/'))}>{part}</button></React.Fragment>)}</div>
-          {selectedFiles.length > 0 && <div className="source-selection-bar">已选择 {selectedFiles.length} 项 <Button size="small" icon={<DownloadOutlined />} disabled={selectedRecords.length !== 1 || selectedRecords[0]?.is_directory} onClick={() => downloadFile(selectedRecords[0])}>下载</Button><Button size="small" danger icon={<DeleteOutlined />} onClick={() => deleteItems(selectedRecords)}>删除</Button></div>}
+          {selectedFiles.length > 0 && <div className="source-selection-bar">已选择 {selectedFiles.length} 项 <Button size="small" icon={<DownloadOutlined />} disabled={selectedRecords.length !== 1 || selectedRecords[0]?.is_directory} onClick={() => downloadFile(selectedRecords[0])}>下载</Button><Button size="small" danger icon={<DeleteOutlined />} disabled title={WRITE_NOTICE}>删除（待开放）</Button></div>}
           <div className="source-masonry-container" aria-busy={loading}>
             {!grantedRoot && <div className="source-file-empty">请先从左侧选择并授权一个本机目录。</div>}
             {grantedRoot && !loading && !filteredFiles.length && <div className="source-file-empty">当前目录为空，或没有匹配“{searchText}”的文件。</div>}
@@ -355,7 +229,7 @@ const FileManager = () => {
                 <button className="source-file-card__select" aria-label={`选择 ${record.name}`} onClick={() => setSelectedFiles((current) => selected ? current.filter((key) => key !== record.key) : [...current, record.key])}>✓</button>
                 <button type="button" className="source-file-card__top" onClick={() => record.is_directory ? navigateTo(record) : previewFile(record)}><span className="source-file-card__icon">{icon}</span><span className="source-file-card__info"><b title={record.name}>{record.name}</b><small><i>{kind === 'folder' ? '文件夹' : kind === 'image' ? '图片' : kind === 'code' ? '代码' : kind === 'log' ? '日志' : kind === 'config' ? '配置' : '文档'}</i>{record.is_directory ? '' : formatBytes(record.size)}</small></span></button>
                 <div className="source-file-card__size"><i style={{ width: `${record.is_directory ? 22 : Math.min(100, Math.max(8, (Number(record.size) || 0) / 1024 / 1024 * 24))}%` }} /></div>
-                <footer><time>{formatDate(record.modified)}</time><span>{record.is_directory ? <button type="button" onClick={() => navigateTo(record)}>打开</button> : <button type="button" onClick={() => previewFile(record)}>查看</button>}<button type="button" onClick={() => openOperation('copy', record)}>复制</button><button type="button" className="is-danger" onClick={() => deleteItems([record])}>删除</button></span></footer>
+                <footer><time>{formatDate(record.modified)}</time><span>{record.is_directory ? <button type="button" onClick={() => navigateTo(record)}>打开</button> : <button type="button" onClick={() => previewFile(record)}>查看</button>}<button type="button" disabled title={WRITE_NOTICE}>复制</button><button type="button" className="is-danger" disabled title={WRITE_NOTICE}>删除</button></span></footer>
               </article>;
             })}</div></section>)}
           </div>
@@ -368,32 +242,16 @@ const FileManager = () => {
         <Input value={rootInput} onChange={(event) => setRootInput(event.target.value)} placeholder="例如：C:\\Users\\hegua" />
       </Modal>
 
-      <Modal title="新建文件夹" open={createOpen} onCancel={() => { setCreateOpen(false); createForm.resetFields(); }} footer={null}>
-        <Form form={createForm} layout="vertical" onFinish={createFolder}>
-          <Form.Item name="name" label="文件夹名称" rules={[{ required: true, message: '请输入文件夹名称' }, { pattern: /^[^\\/:*?"<>|]+$/, message: '名称不能包含 Windows 保留字符' }]}><Input autoFocus /></Form.Item>
-          <Space style={{ width: '100%', justifyContent: 'flex-end' }}><Button onClick={() => setCreateOpen(false)}>取消</Button><Button type="primary" htmlType="submit" loading={loading}>创建</Button></Space>
-        </Form>
-      </Modal>
-      <Modal title={operation?.type === 'copy' ? '确认复制' : operation?.type === 'move' ? '确认移动' : '确认重命名'} open={Boolean(operation)} onCancel={() => setOperation(null)} footer={null}>
-        <p>此操作会修改真实文件系统，请确认目标信息。</p>
-        <Form form={operationForm} layout="vertical" onFinish={performOperation}>
-          {operation?.type === 'rename' ? <Form.Item name="new_name" label="新名称" rules={[{ required: true, message: '请输入新名称' }, { pattern: /^[^\\/:*?"<>|]+$/, message: '名称包含 Windows 保留字符' }]}><Input /></Form.Item> : <>
-            <Form.Item name="target_parent_path" label="目标目录（相对授权根目录）" rules={[{ required: true, message: '请输入目标目录' }]}><Input placeholder="例如：项目资料/备份" /></Form.Item>
-            <Form.Item name="target_name" label="目标名称" rules={[{ required: true, message: '请输入目标名称' }]}><Input /></Form.Item>
-          </>}
-          <Space style={{ width: '100%', justifyContent: 'flex-end' }}><Button onClick={() => setOperation(null)}>取消</Button><Button danger={operation?.type === 'move'} type="primary" htmlType="submit" loading={loading}>确认{operation?.type === 'copy' ? '复制' : operation?.type === 'move' ? '移动' : '重命名'}</Button></Space>
-        </Form>
-      </Modal>
       <Modal title={preview?.name || '文件预览'} open={Boolean(preview)} onCancel={() => setPreview(null)} footer={null} width={760}>
         {preview?.kind === 'text' && <pre style={{ maxHeight: '60vh', overflow: 'auto', whiteSpace: 'pre-wrap' }}>{preview.content}</pre>}
-        {preview?.kind === 'image' && <img alt={preview.name} style={{ width: '100%', maxHeight: '60vh', objectFit: 'contain' }} src={`${API_BASE}/download?${new URLSearchParams({ session_id: sessionIdRef.current, path: preview.path })}`} />}
+        {preview?.kind === 'image' && <img alt={preview.name} style={{ width: '100%', maxHeight: '60vh', objectFit: 'contain' }} src={preview.imageUrl} />}
         {preview?.kind === 'unsupported' && <Text type="secondary">该文件类型暂不支持内嵌预览，可使用下载按钮查看。</Text>}
       </Modal>
       <Modal title="Windows 回收站" open={recycleOpen} onCancel={() => setRecycleOpen(false)} footer={null} width={720}>
         <Table size="small" rowKey="key" dataSource={recycleItems} pagination={{ pageSize: 6 }} columns={[
           { title: '名称', dataIndex: 'name', key: 'name' },
           { title: '原位置', dataIndex: 'deleted_from', key: 'deleted_from', ellipsis: true },
-          { title: '操作', key: 'action', render: (_, item) => <Button type="link" onClick={() => restoreRecycleItem(item)}>恢复</Button> },
+          { title: '操作', key: 'action', render: (_, item) => <Button type="link" disabled title={WRITE_NOTICE}>恢复（待开放）</Button> },
         ]} locale={{ emptyText: '回收站为空' }} />
       </Modal>
     </div>

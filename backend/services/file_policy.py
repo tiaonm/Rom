@@ -1,4 +1,8 @@
-"""Shared session-scoped path authorization policy."""
+"""会话级文件路径授权策略。
+
+所有文件 API 与聊天文件命令共享同一套路径解析规则，防止 ``..``、符号链接
+或未经确认的外部盘符越过用户授予的根目录。
+"""
 
 from pathlib import Path
 
@@ -16,6 +20,8 @@ PROTECTED_SYSTEM_FILES = {"pagefile.sys", "hiberfil.sys", "swapfile.sys"}
 
 
 class FileAccessPolicy:
+    """解析并校验会话授权目录内的文件目标。"""
+
     @staticmethod
     def is_within(path: Path, root: Path) -> bool:
         try:

@@ -8,7 +8,7 @@ import {
 } from '@ant-design/icons';
 
 const { TextArea } = Input;
-const API_BASE = 'http://localhost:32684/api/v1';
+const API_BASE = 'http://localhost:32684/api/v2';
 const defaultSettings = {
   appName: '超控助手', language: 'zh-CN', theme: 'light', notificationsEnabled: true,
   soundEnabled: true, emailNotifications: false, aiProvider: 'deepseek',

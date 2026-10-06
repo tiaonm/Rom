@@ -1,1 +1,1 @@
-"""External model and platform integrations used by the backend."""
+"""后端使用的外部模型与平台适配层，不包含领域授权决策。"""

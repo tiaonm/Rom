@@ -1,5 +1,10 @@
-"""Explicit local file and web commands recognized from chat."""
+"""聊天中可识别的显式文件与网页命令。
 
+文本识别只生成候选命令；涉及创建、删除、打开网页等副作用时仍须校验会话、
+授权目录或确认令牌。禁止把普通聊天内容直接拼接成 shell 命令。
+"""
+
+from runtime.execution_policy import deny_legacy_action
 import json
 import os
 from pathlib import Path
@@ -38,6 +43,8 @@ def create_chat_command_services(
     file_policy: Any,
     logger: Any,
 ) -> SimpleNamespace:
+    """创建聊天命令处理集合，共享同一文件策略与审计记录入口。"""
+
     data_access = _ProviderProxy(data_access_provider)
     _is_within = file_policy.is_within
     is_protected_system_path = file_policy.is_protected_system_path
@@ -61,6 +68,7 @@ def create_chat_command_services(
             logger.warning("无法保存文件操作自动化历史", exc_info=True)
 
 
+    @deny_legacy_action
     def create_authorized_directory(session_id: str, message: str) -> Optional[str]:
         """解析中文创建目录指令。
 
@@ -127,6 +135,7 @@ def create_chat_command_services(
             return result_message
 
 
+    @deny_legacy_action
     def create_authorized_react_login_project(session_id: str, message: str) -> Optional[str]:
         """Generate a small React login-page project and optionally open VS Code."""
         text = message.lower()
@@ -168,6 +177,7 @@ def create_chat_command_services(
         return f"已创建 React 登录页项目：{project}\n未检测到 VS Code，项目未被自动打开。"
 
 
+    @deny_legacy_action
     def request_authorized_deletion(session_id: str, message: str) -> Optional[str]:
         # 删除永远不在解析指令时执行；这里只保存待删目标并返回确认标记，
         # 前端确认后才会调用 delete_confirm 接口真正删除。
@@ -265,6 +275,7 @@ def create_chat_command_services(
         return collected, errors
 
 
+    @deny_legacy_action
     def run_authorized_web_search(session_id: str, message: str) -> Optional[str]:
         if not any(term in message for term in ("搜索", "搜一下", "新闻", "查找")):
             return None
@@ -312,6 +323,7 @@ def create_chat_command_services(
         return result
 
 
+    @deny_legacy_action
     def open_authorized_website(session_id: str, message: str) -> Optional[str]:
         # 网站打开在“启动本地同名软件”之前处理，例如“打开 QQ 官网”不能启动 QQ 客户端。
         if not any(term in message for term in ("打开", "访问")):

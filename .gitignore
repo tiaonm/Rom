@@ -15,6 +15,15 @@ venv/
 !.env.example
 
 # Backend runtime data
+backend/data/
+/data/
+*.log
+*.log.*
+*.sqlite
+*.sqlite3
+*.db
+*.db-shm
+*.db-wal
 backend/data/captures/
 backend/data/chat_uploads/
 backend/data/models/
@@ -42,6 +51,15 @@ frontend/.vite/
 # Desktop backend sidecars are reproducible release artifacts, not source.
 frontend/desktop/backend/AstraCoreBackend/
 frontend/src-tauri/binaries/
+
+# AppContainer runtime and launcher are generated from the checked-in sources.
+backend/native/appcontainer/python-runtime/
+backend/native/appcontainer/*.exe
+backend/native/appcontainer/*.pdb
+backend/native/appcontainer/appcontainer-integrity.json
+
+# Local working backups can contain retired code and private runtime state.
+.codex-backup/
 
 # Rust/Tauri build output
 frontend/src-tauri/target/

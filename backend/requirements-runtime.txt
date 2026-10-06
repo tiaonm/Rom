@@ -3,6 +3,8 @@ fastapi==0.104.1
 uvicorn[standard]==0.24.0
 python-multipart==0.0.6
 sqlalchemy==2.0.23
+# 任务内核数据库必须通过版本化迁移升级，禁止启动时直接 create_all。
+alembic==1.12.1
 pydantic-settings==2.1.0
 pywin32==308
 pywinauto==0.6.8
@@ -11,3 +13,5 @@ requests==2.31.0
 python-dotenv==1.0.0
 pillow==10.1.0
 pytesseract==0.3.13
+# 仅在受控文档解析子进程中提取 PDF 文本；不运行嵌入脚本。
+pypdf==6.18.0

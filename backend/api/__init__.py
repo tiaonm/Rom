@@ -1,1 +1,1 @@
-"""HTTP API packages."""
+"""HTTP API 适配层；只处理传输协议，不承载跨领域业务逻辑。"""

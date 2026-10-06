@@ -1,4 +1,8 @@
-"""Filesystem and installed-tool locations owned by the local backend."""
+"""后端管理的本地目录和已安装工具位置。
+
+集中处理路径发现、目录创建和可选 OCR/图像能力，使路由不再散布系统路径
+判断。Pillow 与 pytesseract 仍是可选能力，缺失时应返回可解释的降级结果。
+"""
 
 import base64
 import os
@@ -10,6 +14,8 @@ import urllib.parse
 
 
 class LocalResources:
+    """解析并缓存后端可使用的文件系统资源与本机工具路径。"""
+
     def __init__(self, settings: Any, backend_directory: Path) -> None:
         self.settings = settings
         self.backend_directory = backend_directory

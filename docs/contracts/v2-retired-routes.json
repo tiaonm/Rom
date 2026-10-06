@@ -1,0 +1,232 @@
+[
+  {
+    "method": "POST",
+    "path": "/api/v1/permissions/applications/allow_once",
+    "reason": "旧副作用入口未完成可信链路迁移，默认拒绝"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/runtime/application_launches",
+    "reason": "旧副作用入口未完成可信链路迁移，默认拒绝"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/applications/launch",
+    "reason": "旧副作用入口未完成可信链路迁移，默认拒绝"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/applications/kill",
+    "reason": "旧副作用入口未完成可信链路迁移，默认拒绝"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/automation/tasks",
+    "reason": "旧副作用入口未完成可信链路迁移，默认拒绝"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/automation/tasks/{task_id}",
+    "reason": "旧副作用入口未完成可信链路迁移，默认拒绝"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/automation/tasks/{task_id}",
+    "reason": "旧副作用入口未完成可信链路迁移，默认拒绝"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/automation/plans/prepare",
+    "reason": "旧副作用入口未完成可信链路迁移，默认拒绝"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/automation/workflows/prepare",
+    "reason": "旧副作用入口未完成可信链路迁移，默认拒绝"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/automation/plans/confirm",
+    "reason": "旧副作用入口未完成可信链路迁移，默认拒绝"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/automation/runner",
+    "reason": "旧副作用入口未完成可信链路迁移，默认拒绝"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/automation/retry/{task_id}",
+    "reason": "旧副作用入口未完成可信链路迁移，默认拒绝"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/automation/execute",
+    "reason": "旧副作用入口未完成可信链路迁移，默认拒绝"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/automation/resume/{task_id}",
+    "reason": "旧副作用入口未完成可信链路迁移，默认拒绝"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/chat/ocr/status",
+    "reason": "旧外部进程或外部写入没有统一执行策略"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/chat/ocr",
+    "reason": "旧副作用入口未完成可信链路迁移，默认拒绝"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/file_operations/create_directory",
+    "reason": "旧副作用入口未完成可信链路迁移，默认拒绝"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/file_operations/upload",
+    "reason": "旧副作用入口未完成可信链路迁移，默认拒绝"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/file_operations/delete",
+    "reason": "旧副作用入口未完成可信链路迁移，默认拒绝"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/file_operations/recycle_bin/restore",
+    "reason": "旧副作用入口未完成可信链路迁移，默认拒绝"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/file_operations/copy",
+    "reason": "旧副作用入口未完成可信链路迁移，默认拒绝"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/file_operations/move",
+    "reason": "旧副作用入口未完成可信链路迁移，默认拒绝"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/file_operations/rename",
+    "reason": "旧副作用入口未完成可信链路迁移，默认拒绝"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/permissions/network_search/grant",
+    "reason": "旧副作用入口未完成可信链路迁移，默认拒绝"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/file_operations/delete_confirm",
+    "reason": "旧副作用入口未完成可信链路迁移，默认拒绝"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/permissions/gui/allow_once",
+    "reason": "旧副作用入口未完成可信链路迁移，默认拒绝"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/music/netease/search/confirm",
+    "reason": "旧副作用入口未完成可信链路迁移，默认拒绝"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/music/netease/play",
+    "reason": "旧副作用入口未完成可信链路迁移，默认拒绝"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/security/packet_capture/providers",
+    "reason": "旧外部进程或外部写入没有统一执行策略"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/security/packet_capture/colasoft/launch",
+    "reason": "旧外部进程或外部写入没有统一执行策略"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/security/packet_capture/interfaces",
+    "reason": "旧外部进程或外部写入没有统一执行策略"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/security/packet_capture/start",
+    "reason": "旧外部进程或外部写入没有统一执行策略"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/security/packet_capture/history",
+    "reason": "旧外部进程或外部写入没有统一执行策略"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/security/packet_capture/history/{filename}",
+    "reason": "旧外部进程或外部写入没有统一执行策略"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/security/packet_capture/{capture_id}",
+    "reason": "旧外部进程或外部写入没有统一执行策略"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/security/packet_capture/{capture_id}/cancel",
+    "reason": "旧外部进程或外部写入没有统一执行策略"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/security/packet_capture/{capture_id}/report",
+    "reason": "旧外部进程或外部写入没有统一执行策略"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/security/packet_capture/{capture_id}/packet/{packet_number}/raw",
+    "reason": "旧外部进程或外部写入没有统一执行策略"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/commands/execute",
+    "reason": "旧副作用入口未完成可信链路迁移，默认拒绝"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/security/real_status",
+    "reason": "旧外部进程或外部写入没有统一执行策略"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/security/status_checks",
+    "reason": "旧副作用入口未完成可信链路迁移，默认拒绝"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/security/network_monitor",
+    "reason": "旧外部进程或外部写入没有统一执行策略"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/software_downloads/prepare",
+    "reason": "旧副作用入口未完成可信链路迁移，默认拒绝"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/software_downloads/confirm",
+    "reason": "旧副作用入口未完成可信链路迁移，默认拒绝"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/storage/cleanup",
+    "reason": "旧副作用入口未完成可信链路迁移，默认拒绝"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/storage/backup",
+    "reason": "旧外部进程或外部写入没有统一执行策略"
+  }
+]

@@ -24,8 +24,10 @@ from domain.task_kernel import (
     VerificationVerdict,
     consume_approval,
     decide_approval,
+    expire_approval,
     hash_resource_scope,
     new_uuid7,
+    revoke_approval,
     transition_step,
     transition_task,
     transition_tool_call,
@@ -127,11 +129,11 @@ class ApprovalAndToolCallTests(unittest.TestCase):
     def test_hash_bound_approval_is_single_use(self):
         approved = decide_approval(approval(), ApprovalDecision.APPROVED_ONCE, actor_id="local-ui:user", expected_version=1, now=NOW)
         with self.assertRaisesRegex(DomainInvariantError, "hash mismatch"):
-            consume_approval(approved, parameter_hash="changed", resource_scope_hash=approved.resource_scope_hash, tool_version="1", task_version=1, expected_version=2, now=NOW)
-        consumed = consume_approval(approved, parameter_hash="params", resource_scope_hash=approved.resource_scope_hash, tool_version="1", task_version=1, expected_version=2, now=NOW)
+            consume_approval(approved, nonce=approved.nonce, parameter_hash="changed", resource_scope_hash=approved.resource_scope_hash, tool_version="1", task_version=1, expected_version=2, now=NOW)
+        consumed = consume_approval(approved, nonce=approved.nonce, parameter_hash="params", resource_scope_hash=approved.resource_scope_hash, tool_version="1", task_version=1, expected_version=2, now=NOW)
         self.assertEqual(ApprovalDecision.CONSUMED, consumed.decision)
         with self.assertRaisesRegex(DomainInvariantError, "not available"):
-            consume_approval(consumed, parameter_hash="params", resource_scope_hash=consumed.resource_scope_hash, tool_version="1", task_version=1, expected_version=3, now=NOW)
+            consume_approval(consumed, nonce=consumed.nonce, parameter_hash="params", resource_scope_hash=consumed.resource_scope_hash, tool_version="1", task_version=1, expected_version=3, now=NOW)
 
     def test_model_cannot_impersonate_trusted_approval_actor(self):
         with self.assertRaisesRegex(DomainInvariantError, "trusted issuer"):
@@ -143,7 +145,7 @@ class ApprovalAndToolCallTests(unittest.TestCase):
         with self.assertRaisesRegex(DomainInvariantError, "consumed approval"):
             transition_tool_call(waiting, ToolCallStatus.AUTHORIZED, expected_version=2)
         approved = decide_approval(approval(), ApprovalDecision.APPROVED_ONCE, actor_id="local-ui:user", expected_version=1, now=NOW)
-        consumed = consume_approval(approved, parameter_hash="params", resource_scope_hash=approved.resource_scope_hash, tool_version="1", task_version=1, expected_version=2, now=NOW)
+        consumed = consume_approval(approved, nonce=approved.nonce, parameter_hash="params", resource_scope_hash=approved.resource_scope_hash, tool_version="1", task_version=1, expected_version=2, now=NOW)
         authorized = transition_tool_call(waiting, ToolCallStatus.AUTHORIZED, expected_version=2, approval=consumed)
         self.assertEqual(consumed.approval_id, authorized.approval_id)
 
@@ -156,6 +158,7 @@ class ApprovalAndToolCallTests(unittest.TestCase):
         with self.assertRaisesRegex(DomainInvariantError, "version binding"):
             consume_approval(
                 approved,
+                nonce=approved.nonce,
                 parameter_hash="params",
                 resource_scope_hash=approved.resource_scope_hash,
                 tool_version="2",
@@ -163,6 +166,49 @@ class ApprovalAndToolCallTests(unittest.TestCase):
                 expected_version=2,
                 now=NOW,
             )
+
+    def test_approved_once_ticket_can_be_revoked_before_consumption(self):
+        """批准不等于执行，用户在消费前仍可撤销一次性票据。"""
+
+        approved = decide_approval(
+            approval(),
+            ApprovalDecision.APPROVED_ONCE,
+            actor_id="local-ui:user",
+            expected_version=1,
+            now=NOW,
+        )
+        revoked = revoke_approval(
+            approved,
+            actor_id="local-ui:user",
+            expected_version=2,
+            now=NOW,
+            reason="用户改变决定",
+        )
+        self.assertEqual(ApprovalDecision.REVOKED, revoked.decision)
+        with self.assertRaisesRegex(DomainInvariantError, "not available"):
+            consume_approval(
+                revoked,
+                nonce=revoked.nonce,
+                parameter_hash="params",
+                resource_scope_hash=revoked.resource_scope_hash,
+                tool_version="1",
+                task_version=1,
+                expected_version=3,
+                now=NOW,
+            )
+
+    def test_expiry_requires_clock_to_reach_bound_deadline(self):
+        """未到期票据不可被误标过期，到期后形成明确终态。"""
+
+        pending = approval()
+        with self.assertRaisesRegex(DomainInvariantError, "has not expired"):
+            expire_approval(pending, expected_version=1, now=NOW)
+        expired = expire_approval(
+            pending,
+            expected_version=1,
+            now=NOW + timedelta(minutes=5),
+        )
+        self.assertEqual(ApprovalDecision.EXPIRED, expired.decision)
 
 
 class VerificationTests(unittest.TestCase):

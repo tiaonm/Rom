@@ -1,4 +1,8 @@
-"""Intent parsing and legacy dialog execution kept outside application assembly."""
+"""意图识别和旧版对话执行服务。
+
+从 ``main.py`` 拆出后，本模块负责理解文本并生成候选操作；它不能把模型
+输出当作安全授权，真正的本地执行仍须经过安全沙箱或明确确认流程。
+"""
 
 import re
 import time
@@ -8,6 +12,8 @@ from services.windows_automation import FileScanner
 
 
 class AIEngine:
+    """兼容现有行为的意图引擎，集中维护规则识别与旧版对话编排。"""
+
     def __init__(
         self,
         model_path,
@@ -180,6 +186,9 @@ class AIEngine:
         """增强版：识别意图 + 执行操作 + 返回结果（核心）"""
         # 1. 解析意图。调用方可传入已解析的 intent，避免权限检查后重复解析。
         intent = intent or self.parse_intent(user_message)
+        # 服务直接调用也不能绕回旧执行逻辑；状态查询和软件扫描仍可用。
+        if intent.get('type') not in {'unknown', 'system_info', 'scan_software'}:
+            return '旧执行入口已停用，请通过可信任务预演、审批和验证。'
         started_at = time.perf_counter()
         history_status = None
         history_message = ""

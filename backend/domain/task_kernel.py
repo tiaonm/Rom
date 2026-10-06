@@ -301,7 +301,8 @@ class VerificationResult:
 
 
 TASK_TRANSITIONS = {
-    TaskStatus.CREATED: {TaskStatus.PLANNING, TaskStatus.CANCELLED},
+    # 保存规格后、创建计划前崩溃的任务也必须遵守截止时间。
+    TaskStatus.CREATED: {TaskStatus.PLANNING, TaskStatus.CANCELLED, TaskStatus.TIMED_OUT},
     TaskStatus.PLANNING: {TaskStatus.AWAITING_APPROVAL, TaskStatus.RUNNING, TaskStatus.PAUSED, TaskStatus.FAILED, TaskStatus.CANCELLED, TaskStatus.TIMED_OUT},
     TaskStatus.AWAITING_APPROVAL: {TaskStatus.RUNNING, TaskStatus.PAUSED, TaskStatus.FAILED, TaskStatus.CANCELLED, TaskStatus.TIMED_OUT},
     TaskStatus.RUNNING: {TaskStatus.AWAITING_APPROVAL, TaskStatus.PAUSED, TaskStatus.VERIFYING, TaskStatus.FAILED, TaskStatus.CANCELLED, TaskStatus.TIMED_OUT},
@@ -312,8 +313,10 @@ TASK_TRANSITIONS = {
 STEP_TRANSITIONS = {
     StepStatus.PENDING: {StepStatus.READY, StepStatus.SKIPPED, StepStatus.CANCELLED},
     StepStatus.READY: {StepStatus.AWAITING_APPROVAL, StepStatus.RUNNING, StepStatus.SKIPPED, StepStatus.CANCELLED},
-    StepStatus.AWAITING_APPROVAL: {StepStatus.RUNNING, StepStatus.FAILED, StepStatus.CANCELLED},
-    StepStatus.RUNNING: {StepStatus.VERIFYING, StepStatus.FAILED, StepStatus.CANCELLED},
+    # 审批被消费或拒绝后回到 READY，由调度器决定重新提议还是开始执行。
+    StepStatus.AWAITING_APPROVAL: {StepStatus.READY, StepStatus.RUNNING, StepStatus.FAILED, StepStatus.CANCELLED},
+    # RUNNING -> READY 仅供 Worker 租约失效且仍有重试预算时恢复。
+    StepStatus.RUNNING: {StepStatus.READY, StepStatus.VERIFYING, StepStatus.FAILED, StepStatus.CANCELLED},
     StepStatus.VERIFYING: {StepStatus.SUCCEEDED, StepStatus.FAILED, StepStatus.READY, StepStatus.CANCELLED},
 }
 
@@ -321,7 +324,8 @@ TOOL_CALL_TRANSITIONS = {
     ToolCallStatus.PROPOSED: {ToolCallStatus.AWAITING_APPROVAL, ToolCallStatus.AUTHORIZED, ToolCallStatus.CANCELLED},
     ToolCallStatus.AWAITING_APPROVAL: {ToolCallStatus.AUTHORIZED, ToolCallStatus.CANCELLED},
     ToolCallStatus.AUTHORIZED: {ToolCallStatus.RUNNING, ToolCallStatus.CANCELLED},
-    ToolCallStatus.RUNNING: {ToolCallStatus.SUCCEEDED, ToolCallStatus.FAILED, ToolCallStatus.TIMED_OUT, ToolCallStatus.CANCELLED},
+    # RUNNING -> AUTHORIZED 仅用于可证明未完成的租约超时重试。
+    ToolCallStatus.RUNNING: {ToolCallStatus.AUTHORIZED, ToolCallStatus.SUCCEEDED, ToolCallStatus.FAILED, ToolCallStatus.TIMED_OUT, ToolCallStatus.CANCELLED},
 }
 
 
@@ -405,6 +409,7 @@ def decide_approval(approval: Approval, decision: ApprovalDecision, *, actor_id:
 def consume_approval(
     approval: Approval,
     *,
+    nonce: str,
     parameter_hash: str,
     resource_scope_hash: str,
     tool_version: str,
@@ -419,6 +424,8 @@ def consume_approval(
         raise DomainInvariantError("approval is not available for one-time use")
     if timestamp >= approval.expires_at:
         raise DomainInvariantError("approval has expired")
+    if not secrets.compare_digest(approval.nonce, nonce):
+        raise DomainInvariantError("approval nonce mismatch")
     if not secrets.compare_digest(approval.parameter_hash, parameter_hash):
         raise DomainInvariantError("approval parameter hash mismatch")
     if not secrets.compare_digest(approval.resource_scope_hash, resource_scope_hash):
@@ -426,3 +433,56 @@ def consume_approval(
     if approval.tool_version != tool_version or approval.task_version != task_version:
         raise DomainInvariantError("approval version binding mismatch")
     return replace(approval, decision=ApprovalDecision.CONSUMED, consumed_at=timestamp, version=approval.version + 1)
+
+
+def revoke_approval(
+    approval: Approval,
+    *,
+    actor_id: str,
+    expected_version: int,
+    now: Optional[datetime] = None,
+    reason: Optional[str] = None,
+) -> Approval:
+    """在一次性授权被消费前撤销它。
+
+    ``APPROVED_ONCE`` 仍只是尚未使用的授权票据，因此必须允许用户撤销；
+    已消费、拒绝或过期的审批不可再次改变。
+    """
+
+    timestamp = now or utc_now()
+    if approval.version != expected_version:
+        raise DomainInvariantError("approval version conflict")
+    if approval.decision not in {ApprovalDecision.PENDING, ApprovalDecision.APPROVED_ONCE}:
+        raise DomainInvariantError("approval is no longer revocable")
+    if actor_id != approval.issued_by:
+        raise DomainInvariantError("approval actor does not match the trusted issuer")
+    return replace(
+        approval,
+        decision=ApprovalDecision.REVOKED,
+        revoked_at=timestamp,
+        reason=reason,
+        version=approval.version + 1,
+    )
+
+
+def expire_approval(
+    approval: Approval,
+    *,
+    expected_version: int,
+    now: Optional[datetime] = None,
+) -> Approval:
+    """把超过有效期且尚未消费的审批显式投影为 expired。"""
+
+    timestamp = now or utc_now()
+    if approval.version != expected_version:
+        raise DomainInvariantError("approval version conflict")
+    if approval.decision not in {ApprovalDecision.PENDING, ApprovalDecision.APPROVED_ONCE}:
+        raise DomainInvariantError("approval is no longer expirable")
+    if timestamp < approval.expires_at:
+        raise DomainInvariantError("approval has not expired")
+    return replace(
+        approval,
+        decision=ApprovalDecision.EXPIRED,
+        reason="approval expired",
+        version=approval.version + 1,
+    )

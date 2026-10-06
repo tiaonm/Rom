@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Button, Empty, Progress, Tag } from 'antd';
+import { Button, Empty, Modal, Progress, Tag } from 'antd';
+import ActivityDetails from './ActivityDetails';
 import {
   AppstoreOutlined,
   DatabaseOutlined,
@@ -11,8 +12,9 @@ import {
 import FileManager from './FileManager';
 import SoftwareLibrary from './SoftwareLibrary';
 import StorageManagement from './StorageManagement';
+import useExecutionActivity, { activityStatus } from './useExecutionActivity';
 
-const API_BASE = 'http://localhost:32684/api/v1';
+const API_BASE = 'http://localhost:32684/api/v2';
 const formatBytes = (bytes = 0) => {
   const value = Number(bytes) || 0;
   if (value < 1024) return `${value} B`;
@@ -37,8 +39,9 @@ const TASK_TYPE_META = {
 };
 
 const getTaskType = (item = {}) => {
+  if (item.source === 'coding') return 'automation';
   const text = `${item.task_name || item.name || ''} ${item.message || ''} ${item.action || ''} ${item.description || ''}`.toLowerCase();
-  if (item.status === 'failed' || /安全|security|风险|异常|拦截/.test(text)) return 'security';
+  if (/安全|security|风险|拦截/.test(text)) return 'security';
   if (/扫描|scan/.test(text)) return 'scan';
   if (/上传|upload|备份/.test(text)) return 'upload';
   if (/数据库|database|审计|audit/.test(text)) return 'database';
@@ -63,7 +66,7 @@ function ResourceNebulaCanvas({ history, activeType, onActiveTypeChange }) {
       type: getTaskType(item),
       label: item.task_name || item.name || '自动化任务',
     }));
-    const sources = taskRecords.length ? taskRecords : [{ type: 'automation', label: '等待任务记录' }];
+    const sources = taskRecords;
     let tasks = [];
     let width = 0;
     let height = 0;
@@ -97,7 +100,7 @@ function ResourceNebulaCanvas({ history, activeType, onActiveTypeChange }) {
 
       // 主粒子只来自真实任务记录；环境粒子来自本机资源通道，用于保持
       // 资源星云的多色层次，且不计入任务数、不参与任务详情联动。
-      const realParticles = Array.from({ length: Math.max(28, sources.length * 7) }, (_, index) => createParticle(sources[index % sources.length], true));
+      const realParticles = sources.map(source => createParticle(source, true));
       const ambientTypes = Object.keys(TASK_TYPE_META);
       const ambientParticles = Array.from({ length: 26 }, (_, index) => {
         const type = ambientTypes[index % ambientTypes.length];
@@ -200,7 +203,7 @@ function ResourceNebulaCanvas({ history, activeType, onActiveTypeChange }) {
       context.fillStyle = 'rgba(106, 122, 138, 0.22)';
       context.font = '10px Inter, sans-serif';
       context.textAlign = 'center';
-      context.fillText(`✦ ${activeCount} 个任务粒子 · 实时任务流映射`, centerX, height - 16);
+      context.fillText(`✦ ${activeCount} 条活动映射 · 环境粒子不计为任务`, centerX, height - 16);
 
       const legendX = width - 110;
       const legendY = height - 82;
@@ -257,9 +260,11 @@ function ResourceNebulaCanvas({ history, activeType, onActiveTypeChange }) {
 
 export default function ResourceCenter() {
   const [overview, setOverview] = useState({ storage: null, drives: [], apps: [], history: [] });
+  const activity = useExecutionActivity(100);
   const [loading, setLoading] = useState(false);
   const [activeSection, setActiveSection] = useState('overview');
   const [activeTaskType, setActiveTaskType] = useState('all');
+  const [selectedActivity, setSelectedActivity] = useState(null);
   const [storageRefreshToken, setStorageRefreshToken] = useState(0);
 
   const refreshOverview = useCallback(async () => {
@@ -271,18 +276,16 @@ export default function ResourceCenter() {
     };
 
     try {
-      const [storageResult, driveResult, appsResult, historyResult] = await Promise.allSettled([
+      const [storageResult, driveResult, appsResult] = await Promise.allSettled([
         request('/storage/summary'),
         request('/file_operations/drives'),
         request('/system/applications'),
-        request('/automation/history?limit=8'),
       ]);
 
       setOverview({
         storage: storageResult.status === 'fulfilled' ? storageResult.value.data : null,
         drives: driveResult.status === 'fulfilled' ? (driveResult.value.data || []) : [],
         apps: appsResult.status === 'fulfilled' ? (appsResult.value.data || []) : [],
-        history: historyResult.status === 'fulfilled' ? (historyResult.value.data || []) : [],
       });
       setStorageRefreshToken((value) => value + 1);
     } finally {
@@ -293,22 +296,22 @@ export default function ResourceCenter() {
   useEffect(() => { refreshOverview(); }, [refreshOverview]);
 
   const totalFree = overview.drives.reduce((sum, drive) => sum + (Number(drive.free) || 0), 0);
-  const taskRows = overview.history.map((item) => ({ ...item, type: getTaskType(item) }));
+  const taskRows = activity.items.map((item) => ({ ...item, type: getTaskType(item) }));
   const visibleTypeLabel = activeTaskType === 'all' ? '全部任务类型' : TASK_TYPE_META[activeTaskType].label;
   const overviewPanel = (
     <div className="resource-nebula">
       <section className="resource-nebula__scene">
-        <ResourceNebulaCanvas history={overview.history} activeType={activeTaskType} onActiveTypeChange={setActiveTaskType} />
+        <ResourceNebulaCanvas history={activity.items.slice(0, 8)} activeType={activeTaskType} onActiveTypeChange={setActiveTaskType} />
         <div className="resource-nebula__tag resource-nebula__tag--free"><strong>{formatBytes(totalFree)}</strong><span>总可用空间</span></div>
-        <div className="resource-nebula__tag resource-nebula__tag--apps"><strong>{taskRows.filter((item) => item.status === 'running').length}</strong><span>运行中任务</span></div>
+        <div className="resource-nebula__tag resource-nebula__tag--apps"><strong>{activity.error ? '—' : activity.running_count ?? '—'}</strong><span>运行中任务</span></div>
         <div className="resource-nebula__tag resource-nebula__tag--audit"><strong>{overview.apps.length}</strong><span>已登记软件</span></div>
         <div className="resource-nebula__tag resource-nebula__tag--security"><strong>{overview.storage?.counts?.active_security_events || 0}</strong><span>待处理安全事件 <em>需关注</em></span></div>
         <div className="resource-nebula__hint">当前高亮：{visibleTypeLabel}。移动到粒子或点击右侧任务流可联动查看类别。</div>
       </section>
       <aside className="resource-nebula__side">
         <section className="resource-nebula-card resource-nebula-card--activity">
-          <header><span>实时任务流</span><i>● 实时</i></header>
-          {taskRows.length ? <div className="resource-nebula__activity-list">{taskRows.slice(0, 7).map((item, index) => <button type="button" key={`${item.id || item.created_at || index}-${index}`} className={`resource-nebula__activity-item ${activeTaskType === item.type ? 'is-selected' : ''}`} onClick={() => setActiveTaskType(item.type)} title={`高亮${TASK_TYPE_META[item.type].label}任务`}><span><Tag className={`resource-task-type is-${item.type}`}>{TASK_TYPE_META[item.type].label}</Tag><strong>{item.task_name || item.name || '自动化任务'}</strong></span><time>{formatTime(item.created_at || item.timestamp)}</time></button>)}</div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无自动化记录" />}
+          <header><span>执行活动</span><i>{activity.error || activity.unavailable_sources.length ? '更新异常 · 数据可能不完整' : '每 5 秒刷新'}</i></header>
+          {taskRows.length ? <div className="resource-nebula__activity-list">{taskRows.slice(0, 7).map(item => <button type="button" key={item.id} className={`resource-nebula__activity-item ${activeTaskType === item.type ? 'is-selected' : ''}`} onClick={() => { setActiveTaskType(item.type); setSelectedActivity(item); }} title={`${item.name}\n${item.operation} ${item.tool}\n${item.message}\n任务：${item.task_id}`}><span><Tag>{activityStatus[item.status] || item.status}</Tag><strong>{item.tool || item.name} · {item.operation}</strong></span><time>{formatTime(item.timestamp)}</time></button>)}</div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={activity.error ? '执行活动暂时无法更新' : '暂无执行活动'} />}
         </section>
         <section className="resource-nebula-card resource-nebula-card--storage">
           <header><span>本地磁盘</span><Button size="small" icon={<ReloadOutlined />} loading={loading} onClick={refreshOverview}>刷新</Button></header>
@@ -329,6 +332,9 @@ export default function ResourceCenter() {
 
   return (
     <div className="resource-console">
+      <Modal title="执行行为详情" open={Boolean(selectedActivity)} onCancel={() => setSelectedActivity(null)} footer={null}>
+        {selectedActivity && <ActivityDetails item={selectedActivity} />}
+      </Modal>
       <header className="resource-console__header">
         <div><span>LOCAL RESOURCE HUB</span><h1>资源中心</h1><p>在同一处浏览、核对与管理当前设备中的文件、软件和本地数据。</p></div>
         <Button icon={<ReloadOutlined />} loading={loading} onClick={refreshOverview}>刷新资源状态</Button>
@@ -340,7 +346,7 @@ export default function ResourceCenter() {
           <div className="resource-console__navigation-foot"><HddOutlined /><span>所有写入、移动与删除操作均需确认。</span></div>
         </aside>
         <section className="resource-console__content">
-          <header className="resource-console__content-head"><div><span>{currentSection.label}</span><small>{currentSection.description}</small></div>{activeSection === 'overview' && <Tag color="processing">实时读取</Tag>}</header>
+          <header className="resource-console__content-head"><div><span>{currentSection.label}</span><small>{currentSection.description}</small></div>{activeSection === 'overview' && <Tag>活动自动刷新 · 资源信息手动刷新</Tag>}</header>
           <div className="resource-console__content-body">{contentBySection[activeSection]}</div>
         </section>
       </div>

@@ -5,6 +5,7 @@
 提供应用启动/关闭、文件管理、命令执行、Office自动化、系统信息获取等功能
 """
 
+from runtime.execution_policy import deny_legacy_action
 import logging
 import os
 import subprocess
@@ -411,6 +412,7 @@ class Action:
         self.action_type = action_type
         self.target = target or {}
     
+    @deny_legacy_action
     def execute(self):
         """执行操作"""
         raise NotImplementedError("子类必须实现execute方法")
@@ -425,6 +427,7 @@ class ClickAction(Action):
         self.y = y
         self.button = button
     
+    @deny_legacy_action
     def execute(self):
         """执行点击操作（新增：真实调用pyautogui）"""
         try:
@@ -449,6 +452,7 @@ class TypeAction(Action):
         super().__init__("type", {"text": text})
         self.text = text
     
+    @deny_legacy_action
     def execute(self):
         """执行输入操作（修改：模拟实现，跳过pyautogui）"""
         try:
@@ -469,6 +473,7 @@ class HotkeyAction(Action):
         super().__init__("hotkey", {"keys": keys})
         self.keys = keys
     
+    @deny_legacy_action
     def execute(self):
         """执行快捷键操作（修改：模拟实现，跳过pyautogui）"""
         try:
@@ -501,6 +506,7 @@ class FileOp:
         self.destination = destination
         self.content = content
     
+    @deny_legacy_action
     def execute(self) -> bool:
         """执行文件操作"""
         try:
@@ -574,6 +580,7 @@ def is_admin():
     except:
         return False
 
+@deny_legacy_action
 def run_as_admin():
     """以管理员身份重启程序（如需）"""
     if not is_admin():
@@ -638,6 +645,7 @@ class WindowsAutomation:
                 time.sleep(0.5)
         return False
     
+    @deny_legacy_action
     def launch_app(
         self, 
         app_path: str, 
@@ -789,6 +797,7 @@ class WindowsAutomation:
                 "error": str(e)
             }
     
+    @deny_legacy_action
     def control_window(self, window_identifier: str, actions: List[Action], use_class: bool = False) -> bool:
         """
         控制应用程序窗口（增强版：支持类名定位）
@@ -832,6 +841,7 @@ class WindowsAutomation:
             logger.error(f"窗口控制失败: {e}")
             return False
     
+    @deny_legacy_action
     def execute_command(self, command: str, timeout: int = 30) -> CommandResult:
         """执行系统命令"""
         try:
@@ -872,6 +882,7 @@ class WindowsAutomation:
             logger.error(f"执行命令失败: {e}")
             return CommandResult(-1, "", str(e), 0)
     
+    @deny_legacy_action
     def file_operations(self, operations: List[FileOp]) -> Dict:
         """执行文件操作"""
         try:
@@ -908,6 +919,7 @@ class WindowsAutomation:
                 "results": []
             }
     
+    @deny_legacy_action
     def office_automation(self, app_type: str, operations: List[Dict]) -> bool:
         """Office文档自动化"""
         try:
@@ -1010,6 +1022,7 @@ class WindowsAutomation:
             logger.error(f"列出进程失败: {e}")
             return []
     
+    @deny_legacy_action
     def kill_process(self, process_id: int) -> bool:
         """终止进程"""
         try:

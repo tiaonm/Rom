@@ -1,4 +1,8 @@
-"""Active local authorization checks and privacy-preserving audit adapter."""
+"""本地操作授权边界与隐私化审计适配器。
+
+所有有副作用的旧版操作都应先经过此层的白名单、路径或会话检查；审计
+只记录必要且有界的元数据，禁止把用户文件正文、令牌或完整提示词写入日志。
+"""
 
 import os
 import shlex
@@ -8,7 +12,7 @@ from typing import Any, Callable, Dict, Optional
 
 
 class SecurityConfig:
-    """Runtime security settings used by the local authorization boundary."""
+    """本地授权边界使用的运行时安全配置。"""
 
     def __init__(self, config: Optional[Dict[str, Any]] = None):
         values = config or {}
@@ -20,7 +24,7 @@ class SecurityConfig:
 
 
 class SecuritySandbox:
-    """Validate local operations and emit deliberately de-sensitised audits."""
+    """验证本地操作，并输出主动去敏后的审计记录。"""
 
     def __init__(
         self,

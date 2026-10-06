@@ -1,5 +1,10 @@
-"""Bounded in-process coordination for validated local background tasks."""
+"""旧版 API 使用的进程内后台任务协调器。
 
+它只负责已验证任务的去重、状态和协程生命周期，不是可信任务内核，
+也不能执行任意 shell。后续接入持久化 TaskEventStore 时应逐步替换本模块。
+"""
+
+from runtime.execution_policy import deny_legacy_action
 import asyncio
 import secrets
 import time
@@ -8,7 +13,7 @@ from typing import Any, Awaitable, Callable, Dict, Optional
 
 
 class LocalTaskRuntime:
-    """Coordinate safe, deduplicated work without becoming a shell executor."""
+    """协调有边界、可去重的本地工作，但不提供通用命令执行能力。"""
 
     def __init__(
         self,
@@ -138,6 +143,7 @@ class LocalTaskRuntime:
                     if old_task["status"] in {"completed", "failed", "cancelled"}:
                         self.tasks.pop(old_task["task_id"], None)
 
+    @deny_legacy_action
     async def run_application_launch(self, app_name: str, app_path: str) -> Dict[str, Any]:
         """Queue one explicit, already allow-listed application launch."""
         dedupe_key = f"application_launch:{app_path.casefold()}"
@@ -163,6 +169,7 @@ class LocalTaskRuntime:
         asyncio.create_task(self._execute_application_launch(task_id, dedupe_key, app_name, app_path))
         return {"task": self.get_task(task_id), "deduplicated": False}
 
+    @deny_legacy_action
     async def _execute_application_launch(self, task_id: str, dedupe_key: str, app_name: str, app_path: str) -> None:
         task = self.tasks[task_id]
         task.update({"status": "running", "started_at": time.time(), "message": "正在启动已授权软件"})
@@ -195,6 +202,7 @@ class LocalTaskRuntime:
                 )
         finally:
             self.active_keys.pop(dedupe_key, None)
+    @deny_legacy_action
     async def run_file_operation(self, operation: str, target_path: Path, runner: Callable[[], Dict[str, Any]]) -> Dict[str, Any]:
         """Queue a pre-authorized file operation without accepting raw paths later."""
         dedupe_key = f"file:{operation}:{str(target_path).casefold()}"
@@ -219,6 +227,7 @@ class LocalTaskRuntime:
         asyncio.create_task(self._execute_file_operation(task_id, dedupe_key, operation, runner))
         return {"task": self.get_task(task_id), "deduplicated": False}
 
+    @deny_legacy_action
     async def _execute_file_operation(
         self,
         task_id: str,

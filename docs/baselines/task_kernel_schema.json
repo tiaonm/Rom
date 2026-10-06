@@ -1,0 +1,2120 @@
+{
+  "format_version": 1,
+  "source": "backend/infrastructure/task_kernel_schema.py",
+  "table_count": 18,
+  "tables": [
+    {
+      "symbol": "approvals",
+      "name": "approvals",
+      "columns": [
+        {
+          "name": "approval_id",
+          "type": "String(64)",
+          "options": {
+            "primary_key": "True"
+          }
+        },
+        {
+          "name": "task_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False",
+            "index": "True"
+          }
+        },
+        {
+          "name": "step_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "tool_call_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False",
+            "unique": "True"
+          }
+        },
+        {
+          "name": "tool_version",
+          "type": "String(32)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "task_version",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "parameter_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "resource_scope_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "risk_level",
+          "type": "String(16)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "decision",
+          "type": "String(32)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "issued_by",
+          "type": "String(128)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "issued_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "expires_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "nonce",
+          "type": "String(128)",
+          "options": {
+            "nullable": "False",
+            "unique": "True"
+          }
+        },
+        {
+          "name": "version",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "consumed_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "revoked_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "reason",
+          "type": "Text",
+          "options": {
+            "nullable": "True"
+          }
+        }
+      ],
+      "constraints": [
+        "CheckConstraint('task_version >= 1 AND version >= 1', name='approval_versions_positive')",
+        "CheckConstraint('expires_at > issued_at', name='approval_expiry_after_issue')"
+      ]
+    },
+    {
+      "symbol": "context_packages",
+      "name": "context_packages",
+      "columns": [
+        {
+          "name": "context_id",
+          "type": "String(64)",
+          "options": {
+            "primary_key": "True"
+          }
+        },
+        {
+          "name": "task_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False",
+            "index": "True"
+          }
+        },
+        {
+          "name": "task_version",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "anchor_version",
+          "type": "Integer",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "compiler_version",
+          "type": "String(32)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "purpose",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "max_chars",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "actual_chars",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "memory_ids_json",
+          "type": "Text",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "source_manifest_json",
+          "type": "Text",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "content_payload_ref",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "content_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "idempotency_key",
+          "type": "String(128)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "request_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "created_by",
+          "type": "String(128)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "created_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "expires_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "deleted_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "status",
+          "type": "String(24)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "deletion_idempotency_key",
+          "type": "String(128)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "deletion_request_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "True"
+          }
+        }
+      ],
+      "constraints": [
+        "UniqueConstraint('task_id', 'idempotency_key', name='uq_context_packages_task_idempotency')",
+        "CheckConstraint('task_version >= 1', name='context_package_task_version_positive')",
+        "CheckConstraint('anchor_version IS NULL OR anchor_version >= 1', name='context_package_anchor_version_positive')",
+        "CheckConstraint('max_chars >= 512 AND actual_chars >= 0 AND actual_chars <= max_chars', name='context_package_size')",
+        "CheckConstraint(\"status IN ('available', 'deleted', 'expired')\", name='context_package_status')",
+        "CheckConstraint('expires_at > created_at', name='context_package_expiry')"
+      ]
+    },
+    {
+      "symbol": "execution_jobs",
+      "name": "execution_jobs",
+      "columns": [
+        {
+          "name": "job_id",
+          "type": "String(64)",
+          "options": {
+            "primary_key": "True"
+          }
+        },
+        {
+          "name": "task_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False",
+            "index": "True"
+          }
+        },
+        {
+          "name": "step_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "tool_call_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False",
+            "unique": "True"
+          }
+        },
+        {
+          "name": "worker_profile",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False",
+            "index": "True"
+          }
+        },
+        {
+          "name": "status",
+          "type": "String(24)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "attempt",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "max_attempts",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "available_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "leased_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "lease_expires_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "lease_token_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "worker_id",
+          "type": "String(128)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "last_error_code",
+          "type": "String(96)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "version",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "created_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "updated_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "False"
+          }
+        }
+      ],
+      "constraints": [
+        "CheckConstraint('attempt >= 0 AND max_attempts >= 1 AND attempt <= max_attempts', name='execution_job_attempt_budget')",
+        "CheckConstraint('version >= 1', name='execution_job_version_positive')"
+      ]
+    },
+    {
+      "symbol": "file_operation_journal",
+      "name": "file_operation_journal",
+      "columns": [
+        {
+          "name": "operation_id",
+          "type": "String(64)",
+          "options": {
+            "primary_key": "True"
+          }
+        },
+        {
+          "name": "job_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False",
+            "index": "True"
+          }
+        },
+        {
+          "name": "task_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False",
+            "index": "True"
+          }
+        },
+        {
+          "name": "tool_call_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "ordinal",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "source_path_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "destination_path_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "source_size",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "source_mtime_ns",
+          "type": "String(32)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "created_parent_count",
+          "type": "Integer",
+          "options": {
+            "nullable": "False",
+            "server_default": "'0'"
+          }
+        },
+        {
+          "name": "status",
+          "type": "String(24)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "error_code",
+          "type": "String(96)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "prepared_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "moved_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "rolled_back_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "version",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        }
+      ],
+      "constraints": [
+        "UniqueConstraint('job_id', 'ordinal', name='uq_file_operation_journal_job_ordinal')",
+        "CheckConstraint('ordinal >= 0', name='file_operation_ordinal_nonnegative')",
+        "CheckConstraint('source_size >= 0', name='file_operation_source_size_nonnegative')",
+        "CheckConstraint('created_parent_count >= 0', name='file_operation_created_parent_nonnegative')",
+        "CheckConstraint('version >= 1', name='file_operation_version_positive')",
+        "CheckConstraint(\"status IN ('prepared', 'moved', 'rolled_back', 'rollback_failed', 'needs_attention')\", name='file_operation_status')"
+      ]
+    },
+    {
+      "symbol": "idempotency_records",
+      "name": "idempotency_records",
+      "columns": [
+        {
+          "name": "scope",
+          "type": "String(96)",
+          "options": {
+            "primary_key": "True"
+          }
+        },
+        {
+          "name": "idempotency_key",
+          "type": "String(128)",
+          "options": {
+            "primary_key": "True"
+          }
+        },
+        {
+          "name": "request_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "task_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "result_event_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "result_json",
+          "type": "Text",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "created_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "False"
+          }
+        }
+      ],
+      "constraints": []
+    },
+    {
+      "symbol": "memory_candidates",
+      "name": "memory_candidates",
+      "columns": [
+        {
+          "name": "candidate_id",
+          "type": "String(64)",
+          "options": {
+            "primary_key": "True"
+          }
+        },
+        {
+          "name": "task_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False",
+            "index": "True"
+          }
+        },
+        {
+          "name": "subject_key",
+          "type": "String(96)",
+          "options": {
+            "nullable": "False",
+            "index": "True"
+          }
+        },
+        {
+          "name": "kind",
+          "type": "String(32)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "content_payload_ref",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "content_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "source_type",
+          "type": "String(32)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "source_ref",
+          "type": "String(256)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "confidence_millis",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "sensitivity",
+          "type": "String(24)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "status",
+          "type": "String(24)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "conflict_memory_ids_json",
+          "type": "Text",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "idempotency_key",
+          "type": "String(128)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "request_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "proposed_by",
+          "type": "String(128)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "created_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "expires_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "reviewed_by",
+          "type": "String(128)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "reviewed_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "decision",
+          "type": "String(32)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "decision_reason",
+          "type": "String(512)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "accepted_memory_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "version",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "review_idempotency_key",
+          "type": "String(128)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "review_request_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "True"
+          }
+        }
+      ],
+      "constraints": [
+        "UniqueConstraint('task_id', 'idempotency_key', name='uq_memory_candidates_task_idempotency')",
+        "CheckConstraint(\"kind IN ('fact', 'preference', 'decision', 'constraint', 'summary')\", name='memory_candidate_kind')",
+        "CheckConstraint('confidence_millis >= 0 AND confidence_millis <= 1000', name='memory_candidate_confidence')",
+        "CheckConstraint(\"sensitivity IN ('public', 'internal', 'private', 'restricted')\", name='memory_candidate_sensitivity')",
+        "CheckConstraint(\"status IN ('pending', 'accepted', 'rejected', 'expired')\", name='memory_candidate_status')",
+        "CheckConstraint('version >= 1', name='memory_candidate_version_positive')",
+        "CheckConstraint('expires_at > created_at', name='memory_candidate_expiry')"
+      ]
+    },
+    {
+      "symbol": "memory_entries",
+      "name": "memory_entries",
+      "columns": [
+        {
+          "name": "memory_id",
+          "type": "String(64)",
+          "options": {
+            "primary_key": "True"
+          }
+        },
+        {
+          "name": "task_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False",
+            "index": "True"
+          }
+        },
+        {
+          "name": "kind",
+          "type": "String(32)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "subject_key",
+          "type": "String(96)",
+          "options": {
+            "nullable": "True",
+            "index": "True"
+          }
+        },
+        {
+          "name": "content_payload_ref",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "content_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "source_type",
+          "type": "String(32)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "source_ref",
+          "type": "String(256)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "confidence_millis",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "sensitivity",
+          "type": "String(24)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "status",
+          "type": "String(24)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "supersedes_memory_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "idempotency_key",
+          "type": "String(128)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "request_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "created_by",
+          "type": "String(128)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "created_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "expires_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "deleted_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "version",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "deletion_idempotency_key",
+          "type": "String(128)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "deletion_request_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "True"
+          }
+        }
+      ],
+      "constraints": [
+        "UniqueConstraint('task_id', 'idempotency_key', name='uq_memory_entries_task_idempotency')",
+        "CheckConstraint(\"kind IN ('fact', 'preference', 'decision', 'constraint', 'summary')\", name='memory_entry_kind')",
+        "CheckConstraint('confidence_millis >= 0 AND confidence_millis <= 1000', name='memory_entry_confidence')",
+        "CheckConstraint(\"sensitivity IN ('public', 'internal', 'private', 'restricted')\", name='memory_entry_sensitivity')",
+        "CheckConstraint(\"status IN ('available', 'superseded', 'deleted')\", name='memory_entry_status')",
+        "CheckConstraint('version >= 1', name='memory_entry_version_positive')"
+      ]
+    },
+    {
+      "symbol": "memory_usage",
+      "name": "memory_usage",
+      "columns": [
+        {
+          "name": "usage_id",
+          "type": "String(64)",
+          "options": {
+            "primary_key": "True"
+          }
+        },
+        {
+          "name": "memory_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False",
+            "index": "True"
+          }
+        },
+        {
+          "name": "task_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False",
+            "index": "True"
+          }
+        },
+        {
+          "name": "context_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "purpose",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "used_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "False"
+          }
+        }
+      ],
+      "constraints": []
+    },
+    {
+      "symbol": "orchestration_specs",
+      "name": "orchestration_specs",
+      "columns": [
+        {
+          "name": "orchestration_id",
+          "type": "String(64)",
+          "options": {
+            "primary_key": "True"
+          }
+        },
+        {
+          "name": "task_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False",
+            "unique": "True",
+            "index": "True"
+          }
+        },
+        {
+          "name": "template_id",
+          "type": "String(96)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "intent_payload_ref",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "intent_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "anchor_version",
+          "type": "Integer",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "anchor_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "policy_version",
+          "type": "String(32)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "rules_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "max_steps",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "max_replans",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "max_runtime_seconds",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "idempotency_key",
+          "type": "String(128)",
+          "options": {
+            "nullable": "False",
+            "unique": "True"
+          }
+        },
+        {
+          "name": "request_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "created_by",
+          "type": "String(128)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "created_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "deadline_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "False"
+          }
+        }
+      ],
+      "constraints": [
+        "CheckConstraint('max_steps >= 1 AND max_steps <= 8', name='orchestration_max_steps')",
+        "CheckConstraint('max_replans >= 0 AND max_replans <= 2', name='orchestration_max_replans')",
+        "CheckConstraint('max_runtime_seconds >= 30 AND max_runtime_seconds <= 3600', name='orchestration_runtime_budget')",
+        "CheckConstraint('deadline_at > created_at', name='orchestration_deadline_after_create')"
+      ]
+    },
+    {
+      "symbol": "process_launch_journal",
+      "name": "process_launch_journal",
+      "columns": [
+        {
+          "name": "launch_id",
+          "type": "String(64)",
+          "options": {
+            "primary_key": "True"
+          }
+        },
+        {
+          "name": "job_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False",
+            "unique": "True",
+            "index": "True"
+          }
+        },
+        {
+          "name": "task_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False",
+            "index": "True"
+          }
+        },
+        {
+          "name": "tool_call_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False",
+            "unique": "True"
+          }
+        },
+        {
+          "name": "application_id",
+          "type": "String(96)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "executable_path_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "executable_sha256",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "arguments_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "baseline_pids_json",
+          "type": "Text",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "status",
+          "type": "String(24)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "pid",
+          "type": "Integer",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "process_create_time",
+          "type": "String(32)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "error_code",
+          "type": "String(96)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "prepared_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "started_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "version",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        }
+      ],
+      "constraints": [
+        "CheckConstraint('pid IS NULL OR pid > 0', name='process_launch_pid_positive')",
+        "CheckConstraint('version >= 1', name='process_launch_version_positive')",
+        "CheckConstraint(\"status IN ('prepared', 'started', 'start_failed', 'needs_attention')\", name='process_launch_status')"
+      ]
+    },
+    {
+      "symbol": "steps",
+      "name": "steps",
+      "columns": [
+        {
+          "name": "step_id",
+          "type": "String(64)",
+          "options": {
+            "primary_key": "True"
+          }
+        },
+        {
+          "name": "task_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False",
+            "index": "True"
+          }
+        },
+        {
+          "name": "ordinal",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "kind",
+          "type": "String(96)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "acceptance_criteria_json",
+          "type": "Text",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "dependency_ids_json",
+          "type": "Text",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "input_refs_json",
+          "type": "Text",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "status",
+          "type": "String(32)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "attempt",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "max_attempts",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "timeout_seconds",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "version",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        }
+      ],
+      "constraints": [
+        "UniqueConstraint('task_id', 'ordinal', name='uq_steps_task_ordinal')",
+        "CheckConstraint('ordinal >= 0', name='step_ordinal_nonnegative')",
+        "CheckConstraint('attempt >= 0 AND max_attempts >= 1 AND attempt <= max_attempts', name='step_attempt_budget')",
+        "CheckConstraint('timeout_seconds >= 1', name='step_timeout_positive')",
+        "CheckConstraint('version >= 1', name='step_version_positive')"
+      ]
+    },
+    {
+      "symbol": "task_acceptance_results",
+      "name": "task_acceptance_results",
+      "columns": [
+        {
+          "name": "acceptance_id",
+          "type": "String(64)",
+          "options": {
+            "primary_key": "True"
+          }
+        },
+        {
+          "name": "task_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False",
+            "unique": "True"
+          }
+        },
+        {
+          "name": "anchor_version",
+          "type": "Integer",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "anchor_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "policy_version",
+          "type": "String(32)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "status",
+          "type": "String(24)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "result_payload_ref",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "result_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "confirmed_by",
+          "type": "String(128)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "confirmation_source",
+          "type": "String(24)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "created_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "idempotency_key",
+          "type": "String(128)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "request_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        }
+      ],
+      "constraints": [
+        "CheckConstraint(\"status IN ('passed', 'failed', 'inconclusive')\", name='task_acceptance_status')",
+        "CheckConstraint(\"confirmation_source IN ('machine', 'human')\", name='task_acceptance_source')"
+      ]
+    },
+    {
+      "symbol": "task_anchors",
+      "name": "task_anchors",
+      "columns": [
+        {
+          "name": "anchor_id",
+          "type": "String(64)",
+          "options": {
+            "primary_key": "True"
+          }
+        },
+        {
+          "name": "task_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False",
+            "index": "True"
+          }
+        },
+        {
+          "name": "version",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "frame_payload_ref",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "contract_payload_ref",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "payload_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "idempotency_key",
+          "type": "String(128)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "request_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "created_by",
+          "type": "String(128)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "created_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "False"
+          }
+        }
+      ],
+      "constraints": [
+        "UniqueConstraint('task_id', 'version', name='uq_task_anchors_task_version')",
+        "UniqueConstraint('task_id', 'idempotency_key', name='uq_task_anchors_task_idempotency')",
+        "CheckConstraint('version >= 1', name='task_anchor_version_positive')"
+      ]
+    },
+    {
+      "symbol": "task_events",
+      "name": "task_events",
+      "columns": [
+        {
+          "name": "event_id",
+          "type": "String(64)",
+          "options": {
+            "primary_key": "True"
+          }
+        },
+        {
+          "name": "task_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False",
+            "index": "True"
+          }
+        },
+        {
+          "name": "sequence",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "event_type",
+          "type": "String(96)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "occurred_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "actor_type",
+          "type": "String(32)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "actor_id",
+          "type": "String(128)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "correlation_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False",
+            "index": "True"
+          }
+        },
+        {
+          "name": "causation_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "previous_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "payload_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "payload_ref",
+          "type": "String(64)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "schema_version",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "envelope_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        }
+      ],
+      "constraints": [
+        "UniqueConstraint('task_id', 'sequence', name='uq_task_events_task_sequence')",
+        "CheckConstraint('sequence >= 1', name='event_sequence_positive')",
+        "CheckConstraint('schema_version >= 1', name='event_schema_version_positive')"
+      ]
+    },
+    {
+      "symbol": "task_payloads",
+      "name": "task_payloads",
+      "columns": [
+        {
+          "name": "payload_ref",
+          "type": "String(64)",
+          "options": {
+            "primary_key": "True"
+          }
+        },
+        {
+          "name": "task_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False",
+            "index": "True"
+          }
+        },
+        {
+          "name": "content",
+          "type": "LargeBinary",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "payload_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "status",
+          "type": "String(16)",
+          "options": {
+            "nullable": "False",
+            "server_default": "'available'"
+          }
+        },
+        {
+          "name": "sensitivity",
+          "type": "String(24)",
+          "options": {
+            "nullable": "False",
+            "server_default": "'private'"
+          }
+        },
+        {
+          "name": "created_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "deleted_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "True"
+          }
+        }
+      ],
+      "constraints": [
+        "CheckConstraint(\"status IN ('available', 'deleted', 'expired')\", name='payload_status')"
+      ]
+    },
+    {
+      "symbol": "tasks",
+      "name": "tasks",
+      "columns": [
+        {
+          "name": "task_id",
+          "type": "String(64)",
+          "options": {
+            "primary_key": "True"
+          }
+        },
+        {
+          "name": "goal_payload_ref",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "status",
+          "type": "String(32)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "contract_version",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "current_step_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "version",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "created_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "updated_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "deadline_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "failure_reason",
+          "type": "Text",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "last_event_sequence",
+          "type": "Integer",
+          "options": {
+            "nullable": "False",
+            "server_default": "'0'"
+          }
+        },
+        {
+          "name": "last_event_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "True"
+          }
+        }
+      ],
+      "constraints": [
+        "CheckConstraint('version >= 1', name='task_version_positive')",
+        "CheckConstraint('last_event_sequence >= 0', name='task_event_sequence_nonnegative')"
+      ]
+    },
+    {
+      "symbol": "tool_calls",
+      "name": "tool_calls",
+      "columns": [
+        {
+          "name": "tool_call_id",
+          "type": "String(64)",
+          "options": {
+            "primary_key": "True"
+          }
+        },
+        {
+          "name": "task_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False",
+            "index": "True"
+          }
+        },
+        {
+          "name": "step_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False",
+            "index": "True"
+          }
+        },
+        {
+          "name": "tool_id",
+          "type": "String(96)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "tool_version",
+          "type": "String(32)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "input_schema_version",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "input_payload_ref",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "parameter_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "resource_scope_json",
+          "type": "Text",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "risk_level",
+          "type": "String(16)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "dry_run",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "idempotency_key",
+          "type": "String(128)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "timeout_seconds",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "worker_profile",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "status",
+          "type": "String(32)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "task_version",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "version",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "approval_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "started_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "finished_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "output_payload_ref",
+          "type": "String(64)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "error_code",
+          "type": "String(96)",
+          "options": {
+            "nullable": "True"
+          }
+        }
+      ],
+      "constraints": [
+        "UniqueConstraint('task_id', 'idempotency_key', name='uq_tool_calls_task_idempotency')",
+        "CheckConstraint('input_schema_version >= 1', name='tool_call_schema_version_positive')",
+        "CheckConstraint('timeout_seconds >= 1', name='tool_call_timeout_positive')",
+        "CheckConstraint('task_version >= 1 AND version >= 1', name='tool_call_versions_positive')",
+        "CheckConstraint('dry_run IN (0, 1)', name='tool_call_dry_run_boolean')"
+      ]
+    },
+    {
+      "symbol": "verification_results",
+      "name": "verification_results",
+      "columns": [
+        {
+          "name": "verification_id",
+          "type": "String(64)",
+          "options": {
+            "primary_key": "True"
+          }
+        },
+        {
+          "name": "task_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False",
+            "index": "True"
+          }
+        },
+        {
+          "name": "step_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "tool_call_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False",
+            "unique": "True"
+          }
+        },
+        {
+          "name": "verifier_id",
+          "type": "String(96)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "verifier_version",
+          "type": "String(32)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "criteria_version",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "verdict",
+          "type": "String(24)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "checked_at",
+          "type": "DateTime(timezone=True)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "observations_json",
+          "type": "Text",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "evidence_refs_json",
+          "type": "Text",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "failure_codes_json",
+          "type": "Text",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "payload_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        }
+      ],
+      "constraints": [
+        "CheckConstraint('criteria_version >= 1', name='verification_criteria_version_positive')",
+        "CheckConstraint(\"verdict IN ('passed', 'failed', 'inconclusive')\", name='verification_verdict')"
+      ]
+    }
+  ]
+}

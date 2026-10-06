@@ -4,10 +4,17 @@
  * 集成后端AI对话API，支持应用启动等自动化操作
  */
 import React, { useState, useRef, useEffect } from 'react';
-import { Input, Button, List, message, Typography, Drawer, Modal, Descriptions, Upload, Select } from 'antd';
+import { Input, Button, List, message, Typography, Drawer, Modal, Descriptions, Upload, Select, Switch, Tag, Popconfirm } from 'antd';
 import { SendOutlined, UserOutlined, RobotOutlined, SearchOutlined, ThunderboltOutlined, KeyOutlined, GlobalOutlined, PaperClipOutlined, HistoryOutlined, PlusOutlined } from '@ant-design/icons';
 import AutomationDashboard from './AutomationDashboard';
+import NetworkSearchPanel from './NetworkSearchPanel';
+import DialogueTaskPanel, { dialogueRequest } from './DialogueTaskPanel';
+import { taskFollowup } from '../utils/taskDialogueIntent.mjs';
 import './ChatTaskCard.css';
+import CodingTaskPanel from './CodingTaskPanel';
+import CodingTaskDock from './CodingTaskDock';
+import { phaseLabels as codingPhaseLabels } from './useCodingTask';
+import { isCodingTask, isCodingFollowup, codingRequestMode } from '../utils/codingIntent.mjs';
 
 const { TextArea } = Input;
 const { Text } = Typography;
@@ -101,36 +108,42 @@ const CollapsibleMessageContent = ({ content }) => {
   );
 };
 
-const ChatInterface = ({ isConnected }) => {
+const ChatInterface = ({ isConnected, contextPreferences, onContextPreferencesChange, onOpenAnchor }) => {
   const [messages, setMessages] = useState([]);
   const [inputValue, setInputValue] = useState('');
   const [loading, setLoading] = useState(false);
+  const [codingOpen, setCodingOpen] = useState(false);
+  const [codingSeed, setCodingSeed] = useState(null);
+  const [codingSnapshot, setCodingSnapshot] = useState(null);
   const [scanMode, setScanMode] = useState(null);
-  const [engineExpanded, setEngineExpanded] = useState(true);
+  const [engineExpanded, setEngineExpanded] = useState(false);
   const [automationOpen, setAutomationOpen] = useState(false);
-  const [workflowOpen, setWorkflowOpen] = useState(false);
-  const [workflowTemplates, setWorkflowTemplates] = useState([]);
-  const [selectedWorkflowId, setSelectedWorkflowId] = useState('launch_application');
-  const [workflowInputs, setWorkflowInputs] = useState({ app_name: '', window: '', folder_name: '', parent_path: '' });
-  const [preparedWorkflow, setPreparedWorkflow] = useState(null);
-  const [workflowLoading, setWorkflowLoading] = useState(false);
   const [permissionOpen, setPermissionOpen] = useState(false);
-  const [fileRoot, setFileRoot] = useState('C:\\Users\\hegua');
+  const [fileRoot, setFileRoot] = useState('');
   const [grantedRoot, setGrantedRoot] = useState('');
-  const [pendingDeletePath, setPendingDeletePath] = useState('');
-  const [pendingAppPath, setPendingAppPath] = useState('');
-  const [pendingGuiPlan, setPendingGuiPlan] = useState(null);
-  const [pendingMusicSearch, setPendingMusicSearch] = useState(null);
-  const [musicCandidates, setMusicCandidates] = useState([]);
-  const [musicLoading, setMusicLoading] = useState(false);
-  const musicSearchSubmittingRef = useRef(false);
   const [networkGranted, setNetworkGranted] = useState(false);
+  const [networkOpen, setNetworkOpen] = useState(false);
+  const [networkQuery, setNetworkQuery] = useState('');
   const [permissionStatusOpen, setPermissionStatusOpen] = useState(false);
   const [permissionStatus, setPermissionStatus] = useState(null);
   const [attachments, setAttachments] = useState([]);
+  // 任务上下文必须由用户在发送前明确选择；记忆开关只影响模型输入，
+  // 不改变任务锚点，也不会授予任何本机操作权限。
+  const [trustedTasks, setTrustedTasks] = useState([]);
+  // 显示标题只用于本机界面，底层请求仍使用不可变 Task ID。
+  const [taskDisplayTitles, setTaskDisplayTitles] = useState(() => {
+    try { return JSON.parse(window.localStorage.getItem('astra-task-display-titles') || '{}'); } catch { return {}; }
+  });
+  const [selectedTaskId, setSelectedTaskId] = useState(() => window.localStorage.getItem('astra-chat-task-id') || '');
+  const useTaskMemory = contextPreferences?.useMemory ?? true;
+  const allowCloudTaskContext = contextPreferences?.allowCloud ?? false;
+  const setUseTaskMemory = value => onContextPreferencesChange?.(p => ({ ...p, useMemory: value }));
+  const setAllowCloudTaskContext = value => onContextPreferencesChange?.(p => ({ ...p, allowCloud: value }));
+  const [selectedMemoryCount, setSelectedMemoryCount] = useState(0);
+  const [contextDetail, setContextDetail] = useState(null);
+  const [candidateSubmitting, setCandidateSubmitting] = useState(false);
   const [ocrLoading, setOcrLoading] = useState(false);
   // OCR 语言由用户按图片内容选择；多语言组合会稍慢，但不会把图片上传到云端。
-  const [ocrLanguages, setOcrLanguages] = useState('chi_sim+eng');
   const [conversationHistoryOpen, setConversationHistoryOpen] = useState(false);
   const [conversations, setConversations] = useState([]);
   const messagesEndRef = useRef(null);
@@ -140,6 +153,32 @@ const ChatInterface = ({ isConnected }) => {
   // 会话标识由后端在启动时签发，前端不能自行伪造或跨后端重启复用。
   const sessionIdRef = useRef(window.__ASTRA_CONTROL_SESSION_ID__ || 'local-session-unavailable');
   const conversationIdRef = useRef(getPersistentConversationId());
+  // 草案只存当前浏览器会话；已创建任务由后端持久化，刷新后继续查询真实状态。
+  const readDialogue = (id) => { try { return JSON.parse(sessionStorage.getItem(`astra-dialogue:${id}`) || localStorage.getItem(`astra-dialogue-task:${id}`) || 'null'); } catch { return null; } };
+  const [dialogueState, setDialogueState] = useState(() => readDialogue(conversationIdRef.current));
+  const dialogueInFlight = useRef(false);
+  const changeDialogue = (value) => {
+    setDialogueState(value);
+    if (value) sessionStorage.setItem(`astra-dialogue:${conversationIdRef.current}`, JSON.stringify(value));
+    else sessionStorage.removeItem(`astra-dialogue:${conversationIdRef.current}`);
+    if (value?.task_id) {
+      localStorage.setItem(`astra-dialogue-task:${conversationIdRef.current}`, JSON.stringify({ task_id: value.task_id }));
+      // 对话确认的 Task 同步到工作台与记忆选择器，不再留下另一个旧任务的状态。
+      localStorage.setItem('astra-chat-task-id', value.task_id);
+      setSelectedTaskId(value.task_id);
+      window.dispatchEvent(new CustomEvent('astra:task-selection', { detail: { taskId: value.task_id } }));
+    }
+    else {
+      localStorage.removeItem(`astra-dialogue-task:${conversationIdRef.current}`);
+      // 主动结束查看只解除本对话绑定，不取消后台任务，也不清空另选的任务。
+      if (!value && dialogueState?.task_id === selectedTaskId) {
+        localStorage.removeItem('astra-chat-task-id');
+        setSelectedTaskId(''); setContextDetail(null);
+        window.dispatchEvent(new CustomEvent('astra:task-selection', { detail: { taskId: '' } }));
+      }
+    }
+  };
+  const appendDialogueResult = (content) => setMessages(prev => [...prev, { role: 'assistant', content, timestamp: new Date().toLocaleTimeString() }]);
   const getSessionId = () => window.__ASTRA_CONTROL_SESSION_ID__ || sessionIdRef.current;
 
   const scrollToBottom = () => {
@@ -155,6 +194,91 @@ const ChatInterface = ({ isConnected }) => {
     taskPollersRef.current.clear();
   }, []);
 
+  useEffect(() => {
+    if (!isConnected) return;
+    let disposed = false;
+    const loadTrustedTasks = async () => {
+      try {
+        const response = await fetch(`http://localhost:32684/api/v2/conversation-anchors?limit=50&selected_task_id=${encodeURIComponent(selectedTaskId)}`);
+        const payload = await response.json();
+        if (!response.ok || payload.code !== 200) throw new Error(payload.detail || payload.message);
+        const items = payload.data?.tasks || [];
+        if (disposed) return;
+        setTrustedTasks(items);
+        if (selectedTaskId && payload.data?.selected_unavailable) {
+          setSelectedTaskId('');
+          window.localStorage.removeItem('astra-chat-task-id');
+          window.dispatchEvent(new CustomEvent('astra:task-selection', { detail: { taskId: '' } }));
+        }
+      } catch (error) {
+        console.info('可信任务列表暂不可用', error);
+      }
+    };
+    void loadTrustedTasks();
+    return () => { disposed = true; };
+  }, [isConnected, selectedTaskId]);
+
+  useEffect(() => {
+    const syncTitles = (event) => setTaskDisplayTitles(event.detail || {});
+    const removeAnchor = (event) => {
+      setTrustedTasks(items => items.filter(item => item.task_id !== event.detail?.taskId));
+      setSelectedTaskId(current => current === event.detail?.taskId ? '' : current);
+      setContextDetail(null);
+    };
+    // 状态取自现有卡片读取到的后端投影，不让下拉框一直保留首次加载的 planning。
+    const syncState = (event) => setTrustedTasks(items => items.map(item =>
+      item.task_id === event.detail?.taskId && (item.version || 0) <= event.detail.version
+        ? { ...item, status: event.detail.status, version: event.detail.version } : item));
+    window.addEventListener('astra:task-titles', syncTitles);
+    window.addEventListener('astra:anchor-deleted', removeAnchor);
+    window.addEventListener('astra:task-state', syncState);
+    return () => { window.removeEventListener('astra:task-titles', syncTitles); window.removeEventListener('astra:task-state', syncState); window.removeEventListener('astra:anchor-deleted', removeAnchor); };
+  }, []);
+
+  useEffect(() => {
+    let disposed = false;
+    const refreshMemoryCount = async () => {
+      if (!isConnected || !selectedTaskId) {
+        if (!disposed) setSelectedMemoryCount(0);
+        return;
+      }
+      try {
+        const response = await fetch(`http://localhost:32684/api/v2/tasks/${selectedTaskId}/memories`);
+        const payload = await response.json();
+        if (!response.ok || payload.code !== 200) throw new Error(payload.detail || payload.message);
+        if (!disposed) setSelectedMemoryCount((payload.data?.memories || []).filter((item) => item.available).length);
+      } catch (error) {
+        if (!disposed) setSelectedMemoryCount(0);
+        console.info('任务记忆数量暂不可用', error);
+      }
+    };
+    const syncTask = (event) => {
+      const nextTaskId = event.detail?.taskId || '';
+      setSelectedTaskId(nextTaskId);
+      setContextDetail(null);
+    };
+    const memoryChanged = (event) => {
+      if (event.detail?.taskId === selectedTaskId) void refreshMemoryCount();
+    };
+    window.addEventListener('astra:task-selection', syncTask);
+    window.addEventListener('astra:memory-changed', memoryChanged);
+    void refreshMemoryCount();
+    return () => {
+      disposed = true;
+      window.removeEventListener('astra:task-selection', syncTask);
+      window.removeEventListener('astra:memory-changed', memoryChanged);
+    };
+  }, [isConnected, selectedTaskId]);
+
+  const selectChatTask = (value) => {
+    const taskId = value || '';
+    setSelectedTaskId(taskId);
+    if (taskId) window.localStorage.setItem('astra-chat-task-id', taskId);
+    else window.localStorage.removeItem('astra-chat-task-id');
+    setContextDetail(null);
+    window.dispatchEvent(new CustomEvent('astra:task-selection', { detail: { taskId } }));
+  };
+
   const updateTaskMessage = (messageId, nextTask) => {
     setMessages((previous) => previous.map((item) => item.client_id === messageId
       ? { ...item, task: { ...(item.task || {}), ...nextTask } }
@@ -167,8 +291,8 @@ const ChatInterface = ({ isConnected }) => {
     const poll = async () => {
       try {
         const url = kind === 'automation'
-          ? `http://localhost:32684/api/v1/automation/status/${taskId}`
-          : `http://localhost:32684/api/v1/runtime/tasks/${taskId}`;
+          ? `http://localhost:32684/api/v2/automation/status/${taskId}`
+          : `http://localhost:32684/api/v2/runtime/tasks/${taskId}`;
         const response = await fetch(url);
         const payload = await response.json();
         if (!response.ok || payload.code !== 200) throw new Error(payload.detail || payload.message || '任务状态读取失败');
@@ -201,7 +325,7 @@ const ChatInterface = ({ isConnected }) => {
   };
 
   const loadConversation = async (conversationId) => {
-    const response = await fetch(`http://localhost:32684/api/v1/chat/history?conversation_id=${encodeURIComponent(conversationId)}`);
+    const response = await fetch(`http://localhost:32684/api/v2/chat/history?conversation_id=${encodeURIComponent(conversationId)}`);
     const payload = await response.json();
     if (!response.ok || payload.code !== 200) throw new Error(payload.detail || payload.message);
     setMessages((payload.data?.messages || []).map((item) => ({ ...item, timestamp: new Date(item.timestamp).toLocaleTimeString() })));
@@ -217,128 +341,59 @@ const ChatInterface = ({ isConnected }) => {
   }, []);
 
   const startNewConversation = () => {
+    setCodingSeed(null); setCodingOpen(false);
+    setCodingSnapshot(null);
     const conversationId = createConversationId();
     window.localStorage.setItem('astra-control-conversation-id', conversationId);
     conversationIdRef.current = conversationId;
+    setDialogueState(readDialogue(conversationId));
     setMessages([]); setAttachments([]);
     requestAnimationFrame(() => composerRef.current?.focus());
   };
 
   const openConversationHistory = async () => {
     try {
-      const response = await fetch('http://localhost:32684/api/v1/chat/conversations');
+      const response = await fetch('http://localhost:32684/api/v2/chat/conversations');
       const payload = await response.json();
       if (!response.ok || payload.code !== 200) throw new Error(payload.detail || payload.message);
       setConversations(payload.data || []); setConversationHistoryOpen(true);
     } catch (error) { message.error(`读取历史会话失败：${error.message || '请重试'}`); }
   };
 
-  // 工作流只由后端编译为已验证的动作，前端不拼接命令，也不能绕过确认步骤。
-  const openWorkflowAssistant = async () => {
-    setWorkflowLoading(true);
-    try {
-      const response = await fetch('http://localhost:32684/api/v1/automation/workflows/templates');
-      const payload = await response.json();
-      if (!response.ok || payload.code !== 200) throw new Error(payload.detail || payload.message || '无法读取工作流模板');
-      setWorkflowTemplates(payload.data || []);
-      setPreparedWorkflow(null);
-      setWorkflowOpen(true);
-    } catch (error) {
-      message.error(`读取工作流失败：${error.message || '请检查后端服务'}`);
-    } finally {
-      setWorkflowLoading(false);
-    }
-  };
-
-  const prepareWorkflow = async () => {
-    const selected = workflowTemplates.find((item) => item.template_id === selectedWorkflowId);
-    if (!selected) return;
-    if (selectedWorkflowId === 'react_login_project') {
-      message.info('该项目工作流正在完善安全写入步骤，目前请先通过智能对话逐步确认创建。');
-      return;
-    }
-    if (selectedWorkflowId === 'create_authorized_folder' && !workflowInputs.folder_name.trim()) {
-      message.warning('请填写要创建的文件夹名称');
-      return;
-    }
-    if (selectedWorkflowId !== 'create_authorized_folder' && !workflowInputs.app_name.trim()) {
-      message.warning('请先填写需要启动的软件名称');
-      return;
-    }
-    if (selectedWorkflowId === 'guided_gui_action' && !workflowInputs.window.trim()) {
-      message.warning('受控界面操作还需要目标窗口名称');
-      return;
-    }
-
-    setWorkflowLoading(true);
-    try {
-      const response = await fetch('http://localhost:32684/api/v1/automation/workflows/prepare', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          session_id: getSessionId(),
-          template_id: selectedWorkflowId,
-          name: selected.title,
-          inputs: workflowInputs,
-        }),
-      });
-      const payload = await response.json();
-      if (!response.ok || payload.code !== 200) throw new Error(payload.detail || payload.message || '工作流计划生成失败');
-      setPreparedWorkflow({ ...payload.data, title: selected.title, description: selected.description });
-    } catch (error) {
-      message.error(`工作流计划生成失败：${error.message || '请重试'}`);
-    } finally {
-      setWorkflowLoading(false);
-    }
-  };
-
-  const confirmPreparedWorkflow = async () => {
-    if (!preparedWorkflow?.confirmation_token) return;
-    setWorkflowLoading(true);
-    try {
-      const response = await fetch('http://localhost:32684/api/v1/automation/plans/confirm', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session_id: getSessionId(), confirmation_token: preparedWorkflow.confirmation_token }),
-      });
-      const payload = await response.json();
-      if (!response.ok || payload.code !== 200) throw new Error(payload.detail || payload.message || '工作流启动失败');
-      const taskId = payload.data.task_id;
-      const messageId = `automation-${taskId}`;
-      setMessages((previous) => [...previous, {
-        client_id: messageId,
-        role: 'assistant',
-        content: '',
-        task: {
-          task_id: taskId, type: 'automation_workflow', name: preparedWorkflow.title,
-          title: preparedWorkflow.title, status: payload.data.status || 'running', progress: 0,
-          current_step: 0, total_steps: payload.data.total_steps,
-          current_action: '准备执行', actions: preparedWorkflow.actions.map((action) => action.type),
-          message: '任务已交给本地受控执行器',
-        },
-        timestamp: new Date().toLocaleTimeString(),
-      }]);
-      startTaskPolling(messageId, taskId, 'automation');
-      setWorkflowOpen(false);
-      setPreparedWorkflow(null);
-      message.success('工作流已启动');
-    } catch (error) {
-      message.error(`工作流启动失败：${error.message || '请重试'}`);
-    } finally {
-      setWorkflowLoading(false);
-    }
-  };
+  const deleteConversation = conversation => Modal.confirm({
+    title: '删除这段历史会话？',
+    content: '会话文本及其本机训练数据副本将删除，不能在历史列表恢复。附件、对话锚点、编程项目和执行审计保留，不会停止正在执行的任务。',
+    okText: '删除会话', cancelText: '取消', okButtonProps: { danger: true },
+    onOk: async () => {
+      const id = conversation.conversation_id;
+      try {
+        const response = await fetch(`http://localhost:32684/api/v2/chat/conversations/${encodeURIComponent(id)}`, {
+          method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmed: true }),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.detail || '删除失败');
+        setConversations(items => items.filter(item => item.conversation_id !== id));
+        localStorage.removeItem(`astra-coding-task:${id}`);
+        sessionStorage.removeItem(`astra-dialogue:${id}`);
+        if (conversationIdRef.current === id) startNewConversation();
+        message.success('会话文本已删除；项目与执行记录保留');
+      } catch (error) { message.error(error.message); throw error; }
+    },
+  });
 
   const selectConversation = async (conversationId) => {
     try {
+      setCodingSeed(null); setCodingOpen(false);
+      setCodingSnapshot(null);
       conversationIdRef.current = conversationId;
+      setDialogueState(readDialogue(conversationId));
       window.localStorage.setItem('astra-control-conversation-id', conversationId);
       await loadConversation(conversationId);
       setConversationHistoryOpen(false);
     } catch (error) { message.error(`打开历史会话失败：${error.message || '请重试'}`); }
   };
 
-  const attachImage = async (file, { runOcr = true } = {}) => {
+  const attachImage = async (file) => {
     if (!file.type.startsWith('image/')) { message.warning('请选择图片文件'); return Upload.LIST_IGNORE; }
     if (file.size > 8 * 1024 * 1024) { message.warning('图片不能超过 8 MB'); return Upload.LIST_IGNORE; }
     if (attachments.length >= 4) { message.warning('一次最多添加 4 张图片'); return Upload.LIST_IGNORE; }
@@ -348,24 +403,23 @@ const ChatInterface = ({ isConnected }) => {
       const form = new FormData();
       form.append('session_id', getSessionId());
       form.append('image', file);
-      if (runOcr) form.append('languages', ocrLanguages);
       // Upload authentication is requested immediately before sending. This
       // matters when the backend has just restarted and invalidated a prior
       // in-memory local-control session.
       const localControlHeaders = await window.__ASTRA_GET_LOCAL_CONTROL_HEADERS__?.() || {};
-      const response = await fetch(`http://localhost:32684/api/v1/chat/${runOcr ? 'ocr' : 'attachments'}`, {
+      const response = await fetch('http://localhost:32684/api/v2/chat/attachments', {
         method: 'POST', body: form, headers: localControlHeaders,
       });
       const payload = await response.json();
       if (!response.ok || payload.code !== 200) throw new Error(payload.detail || payload.message);
       setAttachments((previous) => [...previous, {
-        ...payload.data, previewUrl, input_mode: runOcr ? 'ocr' : 'vision',
-        ocr_status: runOcr ? payload.data.ocr_status : 'not_requested',
+        ...payload.data, previewUrl, input_mode: 'vision',
+        ocr_status: 'not_requested',
       }]);
       message.success(payload.message);
     } catch (error) {
       URL.revokeObjectURL(previewUrl);
-      message.error(`图片识别失败：${error.message || '请检查本地 OCR 环境'}`);
+      message.error(`图片上传失败：${error.message || '请检查后端服务'}`);
     } finally { setOcrLoading(false); }
     return Upload.LIST_IGNORE;
   };
@@ -380,14 +434,14 @@ const ChatInterface = ({ isConnected }) => {
     event.preventDefault();
     // Ctrl+V means the user wants to preserve the original image for a
     // vision-capable model; it intentionally does not invoke local OCR.
-    attachImage(pastedFile, { runOcr: false });
+    attachImage(pastedFile);
   };
 
   const handleImageDrop = (event) => {
     event.preventDefault();
     const files = Array.from(event.dataTransfer?.files || []).filter((file) => file.type?.startsWith('image/')).slice(0, 4 - attachments.length);
     if (!files.length) { message.warning('请拖入图片文件'); return; }
-    files.reduce((queue, file) => queue.then(() => attachImage(file, { runOcr: false })), Promise.resolve());
+    files.reduce((queue, file) => queue.then(() => attachImage(file)), Promise.resolve());
   };
 
   const updateAttachmentText = (attachmentId, ocrText) => {
@@ -403,6 +457,7 @@ const ChatInterface = ({ isConnected }) => {
   };
 
   const sendMessage = async () => {
+    if (dialogueInFlight.current || loading) return;
     if (!inputValue.trim() && !attachments.length) {
       message.warning('请输入文字或添加一张图片');
       return;
@@ -428,9 +483,75 @@ const ChatInterface = ({ isConnected }) => {
     setInputValue('');
     setAttachments([]);
     setLoading(true);
+    dialogueInFlight.current = true;
+    const sendingConversation = conversationIdRef.current;
 
     try {
-      const response = await fetch('http://localhost:32684/api/v1/chat/completions', {
+      // 只把用户亲自输入的文字交给操作入口；OCR 和模型回复不作为操作指令。
+      if (!userMessage.attachments.length) {
+        const currentProject = codingSnapshot?.conversationId === sendingConversation ? codingSnapshot.task : null;
+        const codingControl = currentProject && (codingOpen || !dialogueState?.task_id) ? taskFollowup(inputValue) : null;
+        if (codingControl && codingControl !== 'change') {
+          setCodingOpen(true);
+          const currentCoding = codingSnapshot?.task;
+          if (codingControl === 'cancel' && currentCoding?.phase === 'running') {
+            setCodingSeed({ goal: inputValue.trim(), action: 'cancel', nonce: Date.now() });
+            appendDialogueResult('正在请求停止当前编程任务，请以项目工作区返回的状态为准。');
+          } else if (codingControl === 'cancel_help') {
+            appendDialogueResult('可以输入“停止任务”，或点击项目工作区的“停止任务”。询问操作方法不会取消任务。');
+          } else {
+            appendDialogueResult(currentCoding ? `当前编程任务：${codingPhaseLabels[currentCoding.phase] || currentCoding.phase}，已用 ${currentCoding.rounds.length} 轮（累计不限）。${codingControl === 'cancel' ? '当前没有可停止的编程执行；保存过程中不能中断写入。' : '详细结果在项目工作区中查看。'}` : '当前没有已创建的编程任务，请先确认开发方案。');
+          }
+          return;
+        }
+        if (isCodingTask(inputValue.trim()) || isCodingFollowup(inputValue, currentProject)) {
+          const mode = codingRequestMode(inputValue.trim());
+          const attachToCurrent = mode === 'repair' && currentProject;
+          setCodingSeed({ goal: inputValue.trim(), action: mode, autoPrepare: true, taskId: attachToCurrent?.task_id, nonce: Date.now() });
+          setCodingOpen(true);
+          setEngineExpanded(false);
+          setMessages(previous => [...previous, { role: 'assistant', timestamp: new Date().toLocaleTimeString(),
+            content: attachToCurrent
+              ? '已将需求交给当前项目。已有授权且任务空闲时会继续开发；需要重新确认、任务仍在运行或范围有变化时，请查看工作区提示。不会自动保存到原项目。'
+              : '正在为这条需求准备独立项目方案。请在自动打开的工作区确认目录和必要权限，然后开始生成；你无需切换编程模式。' }]);
+          return;
+        }
+        const followup = taskFollowup(inputValue);
+        if (followup === 'cancel_help') {
+          if (sendingConversation === conversationIdRef.current) appendDialogueResult('可以输入“停止任务”，或点击当前任务卡片的“取消任务”。这条说明不会取消任务；取消也不等于撤销已经完成的操作。');
+          return;
+        }
+        if (dialogueState?.task_id && followup) {
+          if (followup === 'cancel') {
+            const task = await dialogueRequest(`/tasks/${dialogueState.task_id}`);
+            await dialogueRequest(`/tasks/${dialogueState.task_id}/cancel`, { expected_version: task.version });
+            if (sendingConversation === conversationIdRef.current) appendDialogueResult('任务取消请求已处理，请在下方核对当前状态。');
+          } else if (sendingConversation === conversationIdRef.current) {
+            const snapshot = await dialogueRequest(`/tasks/${dialogueState.task_id}/orchestration`);
+            if (sendingConversation !== conversationIdRef.current) return;
+            appendDialogueResult(followup === 'change'
+              ? '已确认的范围不能直接修改。请取消当前任务，核对已有结果后提出新任务，新方案会重新审批。'
+              : `当前对话任务 ${snapshot.task_id.slice(0, 8)}：${({awaiting_approval:'等待你的审批',awaiting_acceptance:'等待你验收结果',completed:'已完成',cancelled:'已取消',failed:'执行失败',queued:'排队中',running:'执行中'})[snapshot.phase] || snapshot.phase}；已完成 ${snapshot.steps.filter(step => step.status === 'succeeded').length}/${snapshot.steps.length} 个步骤。下方卡片显示同一任务的结果和审批。`);
+          }
+          return;
+        }
+        const dialogue = await dialogueRequest('/action-dialogue/turn', {
+          text: inputValue.trim(), token: dialogueState?.task_id ? undefined : dialogueState?.token,
+          conversation_id: sendingConversation,
+        });
+        if (sendingConversation !== conversationIdRef.current) return;
+        if (dialogue.handled) {
+          if (dialogueState?.task_id) {
+            appendDialogueResult('当前对话已有任务，请在任务卡片查看结果或取消任务，再点击“结束查看，提出新任务”。');
+          } else {
+            changeDialogue(['cancelled', 'budget_exhausted'].includes(dialogue.status) ? null : dialogue);
+            appendDialogueResult(dialogue.message);
+          }
+          return;
+        }
+      }
+      const contextRequestId = `chat-context-${window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`}`;
+      const response = await fetch('http://localhost:32684/api/v2/chat/completions', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -439,43 +560,48 @@ const ChatInterface = ({ isConnected }) => {
           messages: [...messages, userMessage],
           session_id: getSessionId(),
           conversation_id: conversationIdRef.current,
+          task_id: selectedTaskId || undefined,
+          use_task_memory: Boolean(selectedTaskId) && useTaskMemory,
+          allow_cloud_task_context: Boolean(selectedTaskId) && allowCloudTaskContext,
+          context_retention_hours: 24,
+          context_request_id: selectedTaskId ? contextRequestId : undefined,
         }),
       });
 
+      const data = await response.json().catch(() => ({}));
+      if (sendingConversation !== conversationIdRef.current) return;
       if (response.ok) {
-        const data = await response.json();
         const rawContent = data.data.choices[0].message.content;
-        // 后端使用内部标记要求敏感操作确认；标记不会直接展示给用户。
-        const deletionPrefix = '__DELETE_CONFIRM__:';
-        const appPermissionPrefix = '__APP_ALLOW_CONFIRM__:';
-        const guiPermissionPrefix = '__GUI_CONFIRM__:';
-        const musicSearchPrefix = '__MUSIC_SEARCH_CONFIRM__:';
-        const needsDeleteConfirmation = rawContent.startsWith(deletionPrefix);
-        const needsAppPermission = rawContent.startsWith(appPermissionPrefix);
-        const needsGuiPermission = rawContent.startsWith(guiPermissionPrefix);
-        const needsMusicSearchConfirmation = rawContent.startsWith(musicSearchPrefix);
-        if (needsDeleteConfirmation) setPendingDeletePath(rawContent.slice(deletionPrefix.length));
-        if (needsAppPermission) setPendingAppPath(rawContent.slice(appPermissionPrefix.length));
-        if (needsGuiPermission) setPendingGuiPlan(JSON.parse(rawContent.slice(guiPermissionPrefix.length)));
-        if (needsMusicSearchConfirmation) setPendingMusicSearch(JSON.parse(rawContent.slice(musicSearchPrefix.length)));
+        if (data.data.coding_request) {
+          setCodingSeed({ goal: data.data.coding_request.goal, action: 'new', autoPrepare: true, nonce: Date.now() });
+          setCodingOpen(true);
+          setEngineExpanded(false);
+        }
+        if (data.data.network_request && sendingConversation === conversationIdRef.current) {
+          setNetworkQuery(data.data.network_request.query); setNetworkOpen(true);
+        }
+        if (data.data.trusted_dialogue && sendingConversation === conversationIdRef.current) changeDialogue(data.data.trusted_dialogue);
+        // Legacy confirmation markers are not executable V2 authorizations.
+        const retiredConfirmation = /^__(DELETE_CONFIRM|APP_ALLOW_CONFIRM|GUI_CONFIRM|MUSIC_SEARCH_CONFIRM)__:/.test(rawContent);
         const aiMessage = {
           role: 'assistant',
-          content: needsDeleteConfirmation ? `将删除：${rawContent.slice(deletionPrefix.length)}\n请在弹出的确认框中确认。` : needsAppPermission ? `该软件不在默认白名单中：${rawContent.slice(appPermissionPrefix.length)}\n请确认是否仅允许本次启动。` : needsGuiPermission ? `已生成界面自动化步骤，请在确认框中确认后执行。` : needsMusicSearchConfirmation ? '已识别到网易云音乐搜索请求，请在确认框中确认后执行。' : rawContent,
+          content: retiredConfirmation ? '此结果来自已退役的操作入口，未执行任何操作。请重新发起 V2 受控任务。' : rawContent,
           execution: data.data.execution,
+          context: data.data.context,
           timestamp: new Date().toLocaleTimeString()
         };
         setMessages(prev => [...prev, aiMessage]);
       } else {
-        throw new Error(`HTTP error! status: ${response.status}`);
+        throw new Error(data.detail || data.message || `请求失败 (${response.status})`);
       }
     } catch (error) {
       console.error('发送消息失败:', error);
-      message.error('发送消息失败，请检查网络连接');
-      // 移除用户消息
-      setMessages(prev => prev.slice(0, -1));
+      message.error(`发送消息失败：${error.message || '请检查后端与模型服务'}`);
+      // 保留用户原文，失败不会悄悄丢失需求；重试从当前草案继续。
     } finally {
+      dialogueInFlight.current = false;
       setLoading(false);
-      requestAnimationFrame(() => composerRef.current?.focus());
+      requestAnimationFrame(() => composerRef.current?.focus({ preventScroll: true }));
     }
   };
 
@@ -497,9 +623,54 @@ const ChatInterface = ({ isConnected }) => {
     setInputValue(command);
   };
 
+  const proposeAnswerAsMemory = async (item, index) => {
+    if (!selectedTaskId || !item.content) return;
+    setCandidateSubmitting(true);
+    try {
+      const response = await fetch(`http://localhost:32684/api/v2/tasks/${selectedTaskId}/memory-candidates`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `chat-memory-candidate-${Date.now()}-${index}` },
+        body: JSON.stringify({
+          content: item.content, subject_key: 'chat.summary', kind: 'summary',
+          source_type: 'model_suggestion', source_ref: conversationIdRef.current,
+          confidence: 0.6, sensitivity: 'private', retention_hours: 72,
+        }),
+      });
+      const payload = await response.json();
+      if (!response.ok || payload.code !== 200) throw new Error(payload.detail || payload.message);
+      setMessages((previous) => previous.map((messageItem, messageIndex) => (
+        messageIndex === index ? { ...messageItem, memoryCandidateStatus: 'pending' } : messageItem
+      )));
+      message.success('已加入待审区，尚未写入正式记忆');
+    } catch (error) {
+      message.error(`加入候选失败：${error.message || '请重试'}`);
+    } finally {
+      setCandidateSubmitting(false);
+    }
+  };
+
+  const deleteCompiledContext = async () => {
+    if (!contextDetail?.task_id || !contextDetail?.context_id) return;
+    try {
+      const response = await fetch(`http://localhost:32684/api/v2/tasks/${contextDetail.task_id}/contexts/${contextDetail.context_id}`, {
+        method: 'DELETE',
+        headers: { 'Idempotency-Key': `chat-context-delete-${Date.now()}` },
+      });
+      const payload = await response.json();
+      if (!response.ok || payload.code !== 200) throw new Error(payload.detail || payload.message);
+      setMessages((previous) => previous.map((item) => item.context?.context_id === contextDetail.context_id
+        ? { ...item, context: { ...item.context, status: 'deleted' } }
+        : item));
+      setContextDetail(null);
+      message.success('上下文正文已删除，审计墓碑仍保留');
+    } catch (error) {
+      message.error(`删除上下文失败：${error.message || '请重试'}`);
+    }
+  };
+
   const grantFilePermission = async () => {
     try {
-      const response = await fetch('http://localhost:32684/api/v1/permissions/file_operations/grant', {
+      const response = await fetch('http://localhost:32684/api/v2/permissions/file_operations/grant', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ session_id: getSessionId(), root_path: fileRoot }),
@@ -517,24 +688,9 @@ const ChatInterface = ({ isConnected }) => {
     }
   };
 
-  const grantNetworkSearch = async () => {
-    try {
-      const response = await fetch('http://localhost:32684/api/v1/permissions/network_search/grant', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session_id: getSessionId() }),
-      });
-      const data = await response.json();
-      if (!response.ok || data.code !== 200) throw new Error(data.detail || data.message);
-      setNetworkGranted(true);
-      message.success('已授权本次会话联网搜索');
-    } catch (error) {
-      message.error(`联网授权失败：${error.message || '请重启后端'}`);
-    }
-  };
-
   const loadPermissionStatus = async () => {
     try {
-      const response = await fetch(`http://localhost:32684/api/v1/permissions/session_status?session_id=${encodeURIComponent(getSessionId())}`);
+      const response = await fetch(`http://localhost:32684/api/v2/permissions/session_status?session_id=${encodeURIComponent(getSessionId())}`);
       const data = await response.json();
       if (!response.ok || data.code !== 200) throw new Error(data.detail || data.message);
       setPermissionStatus(data.data);
@@ -542,88 +698,12 @@ const ChatInterface = ({ isConnected }) => {
     } catch (error) { message.error(`读取会话授权失败：${error.message || '请重启后端'}`); }
   };
 
-  const confirmDeletion = async () => {
-    try {
-      const response = await fetch('http://localhost:32684/api/v1/file_operations/delete_confirm', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session_id: getSessionId() }),
-      });
-      const data = await response.json();
-      if (!response.ok || data.code !== 200) throw new Error(data.detail || data.message);
-      setMessages(prev => [...prev, { role: 'assistant', content: `已删除：${data.data.path}`, timestamp: new Date().toLocaleTimeString() }]);
-      setPendingDeletePath('');
-      message.success('删除完成');
-    } catch (error) {
-      message.error(`删除失败：${error.message || '请重试'}`);
-    }
-  };
-
-  const allowApplicationOnce = async () => {
-    try {
-      const response = await fetch('http://localhost:32684/api/v1/permissions/applications/allow_once', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session_id: getSessionId() }) });
-      const data = await response.json();
-      if (!response.ok || data.code !== 200) throw new Error(data.detail || data.message);
-      setMessages(prev => [...prev, { role: 'assistant', content: `已仅在本次会话允许并启动：${data.data.path}`, timestamp: new Date().toLocaleTimeString() }]);
-      setPendingAppPath('');
-    } catch (error) { message.error(`启动失败：${error.message || '请重试'}`); }
-  };
-
-  const allowGuiActionOnce = async () => {
-    try {
-      const response = await fetch('http://localhost:32684/api/v1/permissions/gui/allow_once', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session_id: getSessionId() }) });
-      const data = await response.json();
-      if (!response.ok || data.code !== 200) throw new Error(data.detail || data.message);
-      setMessages(prev => [...prev, { role: 'assistant', content: data.message, timestamp: new Date().toLocaleTimeString() }]);
-      setPendingGuiPlan(null);
-    } catch (error) { message.error(`界面自动化失败：${error.message || '请确认窗口和控件名称'}`); }
-  };
-
-  const confirmMusicSearch = async () => {
-    if (!pendingMusicSearch || musicSearchSubmittingRef.current) return;
-    musicSearchSubmittingRef.current = true;
-    setMusicLoading(true);
-    try {
-      const response = await fetch('http://localhost:32684/api/v1/music/netease/search/confirm', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session_id: getSessionId(), confirmation_token: pendingMusicSearch.token }),
-      });
-      const data = await response.json();
-      if (!response.ok || data.code !== 200) throw new Error(data.detail || data.message);
-      const candidates = data.data?.candidates || [];
-      setMusicCandidates(candidates);
-      setPendingMusicSearch(null);
-      setMessages(prev => [...prev, { role: 'assistant', content: `已在网易云中搜索完成，读取到 ${candidates.length} 个候选项。请在弹出的列表中选择播放版本。`, timestamp: new Date().toLocaleTimeString() }]);
-    } catch (error) {
-      message.error(`网易云搜索失败：${error.message || '请确认网易云窗口已打开'}`);
-    } finally {
-      musicSearchSubmittingRef.current = false;
-      setMusicLoading(false);
-    }
-  };
-
-  const playMusicCandidate = async (candidate) => {
-    setMusicLoading(true);
-    try {
-      const response = await fetch('http://localhost:32684/api/v1/music/netease/play', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session_id: getSessionId(), index: candidate.index }),
-      });
-      const data = await response.json();
-      if (!response.ok || data.code !== 200) throw new Error(data.detail || data.message);
-      setMessages(prev => [...prev, { role: 'assistant', content: `已请求网易云播放你选择的版本：${candidate.title}`, timestamp: new Date().toLocaleTimeString() }]);
-      setMusicCandidates([]);
-      message.success('已发送播放请求');
-    } catch (error) {
-      message.error(`播放失败：${error.message || '搜索结果可能已变化，请重新搜索'}`);
-    } finally { setMusicLoading(false); }
-  };
-
   const scanApplications = async (deepScanDDrive = false) => {
     if (!isConnected || loading || scanMode) return;
 
     setScanMode(deepScanDDrive ? 'deep' : 'normal');
     try {
-      const response = await fetch('http://localhost:32684/api/v1/system/software_scans', {
+      const response = await fetch('http://localhost:32684/api/v2/system/software_scans', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ deep_scan_d_drive: deepScanDDrive }),
       });
@@ -647,7 +727,7 @@ const ChatInterface = ({ isConnected }) => {
   };
 
   return (
-    <div className="workspace-canvas workbench-ui">
+    <div className={`workspace-canvas workbench-ui workspace-studio${codingOpen ? ' is-coding-open' : ''}`}>
       <section className="workspace-dialogue">
         <header className="workspace-dialogue__header">
           <div>
@@ -659,6 +739,9 @@ const ChatInterface = ({ isConnected }) => {
             <i />{isConnected ? '服务已连接' : '服务未连接'}
           </span>
         </header>
+
+        {!codingOpen && <CodingTaskDock conversationId={conversationIdRef.current} snapshot={codingSnapshot}
+          onOpen={() => { setCodingOpen(true); }} />}
 
         <div className="workspace-dialogue__messages">
           {messages.length === 0 ? (
@@ -707,11 +790,24 @@ const ChatInterface = ({ isConnected }) => {
                         <span>回答边界</span>{item.execution.verification}
                       </div>
                     )}
+                    {item.role === 'assistant' && item.execution?.kind === 'answer' && selectedTaskId && (
+                      <Button className="workspace-memory-candidate" size="small" type="text" icon={<PlusOutlined />}
+                        disabled={candidateSubmitting || item.memoryCandidateStatus === 'pending'}
+                        onClick={() => proposeAnswerAsMemory(item, index)}>
+                        {item.memoryCandidateStatus === 'pending' ? '已加入待审记忆' : '加入记忆候选'}
+                      </Button>
+                    )}
+                    {item.context && <button type="button" className={`workspace-context-chip is-${item.context.status || 'available'}`} onClick={() => setContextDetail(item.context)}>
+                      <span>Context</span>
+                      <b>{item.context.context_id.slice(0, 8)}</b>
+                      <small>{item.context.memory_ids.length} 条记忆 · {item.context.status === 'deleted' ? '正文已删除' : `锚点 v${item.context.anchor_version || 0}`}</small>
+                    </button>}
                   </div>
                 </article>
               ))}
             </div>
           )}
+          <DialogueTaskPanel key={conversationIdRef.current} value={dialogueState} onChange={changeDialogue} onResult={appendDialogueResult} isConnected={isConnected} />
           <div ref={messagesEndRef} />
         </div>
 
@@ -722,8 +818,8 @@ const ChatInterface = ({ isConnected }) => {
           </button>
           {engineExpanded && (
             <div className="workspace-engine__grid">
-              <button type="button" className="workspace-engine__card is-gold" onClick={openWorkflowAssistant} disabled={!isConnected || workflowLoading}>
-                <ThunderboltOutlined /><span><b>创建工作流</b><small>可视化编排</small></span>
+              <button type="button" className="workspace-engine__card is-gold" disabled title="可视化编排正在迁移为本项目独立 V2 能力；现有任务可从对话入口发起。">
+                <ThunderboltOutlined /><span><b>可视化编排（迁移中）</b><small>现有任务请在对话中发起</small></span>
               </button>
               <button type="button" className="workspace-engine__card is-blue" onClick={() => setAutomationOpen(true)} disabled={!isConnected}>
                 <RobotOutlined /><span><b>自动化任务</b><small>查看执行进度</small></span>
@@ -734,17 +830,41 @@ const ChatInterface = ({ isConnected }) => {
               <button type="button" className="workspace-engine__card is-purple" onClick={() => scanApplications(true)} disabled={!isConnected || loading || Boolean(scanMode)}>
                 <SearchOutlined /><span><b>深度扫描 D 盘</b><small>{scanMode === 'deep' ? '正在扫描' : '受控扫描'}</small></span>
               </button>
-              <button type="button" className={`workspace-engine__card is-cyan ${networkGranted ? 'is-authorized' : ''}`} onClick={grantNetworkSearch} disabled={!isConnected || networkGranted}>
-                <GlobalOutlined /><span><b>联网搜索</b><small>{networkGranted ? '已授权' : '需要授权'}</small></span>
+              <button type="button" className={`workspace-engine__card is-cyan ${networkGranted ? 'is-authorized' : ''}`} disabled={!isConnected} onClick={() => { setNetworkQuery(''); setNetworkOpen(true); }}>
+                <GlobalOutlined /><span><b>授权联网 / 搜索</b><small>公开搜索 · 确认关键词后执行</small></span>
               </button>
               <button type="button" className={`workspace-engine__card is-orange ${grantedRoot ? 'is-authorized' : ''}`} onClick={() => setPermissionOpen(true)} disabled={!isConnected}>
-                <KeyOutlined /><span><b>文件操作</b><small>{grantedRoot ? '已授权' : '需要授权'}</small></span>
+                <KeyOutlined /><span><b>目录读取授权</b><small>{grantedRoot ? '已授权' : '写入需独立任务审批'}</small></span>
               </button>
             </div>
           )}
         </section>
 
         <footer className="workspace-composer">
+          <div className="workspace-composer__coding-entry">
+            <Button size="small" onClick={() => { setCodingOpen(true); setEngineExpanded(false); }}>项目工作区</Button>
+            <small>直接描述需求即可创建项目；有当前项目时可继续提出修改。</small>
+          </div>
+          <div className="chat-anchor-chip"><button type="button" onClick={onOpenAnchor}><span>⌖</span><b>{selectedTaskId ? taskDisplayTitles[selectedTaskId] || '当前对话锚点' : '设置对话锚点'}</b><small>{selectedTaskId ? `${selectedMemoryCount} 条记忆` : '固定目标，记住要点'}</small></button></div>
+          <details className="studio-context-settings"><summary>上下文使用设置 <span>{selectedTaskId ? useTaskMemory ? '目标 + 记忆' : '仅目标' : '未使用锚点'}</span></summary>
+          <div className="workspace-context-controls">
+            <Select
+              allowClear
+              value={selectedTaskId || undefined}
+              onChange={selectChatTask}
+              placeholder="不使用锚点"
+              options={trustedTasks.map((task) => ({
+                value: task.task_id,
+                label: taskDisplayTitles[task.task_id] || `主题 ${task.task_id.slice(0, 8)}`,
+              }))}
+            />
+            <label><Switch size="small" checked={useTaskMemory} onChange={setUseTaskMemory} disabled={!selectedTaskId} /><span>带上记忆</span></label>
+            <label><Switch size="small" checked={allowCloudTaskContext} onChange={setAllowCloudTaskContext} disabled={!selectedTaskId} /><span>允许云端使用锚点和记忆</span></label>
+            <small>{selectedTaskId
+              ? `后续普通对话携带${useTaskMemory ? '目标和有效记忆' : '目标'}。使用云端模型时需允许携带这些内容。`
+              : '设置目标后，可在后续普通对话中持续使用。'}</small>
+          </div>
+          </details>
           <TextArea
             ref={composerRef}
             value={inputValue}
@@ -753,31 +873,16 @@ const ChatInterface = ({ isConnected }) => {
             onPaste={handleImagePaste}
             onDrop={handleImageDrop}
             onDragOver={(event) => event.preventDefault()}
-            placeholder="输入问题，或拖入 / Ctrl+V 粘贴图片…"
+            placeholder="直接说你想做什么，例如：帮我做一个学生成绩管理系统；也可以继续提问…"
             autoSize={{ minRows: 2, maxRows: 5 }}
             disabled={!isConnected || loading || scanMode || ocrLoading}
           />
           <div className="workspace-composer__footer">
             <span>Enter 发送 · Shift + Enter 换行</span>
-            <Upload multiple accept="image/png,image/jpeg,image/webp,image/bmp" showUploadList={false} beforeUpload={(file) => attachImage(file, { runOcr: true })} disabled={!isConnected || loading || ocrLoading}>
-              <Button icon={<PaperClipOutlined />} loading={ocrLoading}>图片识别 / Ctrl+V 粘贴</Button>
+            <Upload multiple accept="image/png,image/jpeg,image/webp,image/bmp" showUploadList={false} beforeUpload={(file) => attachImage(file)} disabled={!isConnected || loading || ocrLoading}>
+              <Button icon={<PaperClipOutlined />} loading={ocrLoading} title="也可以 Ctrl+V 粘贴图片">图片</Button>
             </Upload>
-            <Select
-              value={ocrLanguages}
-              onChange={setOcrLanguages}
-              disabled={!isConnected || loading || ocrLoading}
-              style={{ width: 148 }}
-              options={[
-                { value: 'chi_sim+eng', label: '简中 + 英文' },
-                { value: 'chi_tra+eng', label: '繁中 + 英文' },
-                { value: 'jpn+eng', label: '日文 + 英文' },
-                { value: 'kor+eng', label: '韩文 + 英文' },
-                { value: 'fra+deu+spa+eng', label: '欧洲语种' },
-                { value: 'rus+eng', label: '俄文 + 英文' },
-                { value: 'ara+eng', label: '阿拉伯文 + 英文' },
-                { value: 'chi_sim+chi_tra+eng+jpn+kor', label: '东亚多语言' },
-              ]}
-            />
+            <small>图片作为附件交给支持视觉的模型；本地 OCR 待开放</small>
             <Button
               type="primary"
               icon={<SendOutlined />}
@@ -790,50 +895,34 @@ const ChatInterface = ({ isConnected }) => {
           </div>
           {!isConnected && <Text type="danger">后端服务未连接，请先启动后端服务</Text>}
         </footer>
-        {attachments.length > 0 && <div className="workspace-composer__attachments">{attachments.map((attachment) => <div key={attachment.attachment_id} className="workspace-composer__attachment"><img src={attachment.previewUrl} alt={attachment.name} /><div><span>{attachment.name} · {attachment.input_mode === 'vision' ? '原图将交给支持视觉能力的当前模型' : attachment.ocr_status === 'completed' ? `已识别 ${attachment.ocr_text?.length || 0} 个字符` : '尚未识别文字'}</span>{attachment.input_mode === 'ocr' && <TextArea value={attachment.ocr_text || ''} onChange={(event) => updateAttachmentText(attachment.attachment_id, event.target.value)} placeholder="可在此修正或补充图片识别文字…" autoSize={{ minRows: 2, maxRows: 5}} />}</div><Button type="link" danger size="small" onClick={() => removeAttachment(attachment.attachment_id)}>移除</Button></div>)}</div>}
+        {attachments.length > 0 && <div className="workspace-composer__attachments">{attachments.map((attachment) => <div key={attachment.attachment_id} className="workspace-composer__attachment"><img src={attachment.previewUrl} alt={attachment.name} /><div><span>{attachment.name} · {attachment.input_mode === 'vision' ? '原图将交给支持视觉能力的当前模型' : attachment.ocr_status === 'completed' ? `已识别 ${attachment.ocr_text?.length || 0} 个字符` : '尚未识别文字'}</span>{attachment.input_mode === 'ocr' && <TextArea value={attachment.ocr_text || ''} onChange={(event) => updateAttachmentText(attachment.attachment_id, event.target.value)} placeholder="可在此修正或补充添加图片文字…" autoSize={{ minRows: 2, maxRows: 5}} />}</div><Button type="link" danger size="small" onClick={() => removeAttachment(attachment.attachment_id)}>移除</Button></div>)}</div>}
       </section>
+      <CodingTaskPanel key={conversationIdRef.current} conversationId={conversationIdRef.current} seed={codingSeed}
+        isConnected={isConnected} visible={codingOpen} onSnapshot={setCodingSnapshot} onClose={() => setCodingOpen(false)} />
       <Modal
-        title={preparedWorkflow ? `确认工作流：${preparedWorkflow.title}` : '创建受控工作流'}
-        open={workflowOpen}
-        onCancel={() => { setWorkflowOpen(false); setPreparedWorkflow(null); }}
-        onOk={preparedWorkflow ? confirmPreparedWorkflow : prepareWorkflow}
-        confirmLoading={workflowLoading}
-        okText={preparedWorkflow ? '确认并启动' : '生成执行计划'}
-        width={620}
+        title="本次回答的上下文来源"
+        open={Boolean(contextDetail)}
+        onCancel={() => setContextDetail(null)}
+        footer={contextDetail?.status === 'deleted' ? <Button onClick={() => setContextDetail(null)}>关闭</Button> : <>
+          <Button onClick={() => setContextDetail(null)}>关闭</Button>
+          <Popconfirm title="只删除编译后的上下文正文，任务锚点和原始记忆保持不变。" onConfirm={deleteCompiledContext}>
+            <Button danger>删除上下文正文</Button>
+          </Popconfirm>
+        </>}
+        width={650}
       >
-        {!preparedWorkflow ? (
-          <div className="workspace-workflow-dialog">
-            <p>工作流会先生成受控计划，再由你确认执行。它不会自动输入密码、验证码或付款信息。</p>
-            <div className="workspace-workflow-dialog__templates">
-              {workflowTemplates.map((template) => (
-                <button
-                  type="button"
-                  key={template.template_id}
-                  className={selectedWorkflowId === template.template_id ? 'is-selected' : ''}
-                  onClick={() => setSelectedWorkflowId(template.template_id)}
-                >
-                  <strong>{template.title}</strong>
-                  <small>{template.description}</small>
-                </button>
-              ))}
-            </div>
-            {selectedWorkflowId === 'create_authorized_folder' ? <>
-              <label>文件夹名称<Input value={workflowInputs.folder_name} onChange={(event) => setWorkflowInputs((previous) => ({ ...previous, folder_name: event.target.value }))} placeholder="例如：项目资料" /></label>
-              <label>授权目录内的父路径（可选）<Input value={workflowInputs.parent_path} onChange={(event) => setWorkflowInputs((previous) => ({ ...previous, parent_path: event.target.value }))} placeholder="留空表示直接创建在本次授权根目录" /></label>
-              <p className="workspace-workflow-dialog__notice">需要先在右侧“授权文件操作”中选择目录；此工作流不会覆盖已有文件夹。</p>
-            </> : <label>软件名称<Input value={workflowInputs.app_name} onChange={(event) => setWorkflowInputs((previous) => ({ ...previous, app_name: event.target.value }))} placeholder="例如：notepad、VS Code、网易云音乐" /></label>}
-            {selectedWorkflowId === 'guided_gui_action' && <label>目标窗口名称<Input value={workflowInputs.window} onChange={(event) => setWorkflowInputs((previous) => ({ ...previous, window: event.target.value }))} placeholder="例如：网易云音乐" /></label>}
-            {selectedWorkflowId === 'react_login_project' && <p className="workspace-workflow-dialog__notice">该模板正在完善项目文件写入与二次确认流程，当前不会直接执行。</p>}
-          </div>
-        ) : (
-          <div className="workspace-workflow-dialog workspace-workflow-dialog__confirm">
-            <p>{preparedWorkflow.description}</p>
-            <p>以下动作已由后端白名单校验。确认后会立即启动，并写入自动化记录与安全审计。</p>
-            <ol>
-              {(preparedWorkflow.actions || []).map((action, index) => <li key={`${action.type}-${index}`}>{action.type === 'create_folder' ? `创建文件夹：${action.parent_path || '授权根目录'} / ${action.name}` : action.type === 'launch_app' ? `启动软件：${action.app_name}` : action.type === 'gui_focus' ? `聚焦窗口：${action.window}` : action.type === 'wait' ? `等待 ${action.seconds} 秒` : action.type}</li>)}
-            </ol>
-          </div>
-        )}
+        {contextDetail && <div className="workspace-context-detail">
+          <Descriptions bordered size="small" column={1}>
+            <Descriptions.Item label="Context ID">{contextDetail.context_id}</Descriptions.Item>
+            <Descriptions.Item label="任务">{contextDetail.task_id}</Descriptions.Item>
+            <Descriptions.Item label="状态"><Tag color={contextDetail.status === 'available' ? 'green' : 'default'}>{contextDetail.status}</Tag></Descriptions.Item>
+            <Descriptions.Item label="保留至">{new Date(contextDetail.expires_at).toLocaleString()}</Descriptions.Item>
+            <Descriptions.Item label="内容哈希">{contextDetail.content_hash}</Descriptions.Item>
+          </Descriptions>
+          <h4>来源清单</h4>
+          <List size="small" dataSource={contextDetail.source_manifest || []} renderItem={(source) => <List.Item><Tag>{source.source_type}</Tag><code>{source.source_id}</code><span>v{source.version}</span>{source.confidence != null && <small>置信度 {Number(source.confidence).toFixed(2)}</small>}</List.Item>} />
+          <p>来源内容只用于回答，不会跳过工具审批、扩大资源范围或改变安全策略。</p>
+        </div>}
       </Modal>
       <Drawer
         title="工作自动化任务"
@@ -842,11 +931,12 @@ const ChatInterface = ({ isConnected }) => {
         width={760}
         styles={{ body: { padding: 24, background: '#f0f2f5' } }}
       >
-        <AutomationDashboard />
+        <AutomationDashboard autoRefresh={false} />
       </Drawer>
       <Drawer title="本机历史会话" open={conversationHistoryOpen} onClose={() => setConversationHistoryOpen(false)} width={420}>
-        <List dataSource={conversations} locale={{ emptyText: '暂无本机历史会话' }} renderItem={(conversation) => <List.Item actions={[<Button key="open" type="link" onClick={() => selectConversation(conversation.conversation_id)}>打开</Button>]}><List.Item.Meta title={conversation.conversation_id === conversationIdRef.current ? '当前会话' : '历史会话'} description={`${conversation.message_count} 条交互 · ${new Date(conversation.last_message_at).toLocaleString()}`} /></List.Item>} />
+        <List dataSource={conversations} locale={{ emptyText: '暂无本机历史会话' }} renderItem={(conversation) => <List.Item actions={[<Button key="open" type="link" onClick={() => selectConversation(conversation.conversation_id)}>打开</Button>, <Button key="delete" danger type="link" disabled={loading || dialogueInFlight.current} onClick={() => deleteConversation(conversation)}>删除</Button>]}><List.Item.Meta title={conversation.conversation_id === conversationIdRef.current ? '当前会话' : '历史会话'} description={`${conversation.message_count} 条交互 · ${new Date(conversation.last_message_at).toLocaleString()}`} /></List.Item>} />
       </Drawer>
+      <NetworkSearchPanel open={networkOpen} onClose={() => setNetworkOpen(false)} initialQuery={networkQuery} onPermissionChange={setNetworkGranted} />
       <Drawer title="本次会话权限中心" open={permissionStatusOpen} onClose={() => setPermissionStatusOpen(false)} width={440}>
         <p>以下授权只作用于当前浏览器页面；{permissionStatus?.expires || '关闭或刷新页面后自动失效'}。</p>
         <Descriptions bordered column={1} size="small">
@@ -857,33 +947,14 @@ const ChatInterface = ({ isConnected }) => {
         </Descriptions>
       </Drawer>
       <Modal
-        title="授权本次会话的文件操作"
+        title="授权本次会话的目录读取"
         open={permissionOpen}
         onCancel={() => setPermissionOpen(false)}
         onOk={grantFilePermission}
         okText="授权"
       >
-        <p>关闭或刷新页面后需重新授权。仅允许在当前用户目录内操作。</p>
+        <p>此处只授予目录读取权限；文件修改必须另行创建并审批 V2 任务。后端重启后需重新授权。</p>
         <Input value={fileRoot} onChange={(event) => setFileRoot(event.target.value)} placeholder="例如 C:\\Users\\hegua\\Desktop" />
-      </Modal>
-      <Modal title="确认删除" open={Boolean(pendingDeletePath)} onCancel={() => setPendingDeletePath('')} onOk={confirmDeletion} okText="确认删除" okButtonProps={{ danger: true }}>
-        <p>此操作会永久删除以下内容，无法恢复：</p>
-        <Text strong>{pendingDeletePath}</Text>
-      </Modal>
-      <Modal title="仅本次允许启动" open={Boolean(pendingAppPath)} onCancel={() => setPendingAppPath('')} onOk={allowApplicationOnce} okText="允许并启动">
-        <p>该程序不在默认白名单中。本次会话结束后授权自动失效：</p><Text strong>{pendingAppPath}</Text>
-      </Modal>
-      <Modal title="确认界面自动化操作" open={Boolean(pendingGuiPlan)} onCancel={() => setPendingGuiPlan(null)} onOk={allowGuiActionOnce} okText="确认执行">
-        {pendingGuiPlan && <><p>请确认目标窗口和控件正确。密码、验证码不会被自动输入。</p><Text>窗口：{pendingGuiPlan.window}</Text><br /><Text>操作：{pendingGuiPlan.action === 'click' ? '点击' : pendingGuiPlan.action === 'type' ? '输入文本' : '聚焦窗口'}</Text>{pendingGuiPlan.control && <><br /><Text>控件：{pendingGuiPlan.control}</Text></>}{pendingGuiPlan.text && <><br /><Text>输入：{pendingGuiPlan.text}</Text></>}</>}
-      </Modal>
-      <Modal title="确认在网易云搜索" open={Boolean(pendingMusicSearch)} onCancel={() => { musicSearchSubmittingRef.current = false; setPendingMusicSearch(null); }} onOk={confirmMusicSearch} confirmLoading={musicLoading} okText="确认搜索">
-        <p>系统将只在已登录的网易云音乐客户端中搜索以下关键词，并读取当前结果页最多五项可见名称：</p>
-        <Text strong>{pendingMusicSearch?.query}</Text>
-        <p style={{ marginTop: 12 }}>不会读取账号信息、密码、Cookie 或付款信息。</p>
-      </Modal>
-      <Modal title="选择要播放的网易云版本" open={musicCandidates.length > 0} onCancel={() => setMusicCandidates([])} footer={null}>
-        <p>请确认要播放的版本。候选项来自当前网易云搜索结果页的可见文字。</p>
-        <List dataSource={musicCandidates} renderItem={(candidate) => <List.Item actions={[<Button key="play" type="primary" loading={musicLoading} onClick={() => playMusicCandidate(candidate)}>播放此版本</Button>]}><List.Item.Meta title={`${candidate.index}. ${candidate.title}`} /></List.Item>} />
       </Modal>
     </div>
   );

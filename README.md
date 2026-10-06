@@ -1,244 +1,66 @@
-# 超控项目 (Chao-Kong)
+# 星枢智控 · 独立 V2 Agent 平台
 
-一个本地化、前后端分离的智能助手系统，专门为Windows系统设计。
+面向 Windows 的本地前后端项目：React/Vite、FastAPI、SQLite。业务接口由本项目自行提供，不依赖旧项目服务，不将 V2 请求转发给 V1。
 
-## 项目概述
+## 当前能力与边界
 
-超控项目是一个基于AI的智能助手系统，能够帮助用户完成Windows系统操作、应用程序控制、文件管理等功能。项目采用前后端分离架构，具有完整的安全沙箱机制。
+- 对话、图片附件、历史会话删除、对话锚点及受控上下文。
+- 网页/Python 编程副本、固定范围确认、受限预览或隔离测试、有限修复、差异审阅和单独确认保存。
+- 任务草案、精确审批、Worker 执行、验证与结果验收；取消、恢复和审计。
+- 软件资产登记、白名单管理与受控启动；文件授权浏览、预览、下载。
+- 公开新闻搜索：独立 V2 联网授权、关键词确认、固定搜索源、到期/撤销和真实工具记录。
+- 资源中心/自动化记录聚合、系统运行状态、安全事件与操作审计。
 
-## 功能特性
+**有界 Agent，不是任意代码执行器。** 网页 iframe 不是操作系统沙箱；Python 采用已配置并通过预检的原生 LPAC/Job Object Runner。任务测试通过不等于用户已经验收。网络搜索授权不会给编程 Runner 开放联网。
 
-### 🎯 核心功能
-- **智能对话**: 基于AI的自然语言交互
-- **系统自动化**: Windows应用程序控制和系统操作
-- **文件管理**: 安全的文件操作和系统监控
-- **安全沙箱**: 进程隔离和权限控制
-- **实时监控**: 系统状态和性能监控
+文件页写操作、全量备份/清理、可视化编排、专门 OCR、系统防护采集及抓包仍有独立 V2 迁移缺口，不能将暂时禁用视作迁移完成。详见 [P0 接口审计与验收进度](docs/contracts/p0-independent-v2-progress.md)。
 
-### 🔧 技术栈
-- **后端**: FastAPI + Python + SQLite
-- **前端**: React + Ant Design
-- **AI引擎**: 本地大语言模型推理
-- **自动化**: pywinauto + Windows API
-- **安全**: 进程隔离 + 命令白名单
+## 启动
 
-## 快速开始
+建议使用本项目已经验证的 Python 3.12 与 Node.js 20.19+ 环境。先在项目根目录创建虚拟环境并安装 `backend/requirements-runtime.txt`，在 frontend 中安装锁定依赖。
 
-### 环境要求
-- Python 3.8+
-- Node.js 16+
-- Windows 10/11
+后端（从项目根目录）：
 
-### 安装步骤
-
-1. **克隆项目**
-```bash
-git clone <repository-url>
-cd 超控项目
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn main:app --app-dir backend --host 127.0.0.1 --port 32684
 ```
 
-2. **安装后端依赖**
-```bash
-cd backend
-pip install -r requirements.txt
-```
+前端（另开终端）：
 
-3. **安装前端依赖**
-```bash
-cd ../frontend
-npm install
-```
-
-4. **启动后端服务**
-```bash
-cd backend
-python main.py
-```
-服务将在 http://localhost:32684启动
-
-5. **启动前端应用**
-```bash
+```powershell
 cd frontend
-npm start
-```
-应用将在 http://localhost:3000 启动
-
-### 测试运行
-```bash
-# 在后端目录运行测试脚本
-cd backend
-.venv\Scripts\python.exe main.py
+npm.cmd run dev
 ```
 
-## 项目结构
+开发脚本已包含打开浏览器的参数，无需再次追加 `--open`。若提示 3000 已占用，请先确认已有前端是否仍在运行，不要重复启动。生产预览使用 `npm.cmd start`（会先构建）。
 
-```
-超控项目/
-├── backend/                 # 后端服务
-│   ├── config.py           # 配置管理
-│   ├── main.py             # 主程序入口
-│   ├── run.py              # 测试启动脚本
-│   ├── database/           # 数据访问层
-│   ├── models/             # AI引擎模块
-│   ├── services/           # 业务服务层
-│   └── requirements.txt    # Python依赖
-├── frontend/               # 前端应用
-│   ├── src/
-│   │   ├── App.js          # 主应用组件
-│   │   ├── components/     # 前端组件
-│   │   └── App.css         # 样式文件
-│   └── package.json        # Node.js依赖
-└── docs/                   # 设计文档
-    ├── 核心架构设计.md
-    ├── API接口设计.md
-    ├── 安全沙箱设计.md
-    └── ...
-```
+## 接口与安全
 
-## API接口
+- 健康检查：`GET /health`。
+- 前端从 `GET /api/v2/auth/bootstrap` 获取内存控制会话；敏感接口需本机令牌和会话头，不应把令牌写入 URL 或本地存储。
+- 对话：`POST /api/v2/chat/completions`。
+- 受控任务：`/api/v2/action-dialogue/*`、`/api/v2/tasks/*`。
+- 编程：`/api/v2/coding/*`。
+- 活动聚合：`GET /api/v2/activity`。
+- 公开搜索权限：`/api/v2/permissions/network_search` 及 `/grant`、`/revoke`。
+- 公开搜索：`POST /api/v2/network/search`。
+- 完整接口以 [路由基线](docs/baselines/api_routes.json) 与 [显式路由策略](backend/api/v2/route_policy.py) 为准。
 
-### 基础接口
-- `GET /` - 根路径健康检查
-- `GET /health` - 服务状态检查
+V1 URL 已退役；这不意味着原有产品能力应该删除。能力迁移必须补齐独立服务、确认和验证。模型输出不是授权，平台不开放通用任意命令接口，也不应开放到 `0.0.0.0`。
 
-### AI对话接口
-- `POST /api/v1/chat/completions` - AI对话生成
+## 开发与验证
 
-### 系统操作接口
-- `POST /api/v1/commands/execute` - 执行系统命令
-- `POST /api/v1/applications/launch` - 启动应用程序
-- `GET /api/v1/system/status` - 获取系统状态
-
-### 用户管理接口
-- `GET /api/v1/user/preferences` - 获取用户偏好
-- `PUT /api/v1/user/preferences` - 更新用户偏好
-
-## 使用示例
-
-### 1. 智能对话
-```json
-POST /api/v1/chat/completions
-{
-  "messages": [
-    {"role": "user", "content": "帮我打开记事本"}
-  ],
-  "session_id": "test_session"
-}
+```powershell
+cd frontend
+npm.cmd test
+npm.cmd run build
+cd ../backend
+../.venv/Scripts/python.exe tools/generate_contract_baselines.py --check
 ```
 
-### 2. 执行命令
-```json
-POST /api/v1/commands/execute
-{
-  "command": "echo Hello World",
-  "timeout": 30
-}
-```
-
-### 3. 启动应用
-```json
-POST /api/v1/applications/launch
-{
-  "app_path": "notepad.exe",
-  "arguments": []
-}
-```
-
-## 安全特性
-
-### 命令白名单
-系统内置了安全的命令白名单机制，只允许执行预定义的命令：
-- `notepad.exe`, `calc.exe`, `mspaint.exe`
-- `explorer.exe`, `cmd.exe`, `powershell.exe`
-- 系统内置命令：`echo`, `dir`, `cd` 等
-
-### 文件安全
-- 文件扩展名过滤
-- 文件大小限制
-- 系统路径保护
-
-### 审计日志
-所有操作都会被记录到审计日志中，便于安全监控和问题排查。
-
-## 配置说明
-
-### 后端配置
-在 `backend/config.py` 中可以修改以下配置：
-
-```python
-# 服务配置
-host = "0.0.0.0"
-port = 32684
-debug = True
-
-# AI配置
-default_model_path = "./data/models/llama-2-7b-chat"
-max_tokens = 1000
-temperature = 0.7
-
-# 安全配置
-sandbox_enabled = True
-allowed_commands = ["notepad.exe", "calc.exe", ...]
-max_file_upload_size = 10485760  # 10MB
-```
-
-### 前端配置
-前端配置在 `frontend/package.json` 和组件中管理。
-
-## 开发指南
-
-### 添加新的AI意图
-1. 在 `backend/models/ai_engine.py` 中扩展意图识别逻辑
-2. 添加对应的响应生成方法
-3. 更新前端快速操作按钮
-
-### 添加新的系统操作
-1. 在 `backend/services/windows_automation.py` 中实现新功能
-2. 在安全沙箱中添加相应的安全检查
-3. 创建对应的API接口
-
-### 自定义前端组件
-1. 在 `frontend/src/components/` 中创建新组件
-2. 在 `App.js` 中注册新组件
-3. 更新路由和菜单配置
-
-## 故障排除
-
-### 常见问题
-
-1. **后端服务无法启动**
-   - 检查Python依赖是否安装完整
-   - 确认端口32684未被占用
-   - 查看日志文件 `logs/app.log`
-
-2. **前端无法连接后端**
-   - 确认后端服务正在运行
-   - 检查CORS配置
-   - 验证网络连接
-
-3. **命令执行失败**
-   - 检查命令是否在白名单中
-   - 确认文件路径和权限
-   - 查看安全审计日志
-
-### 日志查看
-- 后端日志: `logs/app.log`
-- 安全审计: 数据库中的 `audit_logs` 表
-- 前端日志: 浏览器开发者工具
+真实 HTTP、Worker 和 LPAC 的测试步骤及尚未完成的页面验收见 [P0 进度](docs/contracts/p0-independent-v2-progress.md)。构建或单元测试通过不能代替完整 UI 验收，也不能保证外部模型/网络服务一定可用。
 
 ## 许可证
 
-本项目采用 CC0 1.0 Universal 许可证。
-
-## 贡献指南
-
-欢迎提交Issue和Pull Request来改进这个项目。
-
-## 联系方式
-
-如有问题或建议，请通过以下方式联系：
-- 项目Issue: [GitHub Issues]
-- 邮箱: [项目维护者邮箱]
-
----
+沿用项目既有 CC0 1.0 Universal 许可证。
 

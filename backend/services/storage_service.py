@@ -1,4 +1,8 @@
-"""Local retention, cleanup, statistics, and backup operations."""
+"""本地数据保留、清理、统计和备份服务。
+
+本模块只处理存储策略和文件生命周期，不接触 HTTP 请求对象；删除动作必须
+使用经过校验的固定目录，并由路由层完成用户确认和错误映射。
+"""
 
 import logging
 import time
@@ -18,7 +22,7 @@ DEFAULT_STORAGE_POLICY = {
 
 
 class StorageService:
-    """Own storage policy logic without depending on FastAPI or main.py."""
+    """封装存储策略逻辑，不依赖 FastAPI 或 ``main.py``。"""
 
     def __init__(
         self,

@@ -1,5 +1,10 @@
-"""Confirmed GUI actions and local NetEase Music interaction helpers."""
+"""已确认 GUI 操作与本地网易云音乐交互服务。
 
+本模块实现具体交互，但不自行产生授权；调用方必须先消费一次性确认状态。
+自动化历史仅记录操作类型、目标和结果，不记录用户聊天正文或敏感输入。
+"""
+
+from runtime.execution_policy import deny_legacy_action
 import json
 from pathlib import Path
 import re
@@ -33,6 +38,8 @@ def create_interaction_services(
     psutil: Any,
     logger: Any,
 ) -> SimpleNamespace:
+    """装配 GUI、应用和音乐交互函数，供路由以稳定接口调用。"""
+
     data_access = _ProviderProxy(data_access_provider)
     windows_automation = _ProviderProxy(windows_automation_provider)
 
@@ -71,6 +78,7 @@ def create_interaction_services(
             logger.warning("无法保存聊天自动化历史", exc_info=True)
 
 
+    @deny_legacy_action
     def request_gui_automation(session_id: str, message: str) -> Optional[str]:
         """Parse a small, explicit GUI command grammar and require confirmation before execution."""
         click_match = re.search(r"在[「\"']?(.+?)[」\"']?中点击[「\"']?(.+?)[」\"']?$", message.strip())
@@ -90,6 +98,7 @@ def create_interaction_services(
         return "__GUI_CONFIRM__:" + json.dumps(plan, ensure_ascii=False)
 
 
+    @deny_legacy_action
     def request_netease_music_search(session_id: str, message: str) -> Optional[str]:
         """Create a short-lived confirmation for an explicit NetEase music search."""
         text = message.strip()
@@ -212,6 +221,7 @@ def create_interaction_services(
             self.stage = stage
 
 
+    @deny_legacy_action
     def search_netease_music(query: str) -> List[Dict[str, str]]:
         """Search a user-confirmed query in the existing client without reading account data."""
         from pywinauto.keyboard import send_keys
@@ -246,6 +256,7 @@ def create_interaction_services(
         return candidates
 
 
+    @deny_legacy_action
     def play_netease_candidate(title: str) -> None:
         """Double-click the user-selected visible result; no coordinates or hidden controls are used."""
         window = _ensure_netease_music_window()
@@ -283,6 +294,7 @@ def create_interaction_services(
             logger.warning("无法保存网易云自动化历史", exc_info=True)
 
 
+    @deny_legacy_action
     def execute_confirmed_gui_action(plan: Dict[str, str]) -> Dict[str, Any]:
         """Execute one confirmed UIA action. No coordinates, passwords or arbitrary scripts are accepted."""
         window_title = plan.get("window", "").strip()

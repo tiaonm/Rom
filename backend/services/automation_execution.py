@@ -1,5 +1,10 @@
-"""Validation and execution of confirmed automation plans."""
+"""已确认自动化计划的验证与执行服务。
 
+计划只允许组合受控动作，不接受任意脚本、密码或坐标点击；准备与执行分离，
+确保前端确认的是规范化后的精确计划，而不是模型后来重新生成的内容。
+"""
+
+from runtime.execution_policy import deny_legacy_action
 import asyncio
 from pathlib import Path
 from types import SimpleNamespace
@@ -34,6 +39,8 @@ def create_automation_execution_services(
     resolve_persistently_allowed_application: Callable[[str], str],
     execute_confirmed_gui_action: Callable[[Dict[str, str]], Dict[str, Any]],
 ) -> SimpleNamespace:
+    """装配计划校验与执行函数，并显式注入授权和应用解析依赖。"""
+
     windows_automation = _ProviderProxy(windows_automation_provider)
     security_sandbox = _ProviderProxy(security_sandbox_provider)
     get_authorized_file_target = file_policy.authorized_target
@@ -99,6 +106,7 @@ def create_automation_execution_services(
         return normalized
 
 
+    @deny_legacy_action
     def execute_planned_action(action: Dict[str, Any]) -> Dict[str, Any]:
         """执行一个已经确认且规范化的计划步骤，并返回可展示的结果。"""
         action_type = action["type"]
@@ -148,6 +156,7 @@ def create_automation_execution_services(
         return {"status": "failed", "message": result.get("error", "界面步骤失败")}
 
 
+    @deny_legacy_action
     async def execute_confirmed_plan(task_id: int, actions: List[Dict[str, Any]]) -> tuple[str, List[Dict[str, Any]], float]:
         """Run a confirmed workflow while allowing pause/cancel between safe steps."""
         started_at = time.perf_counter()

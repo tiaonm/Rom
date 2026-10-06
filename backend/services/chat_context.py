@@ -1,10 +1,16 @@
-"""Chat execution reporting, model settings, and local knowledge context."""
+"""聊天执行报告、模型设置和本地知识上下文服务。
+
+这里负责组装展示给模型或用户的上下文，不负责批准模型建议的本地操作。
+数据访问通过 provider 延迟取得，避免模块导入阶段访问数据库。
+"""
 
 from typing import Any, Callable, Dict, List, Optional
 import urllib.parse
 
 
 class ChatContextService:
+    """集中构建聊天上下文，避免路由直接拼接数据库与模型配置。"""
+
     def __init__(self, data_access_provider: Callable[[], Any], settings: Any) -> None:
         self.data_access_provider = data_access_provider
         self.settings = settings
@@ -69,10 +75,24 @@ class ChatContextService:
         parsed = urllib.parse.urlparse(base_url)
         if parsed.scheme not in {"http", "https"} or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
             raise ValueError("本地模型地址只能是本机 localhost/127.0.0.1 地址")
+        model = str(saved.get("aiModel") or self.settings.deepseek.model).strip()
+        if not model:
+            model_status = "missing_model"
+            model_message = "尚未选择模型"
+        elif provider == "deepseek" and not self.settings.deepseek.api_key:
+            model_status = "missing_credentials"
+            model_message = "未配置 DeepSeek API 密钥；请在 backend/.env 配置后重启后端"
+        else:
+            # Ollama 的本机服务状态在真正发起请求时确认，避免能力探测阻塞页面。
+            model_status = "configured"
+            model_message = "模型配置已就绪；实际可用性将在调用时确认"
         return {
             "provider": provider,
-            "model": str(saved.get("aiModel") or self.settings.deepseek.model).strip(),
+            "model": model,
             "ollama_base_url": base_url,
+            "model_status": model_status,
+            "model_configured": model_status == "configured",
+            "model_message": model_message,
         }
 
     def build_local_knowledge_context(self, query: str) -> tuple[str, List[Dict[str, Any]]]:

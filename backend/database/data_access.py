@@ -8,6 +8,7 @@
 import logging
 import os
 import re
+import threading
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional, Any, Generator
@@ -23,6 +24,14 @@ logger = logging.getLogger(__name__)
 
 # SQLAlchemy基础类
 Base = declarative_base()
+_chat_history_lock = threading.RLock()
+
+
+class DeletedChatConversation(Base):
+    """Content-free tombstone prevents late model replies recreating deleted chats."""
+    __tablename__ = 'deleted_chat_conversations'
+    conversation_id = Column(String(96), primary_key=True)
+    deleted_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
 
 class Interaction(Base):
@@ -260,7 +269,9 @@ class DataAccess:
     def save_interaction(self, interaction_data: Dict) -> int:
         """保存用户交互记录"""
         try:
-            with self.create_session() as session:
+            with _chat_history_lock, self.create_session() as session:
+                if session.get(DeletedChatConversation, interaction_data.get('session_id')):
+                    return 0
                 interaction = Interaction(
                     session_id=interaction_data.get("session_id"),
                     user_input=interaction_data.get("user_input"),
@@ -513,12 +524,15 @@ class DataAccess:
                 "created_at": self._utc_isoformat(history.created_at),
             }
 
-    def get_automation_history(self, task_id: int = None) -> List[Dict]:
+    def get_automation_history(self, task_id: int = None, limit: int = None) -> List[Dict]:
         with self.create_session() as session:
             query = session.query(AutomationHistoryRecord)
             if task_id is not None:
                 query = query.filter(AutomationHistoryRecord.task_id == task_id)
-            records = query.order_by(AutomationHistoryRecord.history_id.desc()).all()
+            query = query.order_by(AutomationHistoryRecord.history_id.desc())
+            if limit is not None:
+                query = query.limit(max(1, min(limit, 200)))
+            records = query.all()
             return [{
                 "history_id": record.history_id, "task_id": record.task_id,
                 "task_name": record.task_name, "status": record.status,
@@ -634,7 +648,7 @@ class DataAccess:
             logger.error(f"保存审计日志失败: {e}")
             return False
 
-    def get_audit_logs(self, limit: int = 100, days: Optional[int] = None) -> List[Dict]:
+    def get_audit_logs(self, limit: int = 100, days: Optional[int] = None, *, strict: bool = False) -> List[Dict]:
         """Return recent persistent audit events for the security dashboard."""
         try:
             with self.create_session() as session:
@@ -654,6 +668,8 @@ class DataAccess:
                 } for record in records]
         except Exception as e:
             logger.error(f"获取审计日志失败: {e}")
+            if strict:
+                raise
             return []
 
     def list_chat_conversations(self, limit: int = 30) -> List[Dict]:
@@ -669,6 +685,26 @@ class DataAccess:
         except Exception as exc:
             logger.error("读取聊天会话列表失败: %s", exc)
             return []
+
+    def delete_chat_conversation(self, conversation_id: str) -> Dict:
+        if not re.fullmatch(r'chat-[A-Za-z0-9_-]{8,80}', conversation_id):
+            raise ValueError('invalid conversation id')
+        with _chat_history_lock, self.create_session() as session:
+            count = session.query(Interaction).filter(Interaction.session_id == conversation_id).delete(synchronize_session=False)
+            # startswith(autoescape=True) prevents '_' in IDs becoming SQL wildcards.
+            candidates = session.query(TrainingData.data_id).filter(
+                TrainingData.data_type == 'conversation',
+                TrainingData.data_id.startswith('data_' + conversation_id + '_', autoescape=True)
+            ).all()
+            exact = re.compile(re.escape('data_' + conversation_id + '_') + r'\d+(?:\.\d+)?')
+            ids = [row.data_id for row in candidates if exact.fullmatch(row.data_id)]
+            training_count = 0
+            for index in range(0, len(ids), 500):
+                training_count += session.query(TrainingData).filter(
+                    TrainingData.data_id.in_(ids[index:index + 500])).delete(synchronize_session=False)
+            if not session.get(DeletedChatConversation, conversation_id):
+                session.add(DeletedChatConversation(conversation_id=conversation_id))
+            return {'deleted_interactions': count, 'deleted_training_copies': training_count}
 
     @staticmethod
     def _security_event_to_dict(record: SecurityEventRecord) -> Dict[str, Any]:

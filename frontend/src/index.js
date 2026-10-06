@@ -7,12 +7,15 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App'; // 导入App组件
 import './App.css'; // 导入样式文件
+import contract from '../../docs/baselines/api_routes.json';
+import { isPublishedRequest, withControlSession } from './utils/apiContract.mjs';
 
 // 后端进程会在每次启动时签发新的内存令牌。令牌不写入 localStorage、
 // sessionStorage 或日志，浏览器刷新/后端重启后会自动重新获取。
 // 这里统一为“会改变本机状态”的 API 添加请求头，避免每个功能组件分别
 // 保存安全凭据，也避免将令牌放入 URL。
-const BACKEND_ORIGIN_PATTERN = /^http:\/\/(localhost|127\.0\.0\.1):32684\/api\/v1\//i;
+// 所有 V2 接口共享同一本地内存控制会话。
+const BACKEND_ORIGIN_PATTERN = /^http:\/\/(localhost|127\.0\.0\.1):32684\/api\/v2\//i;
 const originalFetch = window.fetch.bind(window);
 let localControlToken = null;
 let localControlSessionId = null;
@@ -25,7 +28,7 @@ function isBackendApi(input) {
 
 function isBootstrapApi(input) {
   const url = typeof input === 'string' ? input : input?.url;
-  return typeof url === 'string' && /\/api\/v1\/auth\/bootstrap(?:[?#]|$)/i.test(url);
+  return typeof url === 'string' && /\/api\/v2\/auth\/bootstrap(?:[?#]|$)/i.test(url);
 }
 
 async function getLocalControlToken(forceRefresh = false) {
@@ -40,8 +43,8 @@ async function getLocalControlToken(forceRefresh = false) {
     // Windows/WebView2 may occasionally resolve localhost through IPv6 while
     // the local backend listens on IPv4. Retry the same loopback service by
     // its explicit IPv4 address before reporting a control-session failure.
-    tokenRequest = originalFetch('http://localhost:32684/api/v1/auth/bootstrap', bootstrapOptions)
-      .catch(() => originalFetch('http://127.0.0.1:32684/api/v1/auth/bootstrap', bootstrapOptions))
+    tokenRequest = originalFetch('http://localhost:32684/api/v2/auth/bootstrap', bootstrapOptions)
+      .catch(() => originalFetch('http://127.0.0.1:32684/api/v2/auth/bootstrap', bootstrapOptions))
       .then(async (response) => {
         if (!response.ok) throw new Error('本地控制会话初始化失败');
         const payload = await response.json();
@@ -68,6 +71,11 @@ window.__ASTRA_GET_LOCAL_CONTROL_HEADERS__ = async () => {
   };
 };
 
+// Rebind only the local-control session parameter, never task IDs or approval data.
+function bindCurrentSessionToUrl(input) {
+  return withControlSession(input, localControlSessionId);
+}
+
 function bindCurrentSessionToBody(body) {
   if (!body || !localControlSessionId) return body;
   if (body instanceof FormData) {
@@ -89,12 +97,16 @@ function bindCurrentSessionToBody(body) {
 
 window.fetch = async (input, init = {}) => {
   if (isBackendApi(input) && !isBootstrapApi(input)) {
+    const method = init.method || (input instanceof Request ? input.method : 'GET');
+    if (!isPublishedRequest(input, method, contract.routes)) {
+      throw new Error('此操作尚未发布为 V2 接口，未发送请求；请刷新页面或使用受控任务入口。');
+    }
     const sendWithCurrentSession = async (refreshSession = false) => {
       const token = await getLocalControlToken(refreshSession);
       const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
       headers.set('X-Local-Control-Token', token);
       headers.set('X-Local-Control-Session', localControlSessionId);
-      return originalFetch(input, { ...init, body: bindCurrentSessionToBody(init.body), headers });
+      return originalFetch(bindCurrentSessionToUrl(input), { ...init, body: bindCurrentSessionToBody(init.body), headers });
     };
     const response = await sendWithCurrentSession();
     // A restarted backend intentionally discards the old memory-only token.

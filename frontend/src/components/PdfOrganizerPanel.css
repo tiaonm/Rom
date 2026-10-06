@@ -1,0 +1,9 @@
+/* 只保证完整流程可读可操作，视觉微调后置；窄窗口不使用宽 JSON 表格。 */
+.pdf-organizer{display:grid;gap:12px;min-width:0;font-size:13px;line-height:1.6}
+.pdf-organizer>label{display:grid;gap:5px}.pdf-organizer .ant-select{width:100%}
+.pdf-folder{display:flex;gap:6px;min-width:0}.pdf-folder>.ant-input{min-width:0;flex:1}
+.pdf-directories{display:grid;gap:4px;max-height:45vh;overflow:auto}
+.pdf-move-list{margin:0;padding:0;list-style:none;display:grid;gap:7px;max-height:360px;overflow:auto}
+.pdf-move-list li{display:grid;gap:3px;padding:9px;border:1px solid #dfe5ea;border-radius:6px;overflow-wrap:anywhere;background:#fafcfd}
+.pdf-move-list small{color:#526476}.pdf-organizer .ant-btn{height:auto;min-height:32px;white-space:normal}
+@media(max-width:520px){.pdf-folder{flex-direction:column}}

@@ -55,7 +55,7 @@ class SourceContractTests(unittest.TestCase):
             with self.subTest(path=path.relative_to(BACKEND_ROOT)):
                 ast.parse(path.read_text(encoding="utf-8-sig"), filename=str(path))
 
-    def test_api_v1_route_surface_is_preserved(self) -> None:
+    def test_v2_only_route_surface(self) -> None:
         route_occurrences = []
         for path in BACKEND_ROOT.rglob("*.py"):
             if "tests" in path.parts or "__pycache__" in path.parts:
@@ -75,16 +75,34 @@ class SourceContractTests(unittest.TestCase):
                         route_occurrences.append((decorator.func.attr.upper(), decorator.args[0].value))
 
         routes = set(route_occurrences)
-        self.assertEqual(102, len(route_occurrences))
-        self.assertEqual(102, len(routes))
+        platform_routes = {
+            identity for identity in routes if not identity[1].startswith("/api/v2/")
+        }
+        self.assertEqual(147, len(route_occurrences))
+        self.assertEqual(147, len(routes))
+        self.assertEqual({('GET', '/'), ('GET', '/health')}, platform_routes)
         self.assertTrue(
             {
                 ("GET", "/health"),
-                ("POST", "/api/v1/chat/completions"),
-                ("POST", "/api/v1/applications/launch"),
-                ("POST", "/api/v1/file_operations/move"),
-                ("GET", "/api/v1/security/audit_logs/export"),
-                ("POST", "/api/v1/automation/plans/confirm"),
+                ("POST", "/api/v2/chat/completions"),
+                ("GET", "/api/v2/security/audit_logs/export"),
+                ("GET", "/api/v2/coding/tasks/{task_id}/evidence"),
+                ("POST", "/api/v2/tasks"),
+                ("GET", "/api/v2/tasks/{task_id}/events"),
+                ("POST", "/api/v2/tasks/{task_id}/cancel"),
+                ("POST", "/api/v2/tasks/{task_id}/plan"),
+                ("GET", "/api/v2/tasks/{task_id}/steps"),
+                ("POST", "/api/v2/tasks/{task_id}/tool-calls"),
+                ("POST", "/api/v2/approvals/{approval_id}/approve"),
+                ("POST", "/api/v2/tool-calls/{tool_call_id}/authorize"),
+                ("POST", "/api/v2/tasks/{task_id}/steps/{step_id}/ready"),
+                ("POST", "/api/v2/tasks/{task_id}/steps/{step_id}/cancel"),
+                ("POST", "/api/v2/tool-calls/{tool_call_id}/enqueue"),
+                ("POST", "/api/v2/execution-jobs/lease"),
+                ("POST", "/api/v2/tool-calls/{tool_call_id}/verify"),
+                ("GET", "/api/v2/tool-calls/{tool_call_id}/verification"),
+                ("POST", "/api/v2/execution-jobs/{job_id}/complete"),
+                ("POST", "/api/v2/execution-jobs/{job_id}/operations/sync"),
             }.issubset(routes)
         )
 
