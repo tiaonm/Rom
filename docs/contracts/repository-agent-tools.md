@@ -36,6 +36,8 @@
 
 测试矩阵必须分别包含扩展前缀、ADS、8.3、junction、大小写别名/NFC/NFD、尾随点空格、硬链接、父目录替换竞态；原生用例不支持时明确跳过，并阻止该平台/profile 对应门通过，不能用模拟测试代替。
 
+API 依据（2026-10-07 核对）：Windows 的共享写入/删除约束随打开的句柄保持，冲突访问会失败，删除权限也涉及重命名；见 [CreateFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew)。最终路径须从句柄查询，命名空间/设备名/短名称需独立处理，见 [GetFinalPathNameByHandleW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getfinalpathnamebyhandlew) 与 [命名规则](https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file)。本 profile 的“拒绝别名/NFC 歧义”是更严格的产品政策，不宣称 Windows 自动做了这些拒绝。
+
 黑名单仅作纵深防御。含疑似凭据的文件不得进入 X/W；本 profile 拒绝该候选快照并要求用户拆分，不能对执行源码悄悄脱敏后运行。搜索/日志/模型返回的凭据样式片段先遮盖，记录类别和策略版本，不声称完整 DLP。违规路径进入安全事件时仅记录任务内加盐摘要和规则 ID；可信本机用户可查看自己的授权路径，模型和普通错误响应不返回宿主绝对路径。
 
 ## T3. Grant 与一次性票据

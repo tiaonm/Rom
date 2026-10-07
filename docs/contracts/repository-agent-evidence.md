@@ -16,6 +16,8 @@
 
 schema 2 公共 payload：`root_task_id, operation_id?, round_id?, grant_id/version?, resource_manifest_sha256?, checkpoint_id?, request_id?, parameter_hash?, reservation_id?, evidence_refs[], policy_version, reason_code?, source_kind`。问号字段按事件类型适用；不适用必须 null 并有明确类型规则，不能造虚假 ID。事件 occurred_at 是宿主记录时间，实际观察时间另在载荷 observed_at；模型时间只属不受信数据。
 
+新 payload/manifest/规范参数使用 UTF-8 JSON、按字段名排序、紧凑分隔符、保留 Unicode；拒绝重复键、非有限数值，计数/预算用整数，时间用 UTC 整数毫秒。哈希为原规范字节 SHA-256。信封沿用现有 `_event_hash` 字段集与 UTC datetime 的 ISO 格式；不改变旧序列化来追求统一。校验向量：`{"schema_version":2,"sequence":1,"task_id":"fixture-task"}` 的 UTF-8 SHA-256 为 `55e9e80f2c2e3cff0b79e469085aba3a9ecfe5429c33383b9b72b5aaa9bdaadb`。此短向量仅校验编码约定，不是完整事件。
+
 | 事件族 | 必需关系 / 事实 |
 | --- | --- |
 | agent.intake / snapshot | 用户动作、允许扫描范围与限额、资源身份、快照摘要、测试清单引用 |
