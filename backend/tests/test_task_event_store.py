@@ -127,6 +127,36 @@ class TaskEventStoreTests(unittest.TestCase):
         with self.assertRaises(IdempotencyConflict):
             self.create_task(request_hash="request:changed")
 
+    def test_old_database_upgrade_preserves_events_and_is_repeatable(self):
+        """Upgrade the earliest schema with real data, preserving the immutable envelope."""
+        legacy_path = Path(self.workspace.name) / "legacy.db"
+        legacy_url = f"sqlite:///{legacy_path.as_posix()}"
+        upgrade_database(legacy_url, "0001_task_event_store")
+        legacy = TaskEventStore(legacy_url)
+        try:
+            created = legacy.create_task(
+                Task(task_id="legacy-task", goal_payload_ref="legacy-payload", created_at=NOW, updated_at=NOW),
+                b"synthetic migration evidence", actor_type="user", actor_id="migration-test",
+                correlation_id="migration-test", idempotency_key="legacy-create", request_hash="legacy-request",
+            )
+            before = legacy.list_events("legacy-task")
+        finally:
+            legacy.close()
+        upgrade_database(legacy_url)
+        upgrade_database(legacy_url)
+        upgraded = TaskEventStore(legacy_url)
+        try:
+            self.assertEqual(created.task, upgraded.get_task("legacy-task"))
+            self.assertEqual(before, upgraded.list_events("legacy-task"))
+        finally:
+            upgraded.close()
+        with closing(sqlite3.connect(legacy_path)) as connection:
+            self.assertEqual([], connection.execute("PRAGMA foreign_key_check").fetchall())
+            self.assertEqual(("ok",), connection.execute("PRAGMA integrity_check").fetchone())
+            self.assertEqual(("0014_task_acceptance_result",), connection.execute("SELECT version_num FROM alembic_version").fetchone())
+            with self.assertRaises(sqlite3.DatabaseError):
+                connection.execute("UPDATE task_events SET event_type = 'tampered'")
+
     def test_transition_uses_optimistic_lock_and_survives_store_restart(self):
         """旧版本写入被拒绝，重新创建存储对象后仍能恢复状态。"""
 

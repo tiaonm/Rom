@@ -60,9 +60,11 @@ class AutomaticRuntimeTests(unittest.TestCase):
                    ASTRACORE_WORKER_ROOT_SECRET="isolated-auto-runtime-test-root",
                    DEEPSEEK__API_KEY="", PYTHONUNBUFFERED="1", ASTRACORE_LOG_DIR=str(self.root / "logs"))
         self.headers = {}
-        if self.app_module == 'tools.p0_fixture_app:app':
+        # Several suites reuse these lifecycle methods without inheriting this class.
+        app_module = getattr(self, 'app_module', 'main:app')
+        if app_module == 'tools.p0_fixture_app:app':
             env['P0_FIXTURE_ROOT'] = str(self.root)
-        self.process = subprocess.Popen([sys.executable, "-m", "uvicorn", self.app_module, "--host", "127.0.0.1", "--port", str(self.port)],
+        self.process = subprocess.Popen([sys.executable, "-m", "uvicorn", app_module, "--host", "127.0.0.1", "--port", str(self.port)],
             cwd=Path(__file__).resolve().parents[1], env=env, stdout=self.log, stderr=subprocess.STDOUT,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         deadline = time.monotonic() + 30
