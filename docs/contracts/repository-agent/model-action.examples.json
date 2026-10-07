@@ -1,0 +1,260 @@
+{
+  "valid": [
+    {
+      "schema_version": 1,
+      "request_id": "r1",
+      "kind": "tool",
+      "tool": "repo.search",
+      "input": {
+        "checkpoint_id": "c0",
+        "literal_query": "calculate_total",
+        "file_ids": [
+          "f1",
+          "f2"
+        ],
+        "max_results": 10
+      }
+    },
+    {
+      "schema_version": 1,
+      "request_id": "r2",
+      "kind": "tool",
+      "tool": "repo.read",
+      "input": {
+        "checkpoint_id": "c0",
+        "file_id": "f1",
+        "start_line": 1,
+        "line_count": 100
+      }
+    },
+    {
+      "schema_version": 1,
+      "request_id": "r3",
+      "kind": "tool",
+      "tool": "repo.patch",
+      "input": {
+        "checkpoint_id": "c0",
+        "edits": [
+          {
+            "file_id": "f1",
+            "base_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "content": "def add(a, b):\n    return a + b\n"
+          }
+        ]
+      }
+    },
+    {
+      "schema_version": 1,
+      "request_id": "r4",
+      "kind": "tool",
+      "tool": "tests.run",
+      "input": {
+        "checkpoint_id": "c1"
+      }
+    },
+    {
+      "schema_version": 1,
+      "request_id": "r5",
+      "kind": "complete",
+      "checkpoint_id": "c1",
+      "summary": "请求宿主检查指定验证结果"
+    },
+    {
+      "schema_version": 1,
+      "request_id": "r6",
+      "kind": "needs_clarification",
+      "question": "请确认期望输出。"
+    },
+    {
+      "schema_version": 1,
+      "request_id": "r7",
+      "kind": "request_scope",
+      "reason": "需要读取当前清单外的业务文件；等待用户重新选择。",
+      "requested_file_ids": []
+    }
+  ],
+  "invalid": [
+    {
+      "name": "unknown tool",
+      "value": {
+        "schema_version": 1,
+        "request_id": "r1",
+        "kind": "tool",
+        "tool": "shell.exec",
+        "input": {
+          "checkpoint_id": "c0",
+          "literal_query": "calculate_total",
+          "file_ids": [
+            "f1",
+            "f2"
+          ],
+          "max_results": 10
+        }
+      }
+    },
+    {
+      "name": "authority field",
+      "value": {
+        "schema_version": 1,
+        "request_id": "r2",
+        "kind": "tool",
+        "tool": "repo.read",
+        "input": {
+          "checkpoint_id": "c0",
+          "file_id": "f1",
+          "start_line": 1,
+          "line_count": 100
+        },
+        "grant_id": "forged"
+      }
+    },
+    {
+      "name": "nested scope field",
+      "value": {
+        "schema_version": 1,
+        "request_id": "r2",
+        "kind": "tool",
+        "tool": "repo.read",
+        "input": {
+          "checkpoint_id": "c0",
+          "file_id": "f1",
+          "start_line": 1,
+          "line_count": 100,
+          "resource_scope": [
+            "C:/"
+          ]
+        }
+      }
+    },
+    {
+      "name": "arbitrary path",
+      "value": {
+        "schema_version": 1,
+        "request_id": "r2",
+        "kind": "tool",
+        "tool": "repo.read",
+        "input": {
+          "checkpoint_id": "c0",
+          "path": "C:/secret.txt",
+          "start_line": 1,
+          "line_count": 1
+        }
+      }
+    },
+    {
+      "name": "unbounded read",
+      "value": {
+        "schema_version": 1,
+        "request_id": "r2",
+        "kind": "tool",
+        "tool": "repo.read",
+        "input": {
+          "checkpoint_id": "c0",
+          "file_id": "f1",
+          "start_line": 1,
+          "line_count": 201
+        }
+      }
+    },
+    {
+      "name": "test command",
+      "value": {
+        "schema_version": 1,
+        "request_id": "r4",
+        "kind": "tool",
+        "tool": "tests.run",
+        "input": {
+          "checkpoint_id": "c1",
+          "command": "python anything.py"
+        }
+      }
+    },
+    {
+      "name": "provider override",
+      "value": {
+        "schema_version": 1,
+        "request_id": "r4",
+        "kind": "tool",
+        "tool": "tests.run",
+        "input": {
+          "checkpoint_id": "c1"
+        },
+        "provider": "other"
+      }
+    },
+    {
+      "name": "unsupported version",
+      "value": {
+        "schema_version": 2,
+        "request_id": "r2",
+        "kind": "tool",
+        "tool": "repo.read",
+        "input": {
+          "checkpoint_id": "c0",
+          "file_id": "f1",
+          "start_line": 1,
+          "line_count": 100
+        }
+      }
+    },
+    {
+      "name": "empty patch",
+      "value": {
+        "schema_version": 1,
+        "request_id": "r3",
+        "kind": "tool",
+        "tool": "repo.patch",
+        "input": {
+          "checkpoint_id": "c0",
+          "edits": []
+        }
+      }
+    },
+    {
+      "name": "delete forbidden",
+      "value": {
+        "schema_version": 1,
+        "request_id": "r3",
+        "kind": "tool",
+        "tool": "repo.patch",
+        "input": {
+          "checkpoint_id": "c0",
+          "edits": [
+            {
+              "file_id": "f1",
+              "base_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "content": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "missing request id",
+      "value": {
+        "schema_version": 1,
+        "kind": "complete",
+        "checkpoint_id": "c1",
+        "summary": "done"
+      }
+    },
+    {
+      "name": "duplicate search id",
+      "value": {
+        "schema_version": 1,
+        "request_id": "r1",
+        "kind": "tool",
+        "tool": "repo.search",
+        "input": {
+          "checkpoint_id": "c0",
+          "literal_query": "calculate_total",
+          "file_ids": [
+            "f1",
+            "f1"
+          ],
+          "max_results": 10
+        }
+      }
+    }
+  ]
+}
