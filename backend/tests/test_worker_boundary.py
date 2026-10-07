@@ -19,6 +19,7 @@ from runtime.tool_adapters import (
     FileOrganizeDryRunAdapter,
     ToolAdapterRegistry,
     ToolExecutionRequest,
+    _LAUNCHED_PROCESS_HANDLES,
 )
 from runtime.worker_identity import derive_worker_token, is_worker_endpoint, verify_worker_token
 
@@ -120,14 +121,20 @@ class ApplicationLaunchAdapterTests(unittest.TestCase):
         request = self.controlled_request(dry_run=False, journal=journal)
         result = self.execute_process_fixture(request)
         self.assertTrue(result.succeeded)
+        process = _LAUNCHED_PROCESS_HANDLES[result.output_payload["pid"]]
+        self.addCleanup(self.reap_process, process)
         self.assertEqual("started", journal.record["status"])
         self.assertEqual(result.output_payload["pid"], journal.record["pid"])
-        # 测试结束必须回收受控子进程，避免把测试副作用留在用户机器上。
-        import psutil
 
-        process = psutil.Process(result.output_payload["pid"])
-        process.terminate()
-        process.wait(timeout=5)
+    @staticmethod
+    def reap_process(process):
+        # 回收拥有的 Popen 句柄；仅通过 psutil 等待不会更新 Popen.returncode。
+        try:
+            if process.poll() is None:
+                process.terminate()
+            process.wait(timeout=5)
+        finally:
+            _LAUNCHED_PROCESS_HANDLES.pop(process.pid, None)
 
     def test_immediate_exit_is_not_reported_as_success(self):
         journal = MemoryProcessJournal()

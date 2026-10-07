@@ -68,7 +68,7 @@ export default function CodingTaskPanel({ conversationId, seed, isConnected, vis
           <div className="coding-preview" hidden={tab !== 'preview'}>
             {task.profile === 'python' ? <Evidence task={task} /> : <>
               <div className="coding-preview__toolbar"><span>受限网页预览 · 点击画面操作</span><Button size="small" onClick={c.openPreview} disabled={!canPreview || busy}>{preview ? '重新加载' : '打开预览'}</Button></div>
-              {preview ? <iframe key={`${preview.taskId}:${preview.revision}`} ref={c.iframe} title="项目受限预览" sandbox="allow-scripts" referrerPolicy="no-referrer" allow="camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; clipboard-write 'none'" srcDoc={preview.html} /> : <div className="coding-empty-preview"><span>▷</span><p>{running ? '正在生成与检查代码，完成后可预览。' : '生成网页后，在这里操作并验收。'}</p></div>}
+              {preview ? <iframe key={`${preview.taskId}:${preview.revision}:${preview.loadId}`} ref={c.iframe} title="项目受限预览" sandbox="allow-scripts" referrerPolicy="no-referrer" allow="camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; clipboard-write 'none'" srcDoc={preview.html} /> : <div className="coding-empty-preview"><span>▷</span><p>{running ? '正在生成与检查代码，完成后可预览。' : '生成网页后，在这里操作并验收。'}</p></div>}
               <p className="coding-hint">预览不能访问父页面或本机控制接口；浏览器预览不等同于操作系统隔离。</p>
               {c.previewErrors.length > 0 && <Alert type="error" message="网页运行发现错误" description={c.previewErrors.join('\n')} />}
               {task.phase === 'saved' && c.previewErrors.length > 0 && <p className="coding-hint">已保存的任务不会继续修复；请点击下方“继续修改此项目”，在新副本中处理这些问题。</p>}

@@ -93,3 +93,25 @@ jobs:
           XINGSHU_CODING_LPAC_SMOKE: "1"
           PYTHONUTF8: "1"
         run: python -m unittest tests.test_runner_acceptance tests.test_coding_agent.CodingTests.test_real_python_failed_test_repaired_then_published -v
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install web and browser test dependencies
+        working-directory: frontend
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.62.1
+      - name: Build actual UI
+        working-directory: frontend
+        run: npm run build
+      - name: Browser acceptance with real backend and temporary fixture
+        env:
+          P0_PYTHON: python
+        run: node frontend/tools/p0-ui-smoke.cjs
+      - name: Retain browser evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-acceptance
+          path: validation/
