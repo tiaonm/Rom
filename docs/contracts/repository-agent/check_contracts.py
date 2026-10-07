@@ -46,7 +46,8 @@ def main():
              if "tool" in variant["properties"]}
     assert tools == set(catalog["tools"]) == {"repo.read", "repo.search", "repo.patch", "tests.run"}
 
-    documents = {CONTRACTS / "phase2-design-acceptance.md", CONTRACTS / "phase3-autonomous-coding-acceptance.md"}
+    documents = {CONTRACTS / "phase2-design-acceptance.md", CONTRACTS / "phase3-autonomous-coding-acceptance.md",
+                 CONTRACTS / "phase2-concurrent-draft-review.md"}
     for rid, requirement in requirements.items():
         doc = (CONTRACTS / requirement["document"]).resolve()
         assert doc.is_file(), doc

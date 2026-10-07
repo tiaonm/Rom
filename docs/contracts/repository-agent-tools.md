@@ -40,6 +40,8 @@ API 依据（2026-10-07 核对）：Windows 的共享写入/删除约束随打�
 
 黑名单仅作纵深防御。含疑似凭据的文件不得进入 X/W；本 profile 拒绝该候选快照并要求用户拆分，不能对执行源码悄悄脱敏后运行。搜索/日志/模型返回的凭据样式片段先遮盖，记录类别和策略版本，不声称完整 DLP。违规路径进入安全事件时仅记录任务内加盐摘要和规则 ID；可信本机用户可查看自己的授权路径，模型和普通错误响应不返回宿主绝对路径。
 
+不能把现有 `FileAccessPolicy.is_within` 的相对路径比较直接当成完整机制，也不能沿用 `is_protected_system_path` 仅识别 C: 的保护范围。新 profile 的宿主禁止根由实际 Windows/Program Files/Known Folder、内部任务数据和配置凭据存储的最终身份生成，适用于所有本机卷；任何 R/W/X 与禁止根相交都拒绝，不能由用户的普通范围确认解除。通用遮盖逻辑从现有 `redact_common_credentials` 提炼为单一共享入口、固定版本，避免工具/编程/报告三处规则漂移；是否遮盖不替代允许清单。
+
 ## T3. Grant 与一次性票据
 
 ScopeGrant 字段：`grant_id, root_task_id, version, profile, resource_manifest_sha256, tool_versions, provider_id, model_id, endpoint_config_digest, disclosure_policy, acceptance_manifest_sha256, budget_policy_sha256, expires_at, revoked_at, issuer, user_action_id`。TTL 默认 30 分钟；预算/文件/模型/端点/独立验收发生变化必须 UI 确认新版本。旧版本撤销，预算累计保留。重启不恢复活动授权，重新确认不自动重放未决请求。
@@ -51,6 +53,21 @@ ScopeGrant 字段：`grant_id, root_task_id, version, profile, resource_manifest
 ScopeGrant 是有时限、多调用的许可，不是一张能重复消费的 Approval。每个调用有新的单次票据；同一参数哈希不能让旧 nonce 复活。同请求 ID+同正文返回原调用状态；同 ID 不同正文冲突；不同 ID 的同参数调用仍重新检查和计费。拒绝、撤销或过期不会自动升级为人工兜底放行。
 
 原项目发布不在 Grant 中；必须独立 ReviewApproval，绑定检查点、差异、独立验收清单、证据包、原哈希和目的根。所有用户确认由现有本机会话鉴权和可信 UI 发起，不能为通过测试绕过。
+
+### 宿主能力描述符与机械风险规则
+
+描述符固定字段：tool_id/version、input/output schema 摘要、execution_host、side_effects、required_capabilities、budget_dimensions、error_codes、policy_version。唯一来源是受版本控制的宿主注册表；模型/插件文本不能注册或重写。repo.read/search/patch 由专用宿主 broker 运行，项目代码只能进固定隔离 Runner；Worker 不获得控制面密钥或注册表管理入口。
+
+| 已验证的能力事实 | 最低风险 / 额外门 |
+| --- | --- |
+| none，读取清单及最终身份成立 | LOW；仍必须有 Grant 和一次性 Permit |
+| workspace_write，能证明只修改宿主工作副本且不触发执行 | LOW；整个 patch 批次、检查点 CAS 和证据落账仍强制 |
+| process_spawn，固定运行清单、无网络/子进程、canary 全通过 | MEDIUM；仅 tests.run，必须绑定本次环境事实 |
+| 向已同意 provider 发目标/源码/日志 | MEDIUM；仅宿主模型通道，外发和费用门独立；不因此给 Runner 网络能力 |
+| external_write 原项目 | HIGH；只由发布门、独立用户批准，不注册为模型工具 |
+| 未知/新增能力、描述符与实测不符、无法证明隔离 | DENY，不靠降风险或改成远程放行 |
+
+风险是版本化规则对宿主声明和可核实环境事实计算的最大值，禁止接受工具自报 risk_level。扩大能力不能降级风险；LOW 也不能绕过新 profile 的票据/预算。K3 必须断言能力变化、错误自声明和 canary 失败的判定，保留 policy_version 与 facts 摘要。
 
 ## T4. 四个工具的完整面
 

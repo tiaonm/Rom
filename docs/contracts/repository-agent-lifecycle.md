@@ -31,6 +31,8 @@
 
 动态循环采用追加 Step/ToolCall，每个动作新的身份、max_attempts=1；已冻结/执行的 Step 不改参数，不走旧 Worker 的自动租约重试分支。根任务可以追加有序 Step，但这一接口只向新 profile 的宿主调度器开放；旧能力计划的不可变性不受影响。
 
+本 profile 的 round_id 表示一次模型提案回合；业务修复轮次另由 patch_revision / verification_attempt 计数，不能拿一次 read 当成修复一轮。旧 JSON 的 rounds 字段不改语义、不直接映射到新模型回合；UI 必须分别展示模型请求、工具调用、代码检查点和验证次数。
+
 状态优先级：审计/授权完整性故障先封禁派发；存在未知副作用时 needs_verification 优先于 cancelled/一般失败，同时保留 cancel_requested；已开始 publishing 只走发布恢复；随后 source_conflict、撤销/过期、预算不足、测试结果。取消与响应竞态以持久化取消 epoch 和 dispatch CAS 顺序裁决：取消先提交则不得发送；dispatch 先提交则视为在途，可能已有费用。取消后的模型响应只归档并标 late_discarded，不应用补丁。
 
 ## L2. 默认预算、硬上限与单位

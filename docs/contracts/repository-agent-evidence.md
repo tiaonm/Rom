@@ -10,6 +10,8 @@
 
 旧数据保留旧 schema，不重算哈希、不修改历史、不编造缺失字段。旧任务只按旧策略查看/继续；若用户切入新 profile，创建关联根任务和新 Intake/Grant，事件注明 `legacy_import`、源文件摘要与已知缺口；旧已用预算未知则不能猜成零后自动续作，用户明确建立新计费基准并显示旧累计未知。无新授权不能自动迁入新循环。
 
+遗留 audit_logs 仅标为普通日志，不展示链校验徽标；活动页区分“有链记录未校验 / 声明范围完整性校验通过 / 仅普通日志 / 证据缺失或校验失败”。原生 `test_report_trust=guest-reported-not-semantic-proof` 语义继续保留，新增测试作者来源不能把它升级为语义证明。
+
 ## E2. 事件信封与版本
 
 复用已有 `TaskEvent.schema_version`：历史继续为 1；新 `agent.*` 事件为 2。不新增用途重复的 event_schema_version。TaskEvent 的身份/序号/前序/载荷字段不改名；新语义放入版本化 payload。仅升级本文文档不改变运行时 schema。
