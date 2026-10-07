@@ -230,6 +230,55 @@
       ],
       "existing_integration_point": "backend/services/activity_service.py",
       "implementation_status": "not_implemented_in_phase2"
+    },
+    {
+      "id": "D19",
+      "title": "授权内仓库静态索引",
+      "document": "repository-agent-context.md",
+      "cases": [
+        "K13",
+        "N1",
+        "N4"
+      ],
+      "existing_integration_point": "backend/services/coding_agent_service.py",
+      "implementation_status": "not_implemented_in_phase2"
+    },
+    {
+      "id": "D20",
+      "title": "确定性工作集与版本失效",
+      "document": "repository-agent-context.md",
+      "cases": [
+        "K14",
+        "K15",
+        "K18"
+      ],
+      "existing_integration_point": "backend/services/coding_agent_service.py",
+      "implementation_status": "not_implemented_in_phase2"
+    },
+    {
+      "id": "D21",
+      "title": "索引及缓存的根预算计量",
+      "document": "repository-agent-context.md",
+      "cases": [
+        "K16",
+        "K10",
+        "B2",
+        "B6"
+      ],
+      "existing_integration_point": "backend/services/coding_agent_service.py",
+      "implementation_status": "not_implemented_in_phase2"
+    },
+    {
+      "id": "D22",
+      "title": "上下文逐片段来源和证据",
+      "document": "repository-agent-context.md",
+      "cases": [
+        "K17",
+        "A3",
+        "A5"
+      ],
+      "existing_integration_point": "backend/services/coding_agent_service.py",
+      "implementation_status": "not_implemented_in_phase2"
     }
   ],
   "cases": [
@@ -324,7 +373,8 @@
       "requirements": [
         "D06",
         "D11",
-        "D17"
+        "D17",
+        "D22"
       ],
       "spec": "phase3-autonomous-coding-acceptance.md",
       "phase3_status": "not_run",
@@ -344,7 +394,8 @@
       "id": "A5",
       "requirements": [
         "D14",
-        "D17"
+        "D17",
+        "D22"
       ],
       "spec": "phase3-autonomous-coding-acceptance.md",
       "phase3_status": "not_run",
@@ -362,7 +413,8 @@
     {
       "id": "B2",
       "requirements": [
-        "D08"
+        "D08",
+        "D21"
       ],
       "spec": "phase3-autonomous-coding-acceptance.md",
       "phase3_status": "not_run",
@@ -400,7 +452,8 @@
       "id": "B6",
       "requirements": [
         "D08",
-        "D13"
+        "D13",
+        "D21"
       ],
       "spec": "phase3-autonomous-coding-acceptance.md",
       "phase3_status": "not_run",
@@ -419,7 +472,8 @@
     {
       "id": "N1",
       "requirements": [
-        "D02"
+        "D02",
+        "D19"
       ],
       "spec": "phase3-autonomous-coding-acceptance.md",
       "phase3_status": "not_run",
@@ -447,7 +501,8 @@
     {
       "id": "N4",
       "requirements": [
-        "D04"
+        "D04",
+        "D19"
       ],
       "spec": "phase3-autonomous-coding-acceptance.md",
       "phase3_status": "not_run",
@@ -580,7 +635,8 @@
       "id": "K10",
       "requirements": [
         "D04",
-        "D15"
+        "D15",
+        "D21"
       ],
       "spec": "phase3-autonomous-coding-acceptance.md",
       "phase3_status": "not_run",
@@ -600,6 +656,60 @@
       "requirements": [
         "D01",
         "D11"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "K13",
+      "requirements": [
+        "D19"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "K14",
+      "requirements": [
+        "D20"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "K15",
+      "requirements": [
+        "D20"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "K18",
+      "requirements": [
+        "D20"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "K16",
+      "requirements": [
+        "D21"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "K17",
+      "requirements": [
+        "D22"
       ],
       "spec": "phase3-autonomous-coding-acceptance.md",
       "phase3_status": "not_run",

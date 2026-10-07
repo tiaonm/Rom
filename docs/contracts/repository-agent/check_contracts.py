@@ -34,12 +34,12 @@ def main():
         assert not validator.is_valid(example["value"]), example["name"]
 
     catalog = read_json("coverage.json")
-    expected = {f"{prefix}{i}" for prefix, count in (("F", 7), ("A", 5), ("B", 7), ("N", 8), ("K", 12))
+    expected = {f"{prefix}{i}" for prefix, count in (("F", 7), ("A", 5), ("B", 7), ("N", 8), ("K", 18))
                 for i in range(1, count + 1)}
     cases = {row["id"]: row for row in catalog["cases"]}
     requirements = {row["id"]: row for row in catalog["requirements"]}
     assert len(cases) == len(catalog["cases"]) and set(cases) == expected
-    assert len(requirements) == len(catalog["requirements"]) == 18
+    assert len(requirements) == len(catalog["requirements"]) == 22
     spec = (CONTRACTS / "phase3-autonomous-coding-acceptance.md").read_text(encoding="utf-8")
     assert set(re.findall(r"^\| ([FABNK]\d+) \|", spec, re.M)) == expected
     tools = {variant["properties"]["tool"]["const"] for variant in schema["oneOf"]

@@ -60,6 +60,8 @@ Intake 阶段只有本机读取许可，使用 T1 的固定准备限额；已花
 
 硬上限与可用预算冲突时取较小者。内存和每次输出的 OS 限制仍由 Runner 强制，账本计量不是替代。取消无法退还已经发出的费用；不得显示“取消后零扣费”。范围扩展/追加预算操作必须展示累计已用和仍占用的未知预留。
 
+索引准备/重建也是已授权、先预留的宿主 operation，消耗读取/时长/证据预算，不计为模型 tool_call。缓存与每轮消息计量按 [上下文契约 C5](repository-agent-context.md)；缓存不能重置账户或豁免外发字节。
+
 ## L3. 预留账与动作状态
 
 预算余额：`available[d] = limit_total[d] - settled[d] - held[d]`；各项永不为负。held 包含 reserved/dispatched/unknown，未知不能当成 0。货币按币种隔离，禁止换 provider 后清账。

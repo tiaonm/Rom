@@ -26,6 +26,7 @@ schema 2 公共 payload：`root_task_id, operation_id?, round_id?, grant_id/vers
 | agent.grant.issued / revoked | Grant 完整载荷摘要、用户动作、版本、root account；撤销原因 |
 | agent.approval.presented / decided / expired | approval_id、类型、显示卡摘要、时间、用户决定；无模型代填 |
 | agent.operation.reserved / dispatched / settled / released / unknown | operation_id、request_id、Grant、预留各维度、计费依据和计量来源；每次状态迁移合法且一次 |
+| agent.context.indexed / invalidated / packed | 索引/包摘要、策略/解析器版本、checkpoint/manifest、来源区间载荷引用、计量/淘汰原因；model dispatch 引用匹配 packed 事件，详见 [上下文契约](repository-agent-context.md) |
 | agent.model.result | round_id、provider/model/config hash、消息/原文引用、实际或未知 usage、late_discarded；不把其 summary 当证据 |
 | agent.tool.proposed / rejected / result | ToolCall、宿主工具版本、输入哈希、来源 round、范围、permit/nonce 摘要、结果或拒绝规则 |
 | agent.patch.rejected / applied | 父/新 checkpoint、每条 edit 的基准/提案摘要与差异引用、applied=false/true；拒绝不建立部分新版本 |

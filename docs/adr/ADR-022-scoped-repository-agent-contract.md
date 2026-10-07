@@ -25,6 +25,8 @@
 | ADR-020 | 将“高风险使用远程”收紧为选择满足且经实测验证的能力；位置不等于信任 | 固定 LPAC 清单、禁网禁子进程、真实预检、无合适后端就拒绝 |
 | ADR-021 / coding-rounds-update | 新 profile 使用结构化工具提案、按需上下文及有限预算；不继承“累计不限” | 副本开发、原测试只读、原项目冲突检查、独立保存；旧任务记录不倒填 |
 
+2026-10-08 补充：新 profile 采用授权 R 内、单任务的仓库级上下文管理。仅包含静态 Python 符号/import 索引、按需片段、确定性裁剪与来源/失效；不引入跨任务长期记忆或通用 Context Compiler，不放宽 ADR-008 对这两项的排除。索引的正文读取/计算/外发必须计量，索引内容仍不受信。
+
 ADR-009/010/011/014/015/016 不被本 ADR 放宽；ADR-012 的桌面迁移判断不变。历史 ADR 正文保留，只在索引注明局部替代。
 
 ## 不可变的安全边界
@@ -39,6 +41,7 @@ ADR-009/010/011/014/015/016 不被本 ADR 放宽；ADR-012 的桌面迁移判断
 ## 契约与实施门
 
 - [工具、Windows 路径和授权](../contracts/repository-agent-tools.md)
+- [仓库级上下文、静态索引和版本来源](../contracts/repository-agent-context.md)
 - [循环、预算和恢复](../contracts/repository-agent-lifecycle.md)
 - [事件、证据和独立验收](../contracts/repository-agent-evidence.md)
 - [第三阶段固定验收规格](../contracts/phase3-autonomous-coding-acceptance.md)
