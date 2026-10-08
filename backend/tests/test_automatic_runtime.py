@@ -29,7 +29,11 @@ class AutomaticRuntimeTests(unittest.TestCase):
             "allowed_apps": {"test.python": {"path": str(executable),
                 "sha256": hashlib.sha256(executable.read_bytes()).hexdigest(), "added_at": "test"}}
         }), encoding="utf-8")
-        self.log = tempfile.TemporaryFile()
+        # Separate reader handles can retain diagnostics without moving the child
+        # process's output offset. Only synthetic test traffic uses this file.
+        self.log = tempfile.NamedTemporaryFile(mode="a+b", buffering=0, suffix="-runtime-smoke.log", delete=False)
+        self.log_path = Path(self.log.name)
+        self.addCleanup(self.log_path.unlink, missing_ok=True)
         self.addCleanup(self.log.close)
         self.workers = []
         self.process = None
@@ -52,6 +56,12 @@ class AutomaticRuntimeTests(unittest.TestCase):
                 return json.load(response)["data"]
         except urllib.error.HTTPError as exc:
             self.fail(f"HTTP {exc.code}: {exc.read().decode()}")
+        except TimeoutError as exc:
+            with self.log_path.open("rb") as diagnostics:
+                diagnostics.seek(0, os.SEEK_END)
+                diagnostics.seek(max(0, diagnostics.tell() - 24000))
+                tail = diagnostics.read().decode("utf-8", errors="replace")
+            raise TimeoutError(f"{method} {path} exceeded 5s; isolated backend diagnostics:\n{tail}") from exc
 
     def start_backend(self):
         env = os.environ.copy()
@@ -64,6 +74,8 @@ class AutomaticRuntimeTests(unittest.TestCase):
         app_module = getattr(self, 'app_module', 'main:app')
         if app_module == 'tools.p0_fixture_app:app':
             env['P0_FIXTURE_ROOT'] = str(self.root)
+        if app_module == 'main:app':
+            app_module = 'tools.runtime_diagnostics_app:app'
         self.process = subprocess.Popen([sys.executable, "-m", "uvicorn", app_module, "--host", "127.0.0.1", "--port", str(self.port)],
             cwd=Path(__file__).resolve().parents[1], env=env, stdout=self.log, stderr=subprocess.STDOUT,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
