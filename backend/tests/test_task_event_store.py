@@ -235,9 +235,7 @@ class TaskEventStoreTests(unittest.TestCase):
         self.assertEqual(2, len(events))
         self.assertTrue(self.store.verify_chain("task-1").valid)
 
-    def test_hash_chain_covers_every_event_envelope(self):
-        """多个事件的 previous_hash 必须形成连续且可验证的链。"""
-
+    def create_two_event_chain(self):
         created = self.create_task().task
         planning = transition_task(created, TaskStatus.PLANNING, expected_version=1, now=NOW)
         self.store.commit_task(
@@ -250,9 +248,59 @@ class TaskEventStoreTests(unittest.TestCase):
             idempotency_key="planning-1",
             request_hash="request:planning",
         )
+
+    def test_hash_chain_covers_every_event_envelope(self):
+        """多个事件的 previous_hash 必须形成连续且可验证的链。"""
+        self.create_two_event_chain()
         result = self.store.verify_chain("task-1")
         self.assertTrue(result.valid)
         self.assertEqual(2, result.event_count)
+
+    def test_empty_and_missing_chains_are_not_verified(self):
+        self.assertFalse(self.store.verify_chain("missing-task").valid)
+        self.create_task()
+        with closing(sqlite3.connect(self.database_path)) as connection:
+            # Corruption fixtures intentionally remove the DB owner's guard.
+            connection.execute("PRAGMA foreign_keys=OFF")
+            connection.execute("DROP TRIGGER task_events_no_delete")
+            connection.execute("DELETE FROM task_events WHERE task_id='task-1'")
+            connection.commit()
+        result = self.store.verify_chain("task-1")
+        self.assertFalse(result.valid)
+        self.assertEqual("event chain empty", result.reason)
+
+    def test_rehashed_sequence_gap_is_not_verified(self):
+        from dataclasses import replace
+        from infrastructure.task_event_store import _event_hash
+        event = self.create_task().event.event
+        changed = replace(event, sequence=2)
+        digest = _event_hash(changed)
+        with self.store.engine.begin() as connection:
+            connection.execute(text("DROP TRIGGER task_events_no_update"))
+            connection.execute(text("UPDATE task_events SET sequence=2, envelope_hash=:hash WHERE task_id='task-1'"), {"hash": digest})
+            connection.execute(text("UPDATE tasks SET last_event_sequence=2, last_event_hash=:hash WHERE task_id='task-1'"), {"hash": digest})
+        result = self.store.verify_chain("task-1")
+        self.assertFalse(result.valid)
+        self.assertEqual("event sequence gap", result.reason)
+
+    def test_intact_prefix_cannot_hide_deleted_tail(self):
+        self.create_two_event_chain()
+        with closing(sqlite3.connect(self.database_path)) as connection:
+            connection.execute("PRAGMA foreign_keys=OFF")
+            connection.execute("DROP TRIGGER task_events_no_delete")
+            connection.execute("DELETE FROM task_events WHERE task_id='task-1' AND sequence=2")
+            connection.commit()
+        result = self.store.verify_chain("task-1")
+        self.assertFalse(result.valid)
+        self.assertEqual("projection sequence mismatch", result.reason)
+
+    def test_projection_head_hash_must_match_valid_envelopes(self):
+        self.create_task()
+        with self.store.engine.begin() as connection:
+            connection.execute(text("UPDATE tasks SET last_event_hash=:hash WHERE task_id='task-1'"), {"hash": "0" * 64})
+        result = self.store.verify_chain("task-1")
+        self.assertFalse(result.valid)
+        self.assertEqual("projection head hash mismatch", result.reason)
 
     def test_application_service_pauses_resumes_and_replays_commands(self):
         """应用服务通过领域状态机暂停/恢复，并能回放已成功命令。"""
