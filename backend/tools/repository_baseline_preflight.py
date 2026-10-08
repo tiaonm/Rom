@@ -172,7 +172,8 @@ def main():
         summary[project] = compare_runs(baseline, reference)
         summary[project]['evidence'] = {label: {'path': project + '-' + label + '/control/evidence.json',
             'sha256': ev['evidence_sha256']} for label, ev in [('baseline', baseline), ('reference', reference)]}
-        print(json.dumps({'project': project, **summary[project]}, ensure_ascii=False), flush=True)
+        print(json.dumps({'project': project, 'eligible_baseline': summary[project]['eligible_baseline'],
+            'test_count': len(summary[project]['test_ids']), 'issues': summary[project]['issues']}, ensure_ascii=False), flush=True)
     (args.output / 'summary.json').write_text(json.dumps(summary, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     return 0 if all(v['eligible_baseline'] for v in summary.values()) else 1
 

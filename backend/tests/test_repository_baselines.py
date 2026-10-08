@@ -6,6 +6,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tools.repository_baseline_preflight import compare_runs, execution_files, verify_catalog
+from tools.repository_fixture_preflight import validate
 
 
 def result(statuses):
@@ -16,6 +17,13 @@ def result(statuses):
 
 
 class RepositoryBaselineTests(unittest.TestCase):
+    def test_frozen_workbench_has_scope_separation_and_original_oracle(self):
+        fixture = validate()
+        self.assertEqual(60, len(fixture['files']))
+        self.assertGreaterEqual(len(fixture['R']), 40)
+        self.assertEqual('project_original', fixture['independent_test_origin']['author_kind'])
+        self.assertEqual('host_derived', fixture['supplementary_test_origin']['author_kind'])
+
     def test_catalogs_preserve_original_tests_in_reference_repair(self):
         for name in ('stringcase', 'cachetools', 'xmltodict'):
             with self.subTest(project=name):
