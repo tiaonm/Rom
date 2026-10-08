@@ -1349,6 +1349,7 @@ class TaskEventStore:
         causation_id: Optional[str] = None,
         payload_hash: Optional[str] = None,
         payload_ref: Optional[str] = None,
+        schema_version: int = 1,
     ) -> StoredTaskEvent:
         """构造、哈希并追加一条事件；调用方负责提供正确的序号和前序哈希。"""
 
@@ -1365,6 +1366,7 @@ class TaskEventStore:
             previous_hash=previous_hash,
             payload_hash=payload_hash,
             payload_ref=payload_ref,
+            schema_version=schema_version,
         )
         envelope_hash = _event_hash(task_event)
         connection.execute(

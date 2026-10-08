@@ -1,7 +1,7 @@
 {
   "format_version": 1,
   "source": "backend/infrastructure/task_kernel_schema.py",
-  "table_count": 18,
+  "table_count": 20,
   "tables": [
     {
       "symbol": "approvals",
@@ -1286,6 +1286,175 @@
         "CheckConstraint('pid IS NULL OR pid > 0', name='process_launch_pid_positive')",
         "CheckConstraint('version >= 1', name='process_launch_version_positive')",
         "CheckConstraint(\"status IN ('prepared', 'started', 'start_failed', 'needs_attention')\", name='process_launch_status')"
+      ]
+    },
+    {
+      "symbol": "repository_budget_accounts",
+      "name": "repository_budget_accounts",
+      "columns": [
+        {
+          "name": "root_task_id",
+          "type": "String(64)",
+          "options": {
+            "primary_key": "True"
+          }
+        },
+        {
+          "name": "limits_json",
+          "type": "Text",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "currency",
+          "type": "String(16)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "created_request_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "started_at_ms",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "deadline_ms",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "last_observed_ms",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "epoch",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "version",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "blocked_reason",
+          "type": "String(64)",
+          "options": {
+            "nullable": "True"
+          }
+        }
+      ],
+      "constraints": [
+        "CheckConstraint('version >= 1 AND epoch >= 1', name='repository_budget_versions')",
+        "CheckConstraint('deadline_ms > started_at_ms', name='repository_budget_deadline')"
+      ]
+    },
+    {
+      "symbol": "repository_budget_operations",
+      "name": "repository_budget_operations",
+      "columns": [
+        {
+          "name": "root_task_id",
+          "type": "String(64)",
+          "options": {
+            "primary_key": "True"
+          }
+        },
+        {
+          "name": "request_id",
+          "type": "String(128)",
+          "options": {
+            "primary_key": "True"
+          }
+        },
+        {
+          "name": "request_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "binding_json",
+          "type": "Text",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "reserved_json",
+          "type": "Text",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "actual_json",
+          "type": "Text",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "state",
+          "type": "String(24)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "timeout_ms",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "epoch",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "resolution_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "actual_unknown",
+          "type": "Integer",
+          "options": {
+            "nullable": "False",
+            "server_default": "'0'"
+          }
+        }
+      ],
+      "constraints": [
+        "CheckConstraint(\"state IN ('reserved', 'dispatched', 'unknown', 'released', 'settled', 'abandoned')\", name='repository_budget_operation_state')",
+        "CheckConstraint('timeout_ms > 0 AND epoch >= 1', name='repository_budget_operation_bounds')",
+        "CheckConstraint('actual_unknown IN (0, 1)', name='repository_budget_actual_unknown')"
       ]
     },
     {

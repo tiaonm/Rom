@@ -10,6 +10,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
+    Index,
     LargeBinary,
     MetaData,
     String,
@@ -479,6 +480,44 @@ context_packages = Table(
     CheckConstraint("status IN ('available', 'deleted', 'expired')", name="context_package_status"),
     CheckConstraint("expires_at > created_at", name="context_package_expiry"),
 )
+
+
+# Repository budget projections; authority remains the root task event chain.
+repository_budget_accounts = Table(
+    "repository_budget_accounts", metadata,
+    Column("root_task_id", String(64), ForeignKey("tasks.task_id", ondelete="RESTRICT"), primary_key=True),
+    Column("limits_json", Text, nullable=False),
+    Column("currency", String(16), nullable=False),
+    Column("created_request_hash", String(64), nullable=False),
+    Column("started_at_ms", Integer, nullable=False),
+    Column("deadline_ms", Integer, nullable=False),
+    Column("last_observed_ms", Integer, nullable=False),
+    Column("epoch", Integer, nullable=False),
+    Column("version", Integer, nullable=False),
+    Column("blocked_reason", String(64), nullable=True),
+    CheckConstraint("version >= 1 AND epoch >= 1", name="repository_budget_versions"),
+    CheckConstraint("deadline_ms > started_at_ms", name="repository_budget_deadline"),
+)
+
+repository_budget_operations = Table(
+    "repository_budget_operations", metadata,
+    Column("root_task_id", String(64), ForeignKey("repository_budget_accounts.root_task_id", ondelete="RESTRICT"), primary_key=True),
+    Column("request_id", String(128), primary_key=True),
+    Column("request_hash", String(64), nullable=False),
+    Column("binding_json", Text, nullable=False),
+    Column("reserved_json", Text, nullable=False),
+    Column("actual_json", Text, nullable=True),
+    Column("state", String(24), nullable=False),
+    Column("timeout_ms", Integer, nullable=False),
+    Column("epoch", Integer, nullable=False),
+    Column("resolution_hash", String(64), nullable=True),
+    Column("actual_unknown", Integer, nullable=False, server_default="0"),
+    CheckConstraint("state IN ('reserved', 'dispatched', 'unknown', 'released', 'settled', 'abandoned')", name="repository_budget_operation_state"),
+    CheckConstraint("timeout_ms > 0 AND epoch >= 1", name="repository_budget_operation_bounds"),
+    CheckConstraint("actual_unknown IN (0, 1)", name="repository_budget_actual_unknown"),
+)
+Index("uq_repository_budget_active", repository_budget_operations.c.root_task_id,
+      unique=True, sqlite_where=repository_budget_operations.c.state.in_(("reserved", "dispatched", "unknown")))
 
 
 # 每次被编译进模型上下文都单独登记，回答“哪条记忆在何时被什么任务使用”。
