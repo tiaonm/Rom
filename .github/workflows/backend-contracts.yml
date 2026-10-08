@@ -110,6 +110,13 @@ jobs:
       - name: Prepare real Windows junction and parent-swap fixture vectors
         shell: pwsh
         run: ./backend/tools/prepare_repository_fixture.ps1 -OutputDirectory validation/repository-topology
+      - name: Verify repository file identities and real namespace escape vectors
+        working-directory: backend
+        env:
+          ASTRACORE_REPOSITORY_NATIVE: "1"
+          ASTRACORE_REPOSITORY_PRIVILEGED: "1"
+          PYTHONUTF8: "1"
+        run: python -m unittest tests.test_repository_windows_files.RepositoryWindowsFilesTests -v
       - uses: actions/setup-node@v4
         with:
           node-version: "22"

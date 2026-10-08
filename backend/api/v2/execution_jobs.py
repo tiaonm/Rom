@@ -146,6 +146,8 @@ def create_execution_job_router(
     journal_service_provider: Callable[[], Optional[FileOperationJournalService]],
     process_journal_service_provider: Callable[[], Optional[ProcessLaunchJournalService]],
 ) -> APIRouter:
+    # SQLite commits and process inspection are blocking; FastAPI dispatches
+    # sync endpoints to its worker pool so a busy writer cannot freeze HTTP.
     router = APIRouter(tags=["execution-jobs-v2"])
 
     def service() -> ExecutionQueueService:
@@ -188,7 +190,7 @@ def create_execution_job_router(
             raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @router.post("/api/v2/tool-calls/{tool_call_id}/enqueue")
-    async def enqueue(
+    def enqueue(
         tool_call_id: str,
         request: EnqueueRequest,
         idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=128),
@@ -214,17 +216,17 @@ def create_execution_job_router(
         }
 
     @router.get("/api/v2/tasks/{task_id}/execution-jobs")
-    async def list_jobs(task_id: str):
+    def list_jobs(task_id: str):
         jobs = run(lambda: service().list_jobs(task_id))
         return {"code": 200, "message": "执行任务读取成功", "data": {"jobs": [_job_data(item) for item in jobs]}}
 
     @router.get("/api/v2/execution-jobs/{job_id}")
-    async def get_job(job_id: str):
+    def get_job(job_id: str):
         job = run(lambda: service().get_job(job_id))
         return {"code": 200, "message": "执行任务读取成功", "data": _job_data(job)}
 
     @router.post("/api/v2/execution-jobs/lease")
-    async def lease(
+    def lease(
         request: LeaseRequest,
         worker_id: str = Header(alias="X-Worker-ID", min_length=1, max_length=128),
         worker_profile: str = Header(alias="X-Worker-Profile", min_length=1, max_length=64),
@@ -251,7 +253,7 @@ def create_execution_job_router(
         }
 
     @router.post("/api/v2/execution-jobs/{job_id}/heartbeat")
-    async def heartbeat(
+    def heartbeat(
         job_id: str,
         request: HeartbeatRequest,
         worker_id: str = Header(alias="X-Worker-ID", min_length=1, max_length=128),
@@ -268,7 +270,7 @@ def create_execution_job_router(
         return {"code": 200, "message": "租约已续期", "data": _job_data(result.job)}
 
     @router.post("/api/v2/execution-jobs/{job_id}/complete")
-    async def complete(
+    def complete(
         job_id: str,
         request: CompleteRequest,
         worker_id: str = Header(alias="X-Worker-ID", min_length=1, max_length=128),
@@ -285,7 +287,7 @@ def create_execution_job_router(
         return {"code": 200, "message": "执行完成，等待独立验证", "data": _job_data(result.job)}
 
     @router.post("/api/v2/execution-jobs/{job_id}/fail")
-    async def fail(
+    def fail(
         job_id: str,
         request: FailRequest,
         worker_id: str = Header(alias="X-Worker-ID", min_length=1, max_length=128),
@@ -302,7 +304,7 @@ def create_execution_job_router(
         return {"code": 200, "message": "执行失败已处理", "data": _job_data(result.job)}
 
     @router.post("/api/v2/execution-jobs/{job_id}/operations/sync")
-    async def sync_file_operation(
+    def sync_file_operation(
         job_id: str,
         request: OperationSyncRequest,
         worker_id: str = Header(alias="X-Worker-ID", min_length=1, max_length=128),
@@ -355,7 +357,7 @@ def create_execution_job_router(
         return {"code": 200, "message": "逐文件日志已同步", "data": {"operations": [_operation_data(item) for item in records]}}
 
     @router.post("/api/v2/execution-jobs/{job_id}/process/sync")
-    async def sync_process_launch(
+    def sync_process_launch(
         job_id: str,
         request: ProcessSyncRequest,
         worker_id: str = Header(alias="X-Worker-ID", min_length=1, max_length=128),
@@ -409,7 +411,7 @@ def create_execution_job_router(
         }
 
     @router.post("/api/v2/execution-jobs/recover-expired")
-    async def recover_expired():
+    def recover_expired():
         results = run(lambda: service().recover_expired())
         return {
             "code": 200,
