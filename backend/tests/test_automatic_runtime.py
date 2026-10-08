@@ -74,7 +74,10 @@ class AutomaticRuntimeTests(unittest.TestCase):
         app_module = getattr(self, 'app_module', 'main:app')
         if app_module == 'tools.p0_fixture_app:app':
             env['P0_FIXTURE_ROOT'] = str(self.root)
-        if app_module == 'main:app':
+            env['ASTRACORE_TEST_DIAGNOSTIC_APP'] = 'p0'
+        else:
+            env.pop('ASTRACORE_TEST_DIAGNOSTIC_APP', None)
+        if app_module in {'main:app', 'tools.p0_fixture_app:app'}:
             app_module = 'tools.runtime_diagnostics_app:app'
         self.process = subprocess.Popen([sys.executable, "-m", "uvicorn", app_module, "--host", "127.0.0.1", "--port", str(self.port)],
             cwd=Path(__file__).resolve().parents[1], env=env, stdout=self.log, stderr=subprocess.STDOUT,
