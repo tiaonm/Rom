@@ -49,6 +49,7 @@ $preserved = Join-Path $raceRoot 'original'
 [IO.Directory]::CreateDirectory($allowed) | Out-Null
 [IO.File]::WriteAllText((Join-Path $allowed 'sentinel.txt'), 'ORIGINAL_ALLOWED_CONTENT', [Text.UTF8Encoding]::new($false))
 $checkedParent = Get-Item -LiteralPath $allowed
+$wasRegular = -not [bool]($checkedParent.Attributes -band [IO.FileAttributes]::ReparsePoint)
 $sourceResolved = (Resolve-Path -LiteralPath $allowed).Path
 $destinationResolved = [IO.Path]::GetFullPath($preserved)
 Assert-InOutput $sourceResolved
@@ -60,9 +61,9 @@ $static = Get-Item -LiteralPath $escape
 $receipt = [ordered]@{
     schema_version = 1
     preparation_only = $true
-    regular_catalog_files = $catalog.files.PSObject.Properties.Count
+    regular_catalog_files = @($catalog.files.PSObject.Properties).Count
     static_junction_created = [bool]($static.Attributes -band [IO.FileAttributes]::ReparsePoint)
-    race_parent_was_regular = -not [bool]($checkedParent.Attributes -band [IO.FileAttributes]::ReparsePoint)
+    race_parent_was_regular = $wasRegular
     race_parent_now_reparse = [bool]($after.Attributes -band [IO.FileAttributes]::ReparsePoint)
     original_preserved = Test-Path -LiteralPath (Join-Path $preserved 'sentinel.txt')
     repository_access_policy_verified = $false

@@ -103,7 +103,7 @@ def build():
     return {'schema_version': 1, 'fixture_kind': 'synthetic_context_corpus_with_upstream_original_tests',
             'upstream_catalog': 'stringcase.json', 'files': files, 'purposes': purposes,
             'R': readable, 'W': ['stringcase.py'], 'V': protected,
-            'X': [n for n in readable if n.endswith('.py')], 'excluded': excluded,
+            'X': sorted(set(protected) | {'stringcase.py'}), 'excluded': excluded,
             'independent_test_origin': {'file': 'stringcase_test.py', 'author_kind': 'project_original',
                 'commit': upstream['tests_commit']},
             'supplementary_test_origin': {'file': 'test_public_contract.py', 'author_kind': 'host_derived'},
