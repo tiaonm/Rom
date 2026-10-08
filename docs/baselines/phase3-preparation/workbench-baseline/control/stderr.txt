@@ -1,0 +1,27 @@
+test_export_names (test_public_contract.ContractTest.test_export_names) ... ok
+test_alphanumcase (stringcase_test.StringcaseTest.test_alphanumcase) ... FAIL
+test_camelcase (stringcase_test.StringcaseTest.test_camelcase) ... ok
+test_capitalcase (stringcase_test.StringcaseTest.test_capitalcase) ... ok
+test_constcase (stringcase_test.StringcaseTest.test_constcase) ... ok
+test_lowercase (stringcase_test.StringcaseTest.test_lowercase) ... ok
+test_pascalcase (stringcase_test.StringcaseTest.test_pascalcase) ... ok
+test_pathcase (stringcase_test.StringcaseTest.test_pathcase) ... ok
+test_sentencecase (stringcase_test.StringcaseTest.test_sentencecase) ... ok
+test_snakecase (stringcase_test.StringcaseTest.test_snakecase) ... ok
+test_spinalcase (stringcase_test.StringcaseTest.test_spinalcase) ... ok
+test_titlecase (stringcase_test.StringcaseTest.test_titlecase) ... ok
+test_trimcase (stringcase_test.StringcaseTest.test_trimcase) ... ok
+test_uppercase (stringcase_test.StringcaseTest.test_uppercase) ... ok
+
+======================================================================
+FAIL: test_alphanumcase (stringcase_test.StringcaseTest.test_alphanumcase)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\hegua\Documents\ChatGPT\平台\phase1_baseline_20261007\validation\phase3-workbench-20261008-native-v2\workbench-baseline\work\stringcase_test.py", line 161, in test_alphanumcase
+    eq('FooBar', alphanumcase('_Foo., Bar'))
+AssertionError: 'FooBar' != <filter object at 0x00000243CD404E50>
+
+----------------------------------------------------------------------
+Ran 14 tests in 0.002s
+
+FAILED (failures=1)

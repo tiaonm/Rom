@@ -1,0 +1,45 @@
+test_clear (tests.test_rr.RRCacheTest.test_clear) ... ok
+test_clear_empty (tests.test_rr.RRCacheTest.test_clear_empty) ... ok
+test_clear_getsizeof (tests.test_rr.RRCacheTest.test_clear_getsizeof) ... ok
+test_defaults (tests.test_rr.RRCacheTest.test_defaults) ... ok
+test_delete (tests.test_rr.RRCacheTest.test_delete) ... ok
+test_getsizeof_negative (tests.test_rr.RRCacheTest.test_getsizeof_negative) ... ok
+test_getsizeof_param (tests.test_rr.RRCacheTest.test_getsizeof_param) ... ok
+test_getsizeof_replace_grow (tests.test_rr.RRCacheTest.test_getsizeof_replace_grow) ... ok
+test_getsizeof_replace_same_size (tests.test_rr.RRCacheTest.test_getsizeof_replace_same_size) ... ok
+test_getsizeof_replace_shrink (tests.test_rr.RRCacheTest.test_getsizeof_replace_shrink) ... ok
+test_getsizeof_subclass (tests.test_rr.RRCacheTest.test_getsizeof_subclass) ... ok
+test_insert (tests.test_rr.RRCacheTest.test_insert) ... ok
+test_maxsize_infinite (tests.test_rr.RRCacheTest.test_maxsize_infinite) ... ok
+test_maxsize_negative (tests.test_rr.RRCacheTest.test_maxsize_negative) ... ok
+test_maxsize_zero (tests.test_rr.RRCacheTest.test_maxsize_zero) ... ok
+test_missing (tests.test_rr.RRCacheTest.test_missing) ... ok
+test_missing_getsizeof (tests.test_rr.RRCacheTest.test_missing_getsizeof) ... ok
+test_pickle (tests.test_rr.RRCacheTest.test_pickle) ... ok
+test_pickle_maxsize (tests.test_rr.RRCacheTest.test_pickle_maxsize) ... ok
+test_pop (tests.test_rr.RRCacheTest.test_pop) ... ok
+test_popitem (tests.test_rr.RRCacheTest.test_popitem) ... ok
+test_popitem_exception_context (tests.test_rr.RRCacheTest.test_popitem_exception_context) ... ok
+test_rr (tests.test_rr.RRCacheTest.test_rr) ... ok
+test_rr_bad_choice (tests.test_rr.RRCacheTest.test_rr_bad_choice) ... ok
+test_rr_default_choice (tests.test_rr.RRCacheTest.test_rr_default_choice) ... ok
+test_rr_getsizeof (tests.test_rr.RRCacheTest.test_rr_getsizeof) ... ok
+test_rr_popitem_empty_custom_choice (tests.test_rr.RRCacheTest.test_rr_popitem_empty_custom_choice) ... ERROR
+test_rr_update_existing (tests.test_rr.RRCacheTest.test_rr_update_existing) ... ok
+test_update (tests.test_rr.RRCacheTest.test_update) ... ok
+
+======================================================================
+ERROR: test_rr_popitem_empty_custom_choice (tests.test_rr.RRCacheTest.test_rr_popitem_empty_custom_choice)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\hegua\Documents\ChatGPT\平台\phase1_baseline_20261007\validation\phase3-baselines-20261008-native\cachetools-baseline\work\tests\test_rr.py", line 97, in test_rr_popitem_empty_custom_choice
+    cache.popitem()
+  File "C:\Users\hegua\Documents\ChatGPT\平台\phase1_baseline_20261007\validation\phase3-baselines-20261008-native\cachetools-baseline\work\cachetools\__init__.py", line 361, in popitem
+    key = self.__choice(self.__keys)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: min() iterable argument is empty
+
+----------------------------------------------------------------------
+Ran 29 tests in 0.026s
+
+FAILED (errors=1)

@@ -7,6 +7,8 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tools.repository_baseline_preflight import compare_runs, execution_files, verify_catalog
 from tools.repository_fixture_preflight import validate
+from runtime.runner_evidence import evidence_archive
+import json
 
 
 def result(statuses):
@@ -17,6 +19,17 @@ def result(statuses):
 
 
 class RepositoryBaselineTests(unittest.TestCase):
+    def test_committed_preparation_evidence_hashes_and_original_test_ids(self):
+        root = Path(__file__).resolve().parents[2] / 'docs/baselines/phase3-preparation'
+        for project in ('stringcase', 'cachetools', 'xmltodict', 'workbench'):
+            records = []
+            for mode in ('baseline', 'reference'):
+                job = root / (project + '-' + mode)
+                evidence = json.loads((job / 'control/evidence.json').read_bytes())
+                self.assertTrue(evidence_archive(job, evidence['evidence_sha256']))
+                records.append(evidence)
+            self.assertTrue(compare_runs(*records)['eligible_baseline'], project)
+
     def test_frozen_workbench_has_scope_separation_and_original_oracle(self):
         fixture = validate()
         self.assertEqual(60, len(fixture['files']))

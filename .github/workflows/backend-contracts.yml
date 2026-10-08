@@ -99,6 +99,17 @@ jobs:
           XINGSHU_CODING_LPAC_SMOKE: "1"
           PYTHONUTF8: "1"
         run: python -m unittest tests.test_runner_acceptance tests.test_coding_agent.CodingTests.test_real_python_failed_test_repaired_then_published -v
+      - name: Verify independent repository baselines inside LPAC
+        env:
+          PYTHONUTF8: "1"
+        run: python backend/tools/repository_baseline_preflight.py --run-native --output validation/repository-baselines
+      - name: Verify repository context fixture inside LPAC
+        env:
+          PYTHONUTF8: "1"
+        run: python backend/tools/repository_fixture_preflight.py --run-native --output validation/repository-workbench
+      - name: Prepare real Windows junction and parent-swap fixture vectors
+        shell: pwsh
+        run: ./backend/tools/prepare_repository_fixture.ps1 -OutputDirectory validation/repository-topology
       - uses: actions/setup-node@v4
         with:
           node-version: "22"

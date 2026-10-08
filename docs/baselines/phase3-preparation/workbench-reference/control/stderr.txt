@@ -1,0 +1,19 @@
+test_export_names (test_public_contract.ContractTest.test_export_names) ... ok
+test_alphanumcase (stringcase_test.StringcaseTest.test_alphanumcase) ... ok
+test_camelcase (stringcase_test.StringcaseTest.test_camelcase) ... ok
+test_capitalcase (stringcase_test.StringcaseTest.test_capitalcase) ... ok
+test_constcase (stringcase_test.StringcaseTest.test_constcase) ... ok
+test_lowercase (stringcase_test.StringcaseTest.test_lowercase) ... ok
+test_pascalcase (stringcase_test.StringcaseTest.test_pascalcase) ... ok
+test_pathcase (stringcase_test.StringcaseTest.test_pathcase) ... ok
+test_sentencecase (stringcase_test.StringcaseTest.test_sentencecase) ... ok
+test_snakecase (stringcase_test.StringcaseTest.test_snakecase) ... ok
+test_spinalcase (stringcase_test.StringcaseTest.test_spinalcase) ... ok
+test_titlecase (stringcase_test.StringcaseTest.test_titlecase) ... ok
+test_trimcase (stringcase_test.StringcaseTest.test_trimcase) ... ok
+test_uppercase (stringcase_test.StringcaseTest.test_uppercase) ... ok
+
+----------------------------------------------------------------------
+Ran 14 tests in 0.001s
+
+OK
