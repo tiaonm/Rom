@@ -520,6 +520,40 @@ Index("uq_repository_budget_active", repository_budget_operations.c.root_task_id
       unique=True, sqlite_where=repository_budget_operations.c.state.in_(("reserved", "dispatched", "unknown")))
 
 
+repository_scope_grants = Table(
+    "repository_scope_grants", metadata,
+    Column("grant_id", String(64), primary_key=True),
+    Column("root_task_id", String(64), ForeignKey("repository_budget_accounts.root_task_id", ondelete="RESTRICT"), nullable=False),
+    Column("version", Integer, nullable=False),
+    Column("body_json", Text, nullable=False),
+    Column("body_hash", String(64), nullable=False),
+    Column("user_action_id", String(128), nullable=False),
+    Column("issued_at_ms", Integer, nullable=False),
+    Column("expires_at_ms", Integer, nullable=False),
+    Column("revoked_at_ms", Integer, nullable=True),
+    Column("epoch", Integer, nullable=False),
+    UniqueConstraint("root_task_id", "version", name="uq_repository_scope_grants_version"),
+    UniqueConstraint("root_task_id", "user_action_id", name="uq_repository_scope_grants_action"),
+    CheckConstraint("version >= 1 AND epoch >= 1", name="repository_scope_grant_versions"),
+    CheckConstraint("expires_at_ms > issued_at_ms", name="repository_scope_grant_expiry"),
+)
+
+repository_invocation_permits = Table(
+    "repository_invocation_permits", metadata,
+    Column("nonce", String(64), primary_key=True),
+    Column("root_task_id", String(64), ForeignKey("repository_budget_accounts.root_task_id", ondelete="RESTRICT"), nullable=False),
+    Column("grant_id", String(64), ForeignKey("repository_scope_grants.grant_id", ondelete="RESTRICT"), nullable=False),
+    Column("request_id", String(128), nullable=False),
+    Column("body_json", Text, nullable=False),
+    Column("body_hash", String(64), nullable=False),
+    Column("issued_at_ms", Integer, nullable=False),
+    Column("expires_at_ms", Integer, nullable=False),
+    Column("consumed_at_ms", Integer, nullable=True),
+    UniqueConstraint("root_task_id", "request_id", name="uq_repository_invocation_permits_request"),
+    CheckConstraint("expires_at_ms > issued_at_ms", name="repository_invocation_permit_expiry"),
+)
+
+
 # 每次被编译进模型上下文都单独登记，回答“哪条记忆在何时被什么任务使用”。
 memory_usage = Table(
     "memory_usage",

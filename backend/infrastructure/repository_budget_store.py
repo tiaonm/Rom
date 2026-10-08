@@ -206,15 +206,20 @@ class RepositoryBudgetStore:
         A caller must NEVER execute merely because the stored state is dispatched.
         """
         with self._transaction(root, now_ms) as connection:
-            account, operation = self._account(connection, root), self._operation(connection, root, request_id)
-            if operation["state"] != "reserved":
-                return {"state": operation["state"], "dispatch_recorded": False}
-            self._can_start(account, epoch, operation["timeout_ms"], now_ms)
-            if operation["epoch"] != epoch:
-                raise BudgetError("stale reservation epoch")
-            connection.execute(update(operations).where(operations.c.root_task_id == root, operations.c.request_id == request_id).values(state="dispatched"))
-            self._record(connection, root, "agent.operation.dispatched", {"request_id": request_id, "observed_at": now_ms}, json.loads(operation["binding_json"]))
-            return {"state": "dispatched", "dispatch_recorded": True}
+            return self._mark_dispatched(connection, root, request_id, epoch=epoch, now_ms=now_ms)
+
+    def _mark_dispatched(self, connection, root, request_id, *, epoch, now_ms, permit_hash=None):
+        """Share the caller's transaction with authorization/nonce consumption."""
+        account, operation = self._account(connection, root), self._operation(connection, root, request_id)
+        if operation["state"] != "reserved":
+            return {"state": operation["state"], "dispatch_recorded": False}
+        self._can_start(account, epoch, operation["timeout_ms"], now_ms)
+        if operation["epoch"] != epoch:
+            raise BudgetError("stale reservation epoch")
+        connection.execute(update(operations).where(operations.c.root_task_id == root, operations.c.request_id == request_id).values(state="dispatched"))
+        self._record(connection, root, "agent.operation.dispatched", {
+            "request_id": request_id, "observed_at": now_ms, "permit_sha256": permit_hash}, json.loads(operation["binding_json"]))
+        return {"state": "dispatched", "dispatch_recorded": True}
 
     def resolve(self, root, request_id, *, state, actual=None, evidence_refs=(), now_ms):
         """Accept only host-verified meter evidence; no model result is a receipt."""

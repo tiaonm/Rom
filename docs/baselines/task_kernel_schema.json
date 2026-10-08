@@ -1,7 +1,7 @@
 {
   "format_version": 1,
   "source": "backend/infrastructure/task_kernel_schema.py",
-  "table_count": 20,
+  "table_count": 22,
   "tables": [
     {
       "symbol": "approvals",
@@ -1455,6 +1455,161 @@
         "CheckConstraint(\"state IN ('reserved', 'dispatched', 'unknown', 'released', 'settled', 'abandoned')\", name='repository_budget_operation_state')",
         "CheckConstraint('timeout_ms > 0 AND epoch >= 1', name='repository_budget_operation_bounds')",
         "CheckConstraint('actual_unknown IN (0, 1)', name='repository_budget_actual_unknown')"
+      ]
+    },
+    {
+      "symbol": "repository_invocation_permits",
+      "name": "repository_invocation_permits",
+      "columns": [
+        {
+          "name": "nonce",
+          "type": "String(64)",
+          "options": {
+            "primary_key": "True"
+          }
+        },
+        {
+          "name": "root_task_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "grant_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "request_id",
+          "type": "String(128)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "body_json",
+          "type": "Text",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "body_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "issued_at_ms",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "expires_at_ms",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "consumed_at_ms",
+          "type": "Integer",
+          "options": {
+            "nullable": "True"
+          }
+        }
+      ],
+      "constraints": [
+        "UniqueConstraint('root_task_id', 'request_id', name='uq_repository_invocation_permits_request')",
+        "CheckConstraint('expires_at_ms > issued_at_ms', name='repository_invocation_permit_expiry')"
+      ]
+    },
+    {
+      "symbol": "repository_scope_grants",
+      "name": "repository_scope_grants",
+      "columns": [
+        {
+          "name": "grant_id",
+          "type": "String(64)",
+          "options": {
+            "primary_key": "True"
+          }
+        },
+        {
+          "name": "root_task_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "version",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "body_json",
+          "type": "Text",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "body_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "user_action_id",
+          "type": "String(128)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "issued_at_ms",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "expires_at_ms",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "revoked_at_ms",
+          "type": "Integer",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "epoch",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        }
+      ],
+      "constraints": [
+        "UniqueConstraint('root_task_id', 'version', name='uq_repository_scope_grants_version')",
+        "UniqueConstraint('root_task_id', 'user_action_id', name='uq_repository_scope_grants_action')",
+        "CheckConstraint('version >= 1 AND epoch >= 1', name='repository_scope_grant_versions')",
+        "CheckConstraint('expires_at_ms > issued_at_ms', name='repository_scope_grant_expiry')"
       ]
     },
     {
