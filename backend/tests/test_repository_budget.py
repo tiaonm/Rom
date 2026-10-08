@@ -237,3 +237,14 @@ class RepositoryBudgetTests(TestCase):
         row["request_id"] = "bypassed-service"
         with self.assertRaises(IntegrityError), self.store.engine.begin() as connection:
             connection.execute(repository_budget_operations.insert().values(**row))
+
+    def test_counter_overrun_is_retained_as_fact_instead_of_rejected(self):
+        self.reserve()
+        self.dispatch()
+        self.ledger.resolve("root", "request-1", state="settled", actual=vector({
+            "model_requests": 3, "rounds": 1, "cost_microunits": 60}),
+            evidence_refs=["verified:provider-unexpected-retries"], now_ms=1200)
+        snapshot = self.ledger.snapshot("root", now_ms=1200)
+        self.assertEqual("actual_overrun", snapshot["blocked_reason"])
+        self.assertEqual(3, snapshot["balances"]["model_requests"]["settled"])
+        self.assertEqual(1, snapshot["balances"]["model_requests"]["overrun"])

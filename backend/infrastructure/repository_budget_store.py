@@ -242,7 +242,7 @@ class RepositoryBudgetStore:
             reserved = json.loads(operation["reserved_json"])
             if state == "settled":
                 for counter in ("model_requests", "rounds", "tool_calls"):
-                    if actual[counter] != reserved[counter]:
+                    if actual[counter] < reserved[counter]:
                         raise BudgetError("possibly dispatched attempts cannot be refunded")
             if state == "abandoned":
                 actual = reserved
