@@ -6,7 +6,7 @@ from domain.sandbox import SandboxDenied
 from runtime.appcontainer_backend import checked_tree
 from runtime.python_runner_verifier import verify_result
 from runtime.runner_evidence import persist_evidence
-from services.report_understanding_service import redact_common_credentials
+from domain.credential_redaction import redact_common_credentials
 
 
 class RunnerBroker:

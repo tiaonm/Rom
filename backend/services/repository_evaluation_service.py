@@ -1,0 +1,224 @@
+"""Opt-in Milestone A entry: one pinned public fixture, no arbitrary source paths.
+
+Restart freezes prior accounts and never resumes a model request. Full recovery,
+ordinary repository intake and publication remain separate Milestone B work.
+"""
+from dataclasses import asdict
+import hashlib
+import json
+from pathlib import Path
+import secrets
+import threading
+import time
+
+from sqlalchemy import select
+
+from config import settings
+from domain.repository_budget import vector
+from domain.repository_snapshot import RepositorySnapshot, encoded, digest
+from domain.task_kernel import Task, TaskStatus, new_uuid7, transition_task
+from infrastructure.repository_authorization_store import RepositoryAuthorizationStore, TOOL_VERSIONS
+from infrastructure.repository_budget_store import RepositoryBudgetStore
+from infrastructure.task_kernel_schema import repository_budget_accounts as accounts
+from integrations.repository_model import RepositoryDeepSeekClient
+from runtime.appcontainer_backend import AppContainerPythonBackend
+from services.repository_agent_loop import RepositoryAgentLoop
+from services.repository_evaluation_tester import RepositoryEvaluationTester
+from services.repository_invocations import RepositoryInvocations
+
+GOAL = 'Investigate and repair the one defect exposed by the frozen original tests. Preserve the public API and all tests.'
+
+
+def evaluation_snapshot():
+    # Never open *.reference.json or send the historical upstream repair.
+    catalog_root = Path(__file__).resolve().parents[1] / 'tests/fixtures/repository_agent'
+    catalog = json.loads((catalog_root / 'stringcase.json').read_text(encoding='utf-8'))
+    lock = json.loads((catalog_root / 'catalog.lock.json').read_text(encoding='utf-8'))
+    source_hash = digest(encoded(catalog))
+    if source_hash != lock['stringcase']['catalog_sha256']:
+        raise ValueError('FROZEN_CATALOG_CHANGED')
+    files = {**catalog['files'], **catalog['adapters']}
+    snapshot = RepositorySnapshot.create({n: s.encode() for n, s in files.items()},
+        writable=catalog['writable'], protected=catalog['protected'],
+        executable=[name for name in files if name.endswith('.py')], source_digest=source_hash)
+    acceptance = digest(encoded({'source_commit': catalog['source_commit'], 'tests_commit': catalog['tests_commit'],
+        'protected': {f.file_id: f.sha256 for f in snapshot.files if f.file_id in snapshot.protected}}))
+    return snapshot, acceptance
+
+
+class RepositoryEvaluationService:
+    def __init__(self, *, store_provider, workspace_provider, settings_provider):
+        self.store_provider, self.workspace_provider, self.settings_provider = store_provider, workspace_provider, settings_provider
+        self._lock = threading.Lock()
+        self._init_lock = threading.Lock()
+        self._runs = {}
+        self._budget, self._authorization = None, None
+
+    def _initialize(self):
+        with self._init_lock:
+            self._initialize_locked()
+
+    def _initialize_locked(self):
+        if self._budget is not None:
+            return
+        store = self.store_provider()
+        if store is None:
+            raise ValueError('TASK_LEDGER_UNAVAILABLE')
+        budget = RepositoryBudgetStore(store)
+        with store.engine.connect() as connection:
+            roots = connection.execute(select(accounts.c.root_task_id)).scalars().all()
+        for root in roots:
+            budget.freeze_for_recovery(root, now_ms=self.now())
+        self._authorization = RepositoryAuthorizationStore(budget, secrets.token_bytes(32))
+        self._budget = budget
+
+    @staticmethod
+    def now():
+        return int(time.time() * 1000)
+
+    def _model(self):
+        configured = self.settings_provider()
+        if configured.get('provider') != 'deepseek':
+            raise ValueError('CONFIGURED_PROVIDER_NOT_SUPPORTED_BY_EVALUATION')
+        return RepositoryDeepSeekClient(api_key=settings.deepseek.api_key, model=configured['model'],
+                                        base_url=settings.deepseek.base_url)
+
+    def preview(self):
+        snapshot, acceptance = evaluation_snapshot()
+        provider = self._model().preview()
+        backend = AppContainerPythonBackend.from_environment()
+        ready = backend.readiness()
+        value = {'evaluation': 'milestone-a-stringcase-v1', 'goal': GOAL, 'context_mode': 'directory',
+            'catalog': snapshot.catalog(), 'resource_manifest_sha256': snapshot.manifest_sha256,
+            'acceptance_manifest_sha256': acceptance, 'provider': provider,
+            'backend': {'name': backend.name, 'status': ready.status,
+                        'helper_sha256': backend.helper_sha256, 'runtime_sha256': backend.runtime_sha256,
+                        'network': False, 'child_processes': False, 'per_job_preflight_required': True,
+                        'test_timeout_seconds': 30, 'memory_mb': 512},
+            'limits': vector({'model_requests': 20, 'rounds': 20, 'tool_calls': 40,
+                'source_read_bytes': 2097152, 'context_bytes': 2097152, 'model_output_bytes': 1048576,
+                'tool_output_bytes': 1048576, 'evidence_bytes': 16777216, 'tool_time_ms': 600000,
+                'test_time_ms': 180000, 'elapsed_ms': 1800000, 'cost_microunits': 1000000}),
+            'disclosure': 'Only the selected public catalog, stated goal, host rules and bounded test results may be sent to DeepSeek.',
+            'original_write_back': False, 'on_interrupt': 'stop_and_hold_unknown_no_automatic_resume',
+            'phase3_complete': False}
+        return {**value, 'preview_sha256': digest(encoded(value))}
+
+    def _transition(self, root, target):
+        store = self._budget.store
+        task = store.get_task(root)
+        updated = transition_task(task, target, expected_version=task.version)
+        store.commit_task(updated, expected_version=task.version, event_type='task.repository_evaluation.' + target.value,
+            actor_type='system', actor_id='repository-evaluation', correlation_id=root,
+            idempotency_key=new_uuid7(), request_hash=digest(encoded({'version': task.version, 'target': target.value})))
+
+    def start(self, *, preview_sha256, confirmed, allow_cloud, user_action_id, issuer):
+        if confirmed is not True or allow_cloud is not True:
+            raise ValueError('EXPLICIT_SCOPE_COST_AND_DISCLOSURE_CONFIRMATION_REQUIRED')
+        with self._lock:
+            self._initialize()
+            replay = self._budget.store.replay_idempotency('task.create',
+                'repository-evaluation:' + user_action_id, preview_sha256)
+            if replay is not None:
+                return self.get(replay.task.task_id)
+            for root, entry in self._runs.items():
+                if entry['user_action_id'] == user_action_id:
+                    if entry['preview_sha256'] != preview_sha256:
+                        raise ValueError('USER_ACTION_CONFLICT')
+                    return self.get(root)
+            if any(entry['thread'].is_alive() for entry in self._runs.values()):
+                raise ValueError('ONE_EVALUATION_AT_A_TIME')
+            preview = self.preview()
+            if preview['preview_sha256'] != preview_sha256:
+                raise ValueError('PREVIEW_CHANGED')
+            if not preview['provider']['credential_present'] or preview['backend']['status'] != 'candidate':
+                raise ValueError('MODEL_OR_ISOLATION_UNAVAILABLE')
+            snapshot, acceptance = evaluation_snapshot()
+            root, now = new_uuid7(), self.now()
+            store = self._budget.store
+            store.create_task(Task(task_id=root, goal_payload_ref='goal:' + root), GOAL.encode(),
+                actor_type='user', actor_id=issuer, correlation_id=root,
+                idempotency_key='repository-evaluation:' + user_action_id, request_hash=preview_sha256)
+            self._transition(root, TaskStatus.PLANNING)
+            self._budget.open_account(root, preview['limits'], currency='USD', now_ms=now)
+            with self._budget._transaction(root, now) as connection:
+                policy = self._authorization.budget_policy(self._budget._account(connection, root))
+                self._budget._record(connection, root, 'agent.evaluation.confirmed',
+                    {'user_action_id': user_action_id, 'issuer': issuer, 'preview': preview})
+            model = self._model()
+            grant = self._authorization.issue_grant(root, {'profile': 'repository-agent-v1',
+                'resource_manifest_sha256': snapshot.manifest_sha256, 'tool_versions': TOOL_VERSIONS,
+                'provider_id': 'deepseek', 'model_id': model.model, 'endpoint_config_digest': model.endpoint_digest,
+                'disclosure_policy': {'mode': 'cloud', 'allow_external': True, 'file_ids': [f.file_id for f in snapshot.files]},
+                'acceptance_manifest_sha256': acceptance, 'budget_policy_sha256': policy, 'expires_at': now + 1800000,
+                'issuer': issuer, 'user_action_id': user_action_id}, now_ms=now)
+            tester = RepositoryEvaluationTester(AppContainerPythonBackend.from_environment(),
+                Path(self.workspace_provider()) / root, root)
+            loop = None
+
+            def facts():
+                current = self._model()
+                return {'resource_manifest_sha256': loop.snapshot.manifest_sha256,
+                    'checkpoint_id': loop.snapshot.checkpoint_id, 'provider_id': 'deepseek', 'model_id': current.model,
+                    'endpoint_config_digest': current.endpoint_digest, 'acceptance_manifest_sha256': acceptance,
+                    'backend_identity': tester.backend.name, 'facts_sha256': digest(encoded(tester.facts()))}
+
+            invocations = RepositoryInvocations(root=root, budget=self._budget, authorization=self._authorization,
+                                                grant=grant, facts_provider=facts)
+            loop = RepositoryAgentLoop(snapshot=snapshot, invocations=invocations, model=model, tester=tester, goal=GOAL)
+            self._transition(root, TaskStatus.RUNNING)
+
+            def run():
+                result = loop.run()
+                try:
+                    with self._budget._transaction(root, self.now()) as connection:
+                        self._budget._record(connection, root, 'agent.evaluation.finished', result)
+                    self._transition(root, TaskStatus.VERIFYING if result['status'] == 'awaiting_review' else TaskStatus.PAUSED)
+                except Exception:
+                    loop.status, loop.reason = 'needs_verification', 'FINAL_LEDGER_WRITE_FAILED'
+
+            thread = threading.Thread(target=run, daemon=True, name='repository-evaluation')
+            self._runs[root] = {'loop': loop, 'thread': thread, 'invocations': invocations,
+                                'user_action_id': user_action_id, 'preview_sha256': preview_sha256}
+            thread.start()
+            return self.get(root)
+
+    def get(self, root):
+        self._initialize()
+        entry = self._runs.get(root)
+        if entry:
+            result = entry['loop'].summary()
+        else:
+            self._budget.store.get_task(root)
+            result = {'status': 'needs_verification', 'reason': 'PROCESS_RESTART_NO_AUTOMATIC_RESUME',
+                      'phase3_complete': False, 'published': False}
+        return {'task_id': root, **result, 'budget': self._budget.snapshot(root, now_ms=self.now())}
+
+    def cancel(self, root, *, user_action_id):
+        entry = self._runs.get(root)
+        if entry is None:
+            raise ValueError('NO_ACTIVE_EVALUATION_IN_THIS_PROCESS')
+        entry['invocations'].revoke(user_action_id=user_action_id)
+        return self.get(root)
+
+    def evidence(self, root):
+        self._initialize()
+        store = self._budget.store
+        result = {'task_id': root, 'chain_valid': store.verify_chain(root).valid, 'phase3_complete': False,
+                  'events': [], 'operation_results': []}
+        for row in store.list_events(root):
+            event = asdict(row.event)
+            event['occurred_at'] = event['occurred_at'].isoformat()
+            payload = store.read_payload(row.event.payload_ref) if row.event.payload_ref else None
+            result['events'].append({'event': event, 'envelope_hash': row.envelope_hash,
+                'payload': payload.content.decode('utf-8') if payload and payload.content else None})
+            if row.event.event_type == 'agent.operation.result' and payload and payload.content:
+                details = json.loads(payload.content)
+                for ref in details.get('evidence_refs', []):
+                    artifact = store.read_payload(ref)
+                    if artifact.task_id != root:
+                        raise ValueError('EVIDENCE_ROOT_MISMATCH')
+                    result['operation_results'].append({'payload_ref': ref, 'status': artifact.status,
+                        'payload_sha256': artifact.payload_hash,
+                        'payload': json.loads(artifact.content) if artifact.content else None})
+        return result

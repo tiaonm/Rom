@@ -40,6 +40,24 @@ const python = process.env.P0_PYTHON || path.join(repo, '.venv', 'Scripts', 'pyt
       await page.goto(fixture.ui);
       await page.getByText('P0 隔离验收 · 固定测试模型 · 仅临时数据', { exact: true }).waitFor();
       await page.getByRole('button', { name: '项目工作区', exact: true }).click();
+      await page.getByText('第三阶段 A：公开项目自主修复验收', { exact: true }).click();
+      const previewResponse = page.waitForResponse(response => response.url().endsWith('/repository-evaluations/preview'));
+      await page.getByRole('button', { name: '查看本次范围与费用', exact: true }).click();
+      const evaluationPreview = await (await previewResponse).json();
+      if (evaluationPreview.data) {
+        assert.equal(evaluationPreview.data.provider.credential_present, false);
+        await page.getByText(/尚未配置模型凭据/).waitFor();
+        assert.equal(await page.getByRole('checkbox', { name: '确认上述文件范围、隔离约束和费用上限', exact: true }).isChecked(), false);
+        assert.equal(await page.getByRole('checkbox', { name: '允许向 DeepSeek 发送列出的公开源码、任务目标和有界测试结果', exact: true }).isChecked(), false);
+        assert.equal(await page.getByRole('button', { name: '确认并开始真实模型验收', exact: true }).isDisabled(), true);
+        assert.equal(await page.locator('li').filter({ hasText: /stringcase\.py（可修改，4609 字节）/ }).count(), 1);
+      } else {
+        assert.equal(evaluationPreview.detail, 'PRICE_EVIDENCE_EXPIRED');
+        await page.getByText('PRICE_EVIDENCE_EXPIRED', { exact: true }).waitFor();
+        assert.equal(await page.getByRole('button', { name: '确认并开始真实模型验收', exact: true }).count(), 0);
+      }
+      await page.screenshot({ path: path.join(output, 'ui-repository-evaluation.png'), fullPage: true });
+      await page.getByText('第三阶段 A：公开项目自主修复验收', { exact: true }).click();
       await page.getByRole('textbox', { name: '开发目标', exact: true }).fill('P0 counter UI acceptance');
       await page.getByRole('textbox', { name: '项目目录', exact: true }).fill(target);
       await page.getByRole('button', { name: '检查范围，生成方案 →', exact: true }).click();
@@ -96,7 +114,7 @@ const python = process.env.P0_PYTHON || path.join(repo, '.venv', 'Scripts', 'pyt
       assert.equal(await search.isDisabled(), true);
       assert.deepEqual(errors, []);
       const result = { result: 'passed', browser: await browser.version(),
-        checks: ['approval-required', 'interactive-preview', 'same-revision-reload', 'no-write-before-save',
+        checks: ['evaluation-no-implicit-consent', 'approval-required', 'interactive-preview', 'same-revision-reload', 'no-write-before-save',
           'diff-review', 'save', 'page-reload', 'history-delete-preserves-files', 'search-consent', 'search-result', 'revoke'],
         externalModel: 'fixture', externalSearch: 'fixture', pageErrors: errors };
       fs.writeFileSync(path.join(output, 'ui-result.json'), JSON.stringify(result, null, 2));

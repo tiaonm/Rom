@@ -2,7 +2,7 @@
 import difflib
 import json
 
-from services.report_understanding_service import redact_common_credentials
+from domain.credential_redaction import redact_common_credentials
 
 
 class CodeProposalService:

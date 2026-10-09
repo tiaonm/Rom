@@ -15,7 +15,7 @@ from runtime.python_runner_verifier import verify_result
 from runtime.runner_evidence import persist_evidence, evidence_archive
 from services.coding_workspace import (MAX_FILES, MAX_BYTES, CodingWorkspace, digest, disk_hash, file_name, hashes,
                                        path_guard, read_source, validate_files)
-from services.report_understanding_service import redact_common_credentials
+from domain.credential_redaction import redact_common_credentials
 
 
 def coding_intent(text):

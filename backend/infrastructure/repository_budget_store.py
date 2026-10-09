@@ -237,30 +237,68 @@ class RepositoryBudgetStore:
             raise BudgetError("elapsed is derived from the persistent deadline")
         resolution_hash = digest({"state": state, "actual": actual, "evidence_refs": refs})
         with self._transaction(root, now_ms) as connection:
+            return self._resolve(connection, root, request_id, state=state, actual=actual, refs=refs, resolution_hash=resolution_hash, now_ms=now_ms)
+
+    def _resolve(self, connection, root, request_id, *, state, actual, refs, resolution_hash, now_ms):
+        operation = self._operation(connection, root, request_id)
+        if operation["resolution_hash"] == resolution_hash:
+            return {"state": operation["state"], "replayed": True}
+        allowed = {"released": ("reserved",), "unknown": ("dispatched",),
+                   "settled": ("dispatched", "unknown"), "abandoned": ("unknown",)}
+        if operation["state"] not in allowed[state]:
+            raise BudgetError("illegal or conflicting operation resolution")
+        reserved = json.loads(operation["reserved_json"])
+        if state == "settled":
+            for counter in ("model_requests", "rounds", "tool_calls"):
+                if actual[counter] < reserved[counter]:
+                    raise BudgetError("possibly dispatched attempts cannot be refunded")
+        if state == "abandoned":
+            actual = reserved
+        overrun = actual is not None and any(actual[d] > reserved[d] for d in actual)
+        connection.execute(update(operations).where(operations.c.root_task_id == root, operations.c.request_id == request_id).values(
+            state=state, actual_json=canonical(actual) if actual is not None else None,
+            resolution_hash=resolution_hash, actual_unknown=int(state == "abandoned")))
+        if overrun:
+            connection.execute(update(accounts).where(accounts.c.root_task_id == root).values(blocked_reason="actual_overrun", epoch=accounts.c.epoch + 1))
+        self._record(connection, root, "agent.operation." + state, {
+            "request_id": request_id, "actual": actual, "actual_unknown": state == "abandoned",
+            "overrun": overrun, "evidence_refs": refs, "observed_at": now_ms}, json.loads(operation["binding_json"]))
+        return {"state": state, "replayed": False}
+
+    def complete_operation(self, root, request_id, *, result, actual, now_ms):
+        """Persist the actual private result and settle in one root transaction.
+
+        The caller must verify meters independently of untrusted tool text. A
+        candidate checkpoint becomes current only AFTER this method commits.
+        """
+        actual = vector(actual, complete=True)
+        content = canonical(result).encode('utf-8')
+        if actual['elapsed_ms'] or actual['evidence_bytes'] < len(content):
+            raise BudgetError('complete result must be included in evidence metering')
+        result_hash = hashlib.sha256(content).hexdigest()
+        result_ref = 'result:' + digest({'root': root, 'request': request_id})[:56]
+        refs = [result_ref]
+        resolution_hash = digest({'state': 'settled', 'actual': actual, 'evidence_refs': refs})
+        with self._transaction(root, now_ms) as connection:
             operation = self._operation(connection, root, request_id)
-            if operation["resolution_hash"] == resolution_hash:
-                return {"state": operation["state"], "replayed": True}
-            allowed = {"released": ("reserved",), "unknown": ("dispatched",),
-                       "settled": ("dispatched", "unknown"), "abandoned": ("unknown",)}
-            if operation["state"] not in allowed[state]:
-                raise BudgetError("illegal or conflicting operation resolution")
-            reserved = json.loads(operation["reserved_json"])
-            if state == "settled":
-                for counter in ("model_requests", "rounds", "tool_calls"):
-                    if actual[counter] < reserved[counter]:
-                        raise BudgetError("possibly dispatched attempts cannot be refunded")
-            if state == "abandoned":
-                actual = reserved
-            overrun = actual is not None and any(actual[d] > reserved[d] for d in actual)
-            connection.execute(update(operations).where(operations.c.root_task_id == root, operations.c.request_id == request_id).values(
-                state=state, actual_json=canonical(actual) if actual is not None else None,
-                resolution_hash=resolution_hash, actual_unknown=int(state == "abandoned")))
-            if overrun:
-                connection.execute(update(accounts).where(accounts.c.root_task_id == root).values(blocked_reason="actual_overrun", epoch=accounts.c.epoch + 1))
-            self._record(connection, root, "agent.operation." + state, {
-                "request_id": request_id, "actual": actual, "actual_unknown": state == "abandoned",
-                "overrun": overrun, "evidence_refs": refs, "observed_at": now_ms}, json.loads(operation["binding_json"]))
-            return {"state": state, "replayed": False}
+            existing = connection.execute(select(task_payloads).where(task_payloads.c.payload_ref == result_ref)).mappings().one_or_none()
+            if existing:
+                if existing['payload_hash'] != result_hash or operation['resolution_hash'] != resolution_hash:
+                    raise IdempotencyConflict('operation result or meter changed')
+                return {'payload_ref': result_ref, 'payload_sha256': result_hash, 'replayed': True}
+            if operation['state'] != 'dispatched':
+                raise BudgetError('only a dispatched operation may complete')
+            reserved = json.loads(operation['reserved_json'])
+            if len(content) > reserved['evidence_bytes']:
+                raise BudgetError('result exceeds reserved evidence storage')
+            connection.execute(insert(task_payloads).values(payload_ref=result_ref, task_id=root,
+                content=content, payload_hash=result_hash, status='available', sensitivity='private', created_at=utc_now()))
+            self._record(connection, root, 'agent.operation.result', {
+                'request_id': request_id, 'result_sha256': result_hash, 'evidence_refs': refs,
+                'observed_at': now_ms}, json.loads(operation['binding_json']))
+            self._resolve(connection, root, request_id, state='settled', actual=actual, refs=refs,
+                          resolution_hash=resolution_hash, now_ms=now_ms)
+            return {'payload_ref': result_ref, 'payload_sha256': result_hash, 'replayed': False}
 
     def freeze_for_recovery(self, root, *, now_ms):
         with self._transaction(root, now_ms) as connection:

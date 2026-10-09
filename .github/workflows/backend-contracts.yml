@@ -103,6 +103,12 @@ jobs:
         env:
           PYTHONUTF8: "1"
         run: python backend/tools/repository_baseline_preflight.py --run-native --output validation/repository-baselines
+      - name: Verify repository loop retry with real LPAC and a scripted model
+        working-directory: backend
+        env:
+          XINGSHU_CODING_LPAC_SMOKE: "1"
+          PYTHONUTF8: "1"
+        run: python -m unittest tests.test_repository_native_loop -v
       - name: Verify repository context fixture inside LPAC
         env:
           PYTHONUTF8: "1"

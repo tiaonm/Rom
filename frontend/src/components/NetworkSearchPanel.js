@@ -62,7 +62,7 @@ export default function NetworkSearchPanel({ open, onClose, initialQuery = '', o
       <Tag color={granted ? 'green' : 'default'}>{granted ? '公开搜索已授权' : '未授权或已过期'}</Tag>
       <Button onClick={grant} disabled={busy || !consent || granted}>授权联网（仅公开搜索）</Button>
       <Button onClick={revoke} disabled={busy || !permission?.granted}>撤销授权</Button>
-      <Button type="primary" onClick={search} loading={busy} disabled={!granted || !consent || !query.trim()}>确认关键词并搜索</Button>
+      <Button type="primary" aria-label="确认关键词并搜索" onClick={search} loading={busy} disabled={!granted || !consent || !query.trim()}>确认关键词并搜索</Button>
     </Space>
     {error && <Alert type="error" showIcon message={error} />}
     {result && <><Alert type={result.status === 'failed' ? 'error' : 'info'} showIcon message={result.message}

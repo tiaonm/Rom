@@ -3,6 +3,7 @@ import { Alert, Button, Checkbox, Input, Select, Spin, Modal } from 'antd';
 import useCodingTask, { phaseLabels } from './useCodingTask';
 import ProjectSpace from './ProjectSpace';
 import ProjectDirectoryPicker from './ProjectDirectoryPicker';
+import RepositoryEvaluationPanel from './RepositoryEvaluationPanel';
 import './CodingTaskPanel.css';
 
 export default function CodingTaskPanel({ conversationId, seed, isConnected, visible = true, onSnapshot, onClose }) {
@@ -34,6 +35,7 @@ export default function CodingTaskPanel({ conversationId, seed, isConnected, vis
       <div className="coding-panel__header-actions"><Button size="small" onClick={() => setDetails(v => !v)} aria-expanded={details}>任务详情</Button><Button size="small" onClick={onClose} aria-label="收起编程工作区">收起</Button></div>
     </header>
     <ol className="coding-steps" aria-label="任务进度">{['确认范围', '编写与验证', '预览与审阅', '确认保存'].map((label, index) => <li key={label} className={stage === index ? attention ? 'is-attention' : 'is-current' : stage > index ? 'is-done' : ''} aria-current={stage === index ? 'step' : undefined}><span>{stage === index && attention ? '!' : stage > index ? '✓' : index + 1}</span>{label}</li>)}</ol>
+    <RepositoryEvaluationPanel isConnected={isConnected} />
     {c.error && <Alert className="coding-panel__alert" type="error" showIcon message={c.error} action={<Button size="small" onClick={c.retry} disabled={busy}>刷新状态</Button>} />}
     {!isConnected && <Alert type="warning" message="本地服务未连接，任务不会执行。重连后将恢复状态。" />}
     {details && <div className="coding-contract" aria-label="编程任务详情">

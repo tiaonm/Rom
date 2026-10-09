@@ -40,6 +40,7 @@ from api.v2.report_understanding import create_report_understanding_router
 from api.v2.capability_candidates import create_capability_candidate_router
 from api.v2.python_execution import create_python_execution_router
 from api.v2.coding_tasks import create_coding_task_router
+from api.v2.repository_evaluations import create_repository_evaluation_router
 from api.v2.network_search import create_network_search_router
 from services.network_search_service import NetworkSearchService
 from api.v2.activity import create_activity_router
@@ -728,6 +729,10 @@ app.include_router(create_python_execution_router(
     workspace_provider=lambda: local_data_directory() / "python-executions"))
 app.include_router(create_coding_task_router(
     workspace_provider=lambda: local_data_directory() / "coding-tasks",
+    settings_provider=get_runtime_ai_settings))
+app.include_router(create_repository_evaluation_router(
+    store_provider=lambda: task_store,
+    workspace_provider=lambda: local_data_directory() / 'repository-evaluations',
     settings_provider=get_runtime_ai_settings))
 app.include_router(create_network_search_router(network_search_service))
 app.include_router(create_activity_router(task_store_provider=lambda: task_store,

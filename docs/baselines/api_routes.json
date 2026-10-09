@@ -1,6 +1,6 @@
 {
   "format_version": 1,
-  "route_count": 155,
+  "route_count": 160,
   "routes": [
     {
       "method": "GET",
@@ -427,6 +427,36 @@
       "path": "/api/v2/report-requests/interpret",
       "handler": "interpret",
       "module": "backend/api/v2/report_understanding.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/repository-evaluations",
+      "handler": "start",
+      "module": "backend/api/v2/repository_evaluations.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/repository-evaluations/preview",
+      "handler": "preview",
+      "module": "backend/api/v2/repository_evaluations.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/repository-evaluations/{task_id}",
+      "handler": "status",
+      "module": "backend/api/v2/repository_evaluations.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/repository-evaluations/{task_id}/cancel",
+      "handler": "cancel",
+      "module": "backend/api/v2/repository_evaluations.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/repository-evaluations/{task_id}/evidence",
+      "handler": "evidence",
+      "module": "backend/api/v2/repository_evaluations.py"
     },
     {
       "method": "GET",

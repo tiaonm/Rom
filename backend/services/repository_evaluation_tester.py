@@ -1,0 +1,63 @@
+"""Real LPAC test adapter for the fixed public Milestone A evaluation."""
+import hashlib
+from pathlib import Path
+import time
+import uuid
+
+from domain.execution_manifest import ExecutionManifest
+from domain.repository_snapshot import encoded
+from runtime.appcontainer_backend import checked_tree
+from runtime.python_runner_verifier import verify_result
+from runtime.runner_evidence import persist_evidence
+
+
+class RepositoryEvaluationTester:
+    def __init__(self, backend, directory, root_task_id):
+        self.backend, self.directory, self.root = backend, Path(directory), root_task_id
+
+    def facts(self):
+        readiness = self.backend.readiness()
+        if readiness.status != 'candidate':
+            raise ValueError('ISOLATION_BACKEND_UNAVAILABLE')
+        return {'backend': self.backend.name, 'helper_sha256': self.backend.helper_sha256,
+                'runtime_sha256': self.backend.runtime_sha256, 'max_execution_files': 32,
+                'preflight': 'mandatory_in_each_native_job_before_project_execution'}
+
+    def __call__(self, original, current, operation, cancel):
+        self.facts()
+        before, after = original.execution_files(), current.execution_files()
+        hashes = lambda files: {n: hashlib.sha256(raw).hexdigest() for n, raw in files.items()}
+        input_hashes, work_hashes = hashes(before), hashes(after)
+        job = self.directory / uuid.uuid4().hex
+        job.mkdir(parents=True, exist_ok=False)
+        for folder, files in (('input', before), ('work', after)):
+            (job / folder).mkdir()
+            for name, raw in files.items():
+                path = job / folder / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with path.open('xb') as stream:
+                    stream.write(raw)
+        manifest = ExecutionManifest(task_id=self.root, run_id=job.name,
+            input_hashes=input_hashes, work_hashes=work_hashes,
+            writable_files=tuple(f.name for f in current.files if f.file_id in current.writable),
+            helper_sha256=self.backend.helper_sha256, runtime_sha256=self.backend.runtime_sha256,
+            timeout_seconds=30, memory_mb=512, max_output_bytes=32768)
+        started = time.monotonic()
+        result = self.backend.execute_manifest(job, manifest, cancel)
+        elapsed = max(1, int((time.monotonic() - started) * 1000))
+        evidence = verify_result(manifest, result,
+            input_unchanged=checked_tree(job / 'input') == input_hashes,
+            work_unchanged=checked_tree(job / 'work') == work_hashes,
+            original_scope_unchanged=original.execution_files() == before)
+        evidence['original_scope_meaning'] = 'frozen public evaluation input; no user source tree selected'
+        persist_evidence(job, evidence)
+        cases = evidence.get('test_cases') or {'cases': [], 'truncated': True}
+        output = {'origin': 'tool', 'trust': 'untrusted_data', 'verified': evidence['verifier_passed'],
+                  'tests_passed': evidence['tests_passed'], 'cases': cases['cases'], 'truncated': cases['truncated'],
+                  'evidence_sha256': evidence['evidence_sha256'], 'checkpoint_id': current.checkpoint_id}
+        if len(encoded(output)) > 16 * 1024:
+            raise ValueError('TEST_OUTPUT_LIMIT')
+        # Full native/manifest evidence is private; stdout cannot change host facts.
+        private = {'evidence': evidence, 'stdout': result.get('stdout', ''), 'stderr': result.get('stderr', '')}
+        return output, private, {'tool_output_bytes': len(encoded(output)),
+                                'test_time_ms': elapsed}
