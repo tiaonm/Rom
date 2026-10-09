@@ -3,8 +3,8 @@ import { Alert, Button, Checkbox } from 'antd';
 
 const BASE = 'http://127.0.0.1:32684/api/v2/repository-evaluations';
 const STORAGE = 'rom.repository-evaluation.task';
-const active = task => ['ready', 'running'].includes(task?.status);
-const labels = { ready: '准备中', running: '运行中', awaiting_review: '候选修复待审阅',
+const active = task => ['ready', 'running', 'finalizing'].includes(task?.status);
+const labels = { ready: '准备中', running: '运行中', finalizing: '正在保存最终证据', awaiting_review: '候选修复待审阅',
   needs_verification: '结果待核实，已停止', needs_clarification: '需要澄清',
   needs_authorization: '需要重新授权', budget_exhausted: '预算不足，已停止', cancelled: '已取消', stopped: '已停止' };
 async function request(path, body) {

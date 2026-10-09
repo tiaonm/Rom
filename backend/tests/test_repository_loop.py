@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest.mock import patch
@@ -299,13 +300,29 @@ class RepositoryLoopTests(unittest.TestCase):
         from types import SimpleNamespace
         backend = SimpleNamespace(name='SCRIPTED_TEST_ONLY', helper_sha256='a'*64, runtime_sha256='b'*64,
                                   readiness=lambda: SimpleNamespace(status='candidate'))
+        finishing, release = threading.Event(), threading.Event()
+        original_record = RepositoryBudgetStore._record
+        def record(ledger, connection, root, event_type, details, binding=None):
+            if event_type == 'agent.evaluation.finished':
+                finishing.set()
+                if not release.wait(10):
+                    raise TimeoutError('test finalizer not released')
+            return original_record(ledger, connection, root, event_type, details, binding)
         with patch.object(service, '_model', return_value=model), \
                 patch('services.repository_evaluation_service.AppContainerPythonBackend.from_environment', return_value=backend), \
-                patch('services.repository_evaluation_service.RepositoryEvaluationTester', Tester):
+                patch('services.repository_evaluation_service.RepositoryEvaluationTester', Tester), \
+                patch.object(RepositoryBudgetStore, '_record', new=record):
             preview = service.preview()
             args = dict(preview_sha256=preview['preview_sha256'], confirmed=True, allow_cloud=True,
                         user_action_id='service-start-test', issuer='owner')
             result = service.start(**args)
+            try:
+                self.assertTrue(finishing.wait(10))
+                self.assertEqual('finalizing', service.get(result['task_id'])['status'])
+                with self.assertRaisesRegex(ValueError, 'EVALUATION_EVIDENCE_NOT_FINAL'):
+                    service.evidence(result['task_id'])
+            finally:
+                release.set()
             service._runs[result['task_id']]['thread'].join(10)
             self.assertFalse(service._runs[result['task_id']]['thread'].is_alive())
             final = service.start(**args)

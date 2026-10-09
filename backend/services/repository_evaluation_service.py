@@ -167,6 +167,7 @@ class RepositoryEvaluationService:
                                                 grant=grant, facts_provider=facts)
             loop = RepositoryAgentLoop(snapshot=snapshot, invocations=invocations, model=model, tester=tester, goal=GOAL)
             self._transition(root, TaskStatus.RUNNING)
+            finished = threading.Event()
 
             def run():
                 result = loop.run()
@@ -176,10 +177,12 @@ class RepositoryEvaluationService:
                     self._transition(root, TaskStatus.VERIFYING if result['status'] == 'awaiting_review' else TaskStatus.PAUSED)
                 except Exception:
                     loop.status, loop.reason = 'needs_verification', 'FINAL_LEDGER_WRITE_FAILED'
+                finally:
+                    finished.set()
 
             thread = threading.Thread(target=run, daemon=True, name='repository-evaluation')
             self._runs[root] = {'loop': loop, 'thread': thread, 'invocations': invocations,
-                                'user_action_id': user_action_id, 'preview_sha256': preview_sha256}
+                                'user_action_id': user_action_id, 'preview_sha256': preview_sha256, 'finished': finished}
             thread.start()
             return self.get(root)
 
@@ -188,6 +191,8 @@ class RepositoryEvaluationService:
         entry = self._runs.get(root)
         if entry:
             result = entry['loop'].summary()
+            if result['status'] not in ('ready', 'running') and not entry['finished'].is_set():
+                result['status'], result['reason'] = 'finalizing', None
         else:
             self._budget.store.get_task(root)
             result = {'status': 'needs_verification', 'reason': 'PROCESS_RESTART_NO_AUTOMATIC_RESUME',
@@ -203,6 +208,9 @@ class RepositoryEvaluationService:
 
     def evidence(self, root):
         self._initialize()
+        entry = self._runs.get(root)
+        if entry and not entry['finished'].is_set():
+            raise ValueError('EVALUATION_EVIDENCE_NOT_FINAL')
         store = self._budget.store
         result = {'task_id': root, 'chain_valid': store.verify_chain(root).valid, 'phase3_complete': False,
                   'events': [], 'operation_results': []}

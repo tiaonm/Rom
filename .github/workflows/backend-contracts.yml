@@ -131,17 +131,20 @@ jobs:
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.62.1
+          npm install --prefix ../validation/browser-runtime --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.62.1
       - name: Build actual UI
         working-directory: frontend
         run: npm run build
       - name: Browser acceptance with real backend and temporary fixture
         env:
           P0_PYTHON: python
+          PLAYWRIGHT_MODULE: ${{ github.workspace }}/validation/browser-runtime/node_modules/playwright
         run: node frontend/tools/p0-ui-smoke.cjs
       - name: Retain browser evidence
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: ui-acceptance
-          path: validation/
+          path: |
+            validation/**
+            !validation/browser-runtime/**
