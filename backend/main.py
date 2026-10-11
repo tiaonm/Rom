@@ -615,6 +615,7 @@ def describe_request_client(request: Request) -> str:
 @app.middleware("http")
 async def audit_program_requests(request: Request, call_next):
     """Audit meaningful mutations, not high-frequency read-only polling."""
+    from starlette.concurrency import run_in_threadpool
     path = request.url.path
     excluded_paths = {"/health", "/api/v2/security/real_status", "/docs", "/openapi.json"}
     # Dashboard polling and list reads happen frequently. Recording each GET
@@ -627,7 +628,7 @@ async def audit_program_requests(request: Request, call_next):
         success = response.status_code < 400
         if security_sandbox:
             category, action = describe_program_operation(request.method, path)
-            security_sandbox.audit_operation(
+            await run_in_threadpool(security_sandbox.audit_operation,
                 f"{category}_request",
                 success,
                 action,
@@ -643,7 +644,7 @@ async def audit_program_requests(request: Request, call_next):
     except Exception as exc:
         if security_sandbox:
             category, action = describe_program_operation(request.method, path)
-            security_sandbox.audit_operation(
+            await run_in_threadpool(security_sandbox.audit_operation,
                 f"{category}_request",
                 False,
                 action,

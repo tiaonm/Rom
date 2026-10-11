@@ -15,9 +15,9 @@ import time
 
 from domain.repository_snapshot import encoded
 
-PRICING_VERSION = 'deepseek-flash-usd-peak-2026-10-09'
+PRICING_VERSION = 'deepseek-flash-usd-peak-2026-10-12'
 PRICING_SOURCE = 'https://api-docs.deepseek.com/quick_start/pricing/'
-PRICING_VALID_UNTIL = datetime(2026, 10, 10, 2, 0, tzinfo=timezone.utc).timestamp()
+PRICING_VALID_UNTIL = datetime(2026, 10, 12, 16, 0, tzinfo=timezone.utc).timestamp()
 CONTEXT_TOKENS = 1048576  # Conservatively uses the full documented 1M window.
 OUTPUT_TOKENS = 4096
 MAX_RESPONSE_BYTES = 128 * 1024
