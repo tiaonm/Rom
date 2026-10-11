@@ -85,7 +85,11 @@ class AutomaticRuntimeTests(unittest.TestCase):
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline:
             if self.process.poll() is not None:
-                self.fail("isolated backend exited during startup")
+                with self.log_path.open("rb") as diagnostics:
+                    diagnostics.seek(0, os.SEEK_END)
+                    diagnostics.seek(max(0, diagnostics.tell() - 12000))
+                    tail = diagnostics.read().decode("utf-8", errors="replace")
+                self.fail("isolated backend exited during startup:\n" + tail)
             try:
                 auth = self.request("GET", "/api/v2/auth/bootstrap")
                 self.headers = {"X-Local-Control-Token": auth["token"], "X-Local-Control-Session": auth["session_id"]}
@@ -104,6 +108,15 @@ class AutomaticRuntimeTests(unittest.TestCase):
         for child in alive:
             child.kill()  # 仅清理本测试后端的子进程，避免失败测试污染环境。
         self.assertFalse(alive, "managed workers survived backend termination")
+        # Retain connection diagnostics even if a slow request eventually passes;
+        # the per-test temporary log is otherwise deleted by cleanup.
+        with self.log_path.open('rb') as diagnostics:
+            diagnostics.seek(getattr(self, '_diagnostic_offset', 0))
+            observed = diagnostics.read()
+            self._diagnostic_offset = diagnostics.tell()
+        for line in observed.decode('utf-8', errors='replace').splitlines():
+            if line.startswith('RUNTIME_SMOKE_DATABASE_STATE'):
+                print(line, flush=True)
 
     def wait_phase(self, task_id, phase):
         deadline = time.monotonic() + 25

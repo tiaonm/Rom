@@ -92,7 +92,7 @@ def fake(*args, **kwargs):
 r.cloud_client = fake
 r.OllamaClient = fake
 import uvicorn
-uvicorn.run('main:app',host='127.0.0.1',port=PORT)
+uvicorn.run('tools.runtime_diagnostics_app:app',host='127.0.0.1',port=PORT)
 """.replace('PORT', str(self.port))
         def launch(args, **kwargs):
             return original([sys.executable, '-c', script], **kwargs)
