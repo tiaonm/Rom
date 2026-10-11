@@ -379,5 +379,25 @@
         "stdout.txt": "e64d229018ba37522b5bb666b3e4c7862983d9d3af1989381a4b184d88839232"
       }
     }
-  ]
+  ],
+  "post_run_regression": {
+    "code_commit": "8fe6e1bd4e4b3323faaf1755ab59c8ebd88d991c",
+    "workflow_run_id": 38159371616,
+    "url": "https://github.com/tiaonm/Rom/actions/runs/38159371616",
+    "all_four_jobs_passed": true,
+    "windows_runtime": {
+      "tests": 408,
+      "passed": 389,
+      "skipped": 19,
+      "seconds": 806.363
+    },
+    "local_python_3_12_10": {
+      "tests": 408,
+      "passed": 388,
+      "skipped": 20,
+      "seconds": 331.329
+    },
+    "additional_paid_model_requests": 0,
+    "remaining_risk": "Prior intermittent slow commits in legacy multi-worker orchestration are retained for milestone B; this passing run does not establish root-cause elimination."
+  }
 }
