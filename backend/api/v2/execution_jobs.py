@@ -8,7 +8,7 @@ from __future__ import annotations
 import hashlib
 from typing import Any, Callable, Optional
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from infrastructure.task_event_store import ProjectionVersionConflict, TaskStoreError
@@ -228,6 +228,7 @@ def create_execution_job_router(
     @router.post("/api/v2/execution-jobs/lease")
     def lease(
         request: LeaseRequest,
+        http_request: Request,
         worker_id: str = Header(alias="X-Worker-ID", min_length=1, max_length=128),
         worker_profile: str = Header(alias="X-Worker-Profile", min_length=1, max_length=64),
     ):
@@ -240,6 +241,9 @@ def create_execution_job_router(
             )
         )
         if result is None:
+            # This authenticated poll made no change. Only the trusted handler
+            # can classify it; headers/body fields must never suppress auditing.
+            http_request.state.empty_execution_lease = True
             return {"code": 200, "message": "当前没有可领取任务", "data": None}
         return {
             "code": 200,

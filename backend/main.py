@@ -626,6 +626,13 @@ async def audit_program_requests(request: Request, call_next):
     try:
         response = await call_next(request)
         success = response.status_code < 400
+        # Idle worker polling is a read despite using POST. Persisting a row on
+        # every empty poll creates competing SQLite writers even with no work.
+        # Actual leases, failures and denials retain their durable audit path.
+        if (path == "/api/v2/execution-jobs/lease" and request.method == "POST"
+                and response.status_code == 200
+                and getattr(request.state, "empty_execution_lease", False) is True):
+            return response
         if security_sandbox:
             category, action = describe_program_operation(request.method, path)
             await run_in_threadpool(security_sandbox.audit_operation,

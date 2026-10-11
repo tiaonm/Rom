@@ -1,0 +1,383 @@
+{
+  "schema_version": 1,
+  "scope": "milestone_a_single_real_model_run",
+  "phase3_complete": false,
+  "task_id": "01a12bca-9668-70e8-b79d-1d1e3ed00b1d",
+  "code_commit": "d96cd380005e5079badc4190f4755e4539a262d3",
+  "started_at": "2026-10-11T16:27:39.508798+00:00",
+  "finished_at": "2026-10-11T16:27:51.496710+00:00",
+  "provider": {
+    "provider_id": "deepseek",
+    "model_id": "deepseek-v4-flash",
+    "endpoint": "https://api.deepseek.com/chat/completions",
+    "endpoint_config_digest": "ba514350b7162b7d2ae99011248e0b0aab2f2ac871cb1b85ff76a1eb1bd27c86",
+    "credential_present": true,
+    "pricing_version": "deepseek-flash-usd-peak-2026-10-12",
+    "pricing_source": "https://api-docs.deepseek.com/quick_start/pricing/",
+    "currency": "USD",
+    "price_valid_until": 1791820800.0,
+    "input_reservation_basis": "entire_provider_context_window",
+    "maximum_request_cost_microunits": 319488,
+    "max_output_tokens": 4096,
+    "max_response_bytes": 131072,
+    "timeout_seconds": 120,
+    "automatic_retries": 0
+  },
+  "preview_sha256": "ec22ceafb7c4aee46a4a6c6aa6b8cabed73191851efdc5a1bcc7ddeb5e0dd5c3",
+  "source_commit": "cc7d5eb58ff4a959a508c3f2296459daf7c3a1f2",
+  "catalog_sha256": "41d0670003cacc9f05c45cf7f760377b9d8e92e6b1416e179153882b53b83b8a",
+  "resource_manifest_sha256": "9796c224b586b906eed35592e4f2608ae713693a9ab752a9cb1595f7f0a48942",
+  "acceptance_manifest_sha256": "3ff95e2732288328c28783937e7d93688b93ca35f8ba042c49771b90e93c9ca4",
+  "checkpoint_ids": [
+    "c303f8a687c76c5cfbe46f460031381c29bd8accbd5716b2ba6201708e46cd0e",
+    "434512b7704c63c14734dec6604c1423b99f2722ecd3753e840690656ebe7a8f"
+  ],
+  "status": "awaiting_review",
+  "counts": {
+    "model": 5,
+    "search": 0,
+    "read": 2,
+    "patch": 1,
+    "tests": 2
+  },
+  "budget": {
+    "epoch": 2,
+    "blocked_reason": null,
+    "deadline_ms": 1791737859496,
+    "currency": "USD",
+    "balances": {
+      "model_requests": {
+        "limit": 20,
+        "settled": 5,
+        "held": 0,
+        "available": 15,
+        "overrun": 0
+      },
+      "rounds": {
+        "limit": 20,
+        "settled": 5,
+        "held": 0,
+        "available": 15,
+        "overrun": 0
+      },
+      "tool_calls": {
+        "limit": 40,
+        "settled": 5,
+        "held": 0,
+        "available": 35,
+        "overrun": 0
+      },
+      "source_read_bytes": {
+        "limit": 2097152,
+        "settled": 9218,
+        "held": 0,
+        "available": 2087934,
+        "overrun": 0
+      },
+      "context_bytes": {
+        "limit": 2097152,
+        "settled": 73505,
+        "held": 0,
+        "available": 2023647,
+        "overrun": 0
+      },
+      "model_output_bytes": {
+        "limit": 1048576,
+        "settled": 9336,
+        "held": 0,
+        "available": 1039240,
+        "overrun": 0
+      },
+      "tool_output_bytes": {
+        "limit": 1048576,
+        "settled": 10951,
+        "held": 0,
+        "available": 1037625,
+        "overrun": 0
+      },
+      "evidence_bytes": {
+        "limit": 16777216,
+        "settled": 201481,
+        "held": 0,
+        "available": 16575735,
+        "overrun": 0
+      },
+      "tool_time_ms": {
+        "limit": 600000,
+        "settled": 1642,
+        "held": 0,
+        "available": 598358,
+        "overrun": 0
+      },
+      "test_time_ms": {
+        "limit": 180000,
+        "settled": 1469,
+        "held": 0,
+        "available": 178531,
+        "overrun": 0
+      },
+      "elapsed_ms": {
+        "limit": 1800000,
+        "settled": 12175,
+        "held": 0,
+        "available": 1787825,
+        "overrun": 0
+      },
+      "cost_microunits": {
+        "limit": 1000000,
+        "settled": 8337,
+        "held": 0,
+        "available": 991663,
+        "overrun": 0
+      }
+    }
+  },
+  "original_modified": false,
+  "published": false,
+  "invoice_verified": false,
+  "real_model_retry_observed": false,
+  "local_chain_verified_against_database": true,
+  "event_count": 68,
+  "operation_count": 10,
+  "head_hash": "c4aefc5701fda02ab3e2b36548d056a4b824c3f01b054e70dfc42b4b71627b74",
+  "local_artifacts": {
+    "evidence.json": "61787be57afe55d57ffe01907adcb50d0f978e32a2705449e96f7e2a191cdc76",
+    "status.json": "f4200bc7c04fd53ab97b3b2994657efcd8bb2ae72d84558920fde1c6d88adf10",
+    "preview.json": "181873d53b13497ea3d176fc86c97ff67daf659a342b5790e0711b1907bc4784",
+    "tasks.db": "76e60f4836bb228e3a018efa61c8cba2166ef54ea7181120146d20da0ddb7277"
+  },
+  "model_receipts": [
+    {
+      "round": 1,
+      "response_model": "deepseek-flash",
+      "usage": {
+        "completion_tokens": 81,
+        "prompt_cache_hit_tokens": 0,
+        "prompt_cache_miss_tokens": 1457,
+        "prompt_tokens": 1457,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "total_tokens": 1538
+      },
+      "cost_microunits": 535,
+      "cost_basis": "usage_receipt_at_verified_peak_rates"
+    },
+    {
+      "round": 2,
+      "response_model": "deepseek-flash",
+      "usage": {
+        "completion_tokens": 83,
+        "prompt_cache_hit_tokens": 1536,
+        "prompt_cache_miss_tokens": 1504,
+        "prompt_tokens": 3040,
+        "prompt_tokens_details": {
+          "cached_tokens": 1536
+        },
+        "total_tokens": 3123
+      },
+      "cost_microunits": 1012,
+      "cost_basis": "usage_receipt_at_verified_peak_rates"
+    },
+    {
+      "round": 3,
+      "response_model": "deepseek-flash",
+      "usage": {
+        "completion_tokens": 1541,
+        "prompt_cache_hit_tokens": 3072,
+        "prompt_cache_miss_tokens": 657,
+        "prompt_tokens": 3729,
+        "prompt_tokens_details": {
+          "cached_tokens": 3072
+        },
+        "total_tokens": 5270
+      },
+      "cost_microunits": 2968,
+      "cost_basis": "usage_receipt_at_verified_peak_rates"
+    },
+    {
+      "round": 4,
+      "response_model": "deepseek-flash",
+      "usage": {
+        "completion_tokens": 63,
+        "prompt_cache_hit_tokens": 5248,
+        "prompt_cache_miss_tokens": 468,
+        "prompt_tokens": 5716,
+        "prompt_tokens_details": {
+          "cached_tokens": 5248
+        },
+        "total_tokens": 5779
+      },
+      "cost_microunits": 1791,
+      "cost_basis": "usage_receipt_at_verified_peak_rates"
+    },
+    {
+      "round": 5,
+      "response_model": "deepseek-flash",
+      "usage": {
+        "completion_tokens": 117,
+        "prompt_cache_hit_tokens": 5760,
+        "prompt_cache_miss_tokens": 540,
+        "prompt_tokens": 6300,
+        "prompt_tokens_details": {
+          "cached_tokens": 5760
+        },
+        "total_tokens": 6417
+      },
+      "cost_microunits": 2031,
+      "cost_basis": "usage_receipt_at_verified_peak_rates"
+    }
+  ],
+  "tests": [
+    {
+      "checkpoint_id": "c303f8a687c76c5cfbe46f460031381c29bd8accbd5716b2ba6201708e46cd0e",
+      "report": {
+        "errors": 0,
+        "failures": 1,
+        "skipped": 0,
+        "tests_run": 13,
+        "unexpected_successes": 0
+      },
+      "case_ids": [
+        "stringcase_test.StringcaseTest.test_alphanumcase",
+        "stringcase_test.StringcaseTest.test_camelcase",
+        "stringcase_test.StringcaseTest.test_capitalcase",
+        "stringcase_test.StringcaseTest.test_constcase",
+        "stringcase_test.StringcaseTest.test_lowercase",
+        "stringcase_test.StringcaseTest.test_pascalcase",
+        "stringcase_test.StringcaseTest.test_pathcase",
+        "stringcase_test.StringcaseTest.test_sentencecase",
+        "stringcase_test.StringcaseTest.test_snakecase",
+        "stringcase_test.StringcaseTest.test_spinalcase",
+        "stringcase_test.StringcaseTest.test_titlecase",
+        "stringcase_test.StringcaseTest.test_trimcase",
+        "stringcase_test.StringcaseTest.test_uppercase"
+      ],
+      "manifest": {
+        "backend": "windows-lpac-python-v1",
+        "dependency_profile": "python-standard-unittest-v1",
+        "helper_sha256": "e2c8b17a775a60d36f5d7ab2cc3edae19677ab5660093ec1c8b6ae5d0907947d",
+        "input_hashes": {
+          "stringcase.py": "bc3089f08470d38deebe5d5a9e9b62aa2682e29ba72d86ac0f2a1e0a486323a6",
+          "stringcase_test.py": "fdd38297b3c96d5fee3bec7e3096d5736926970769f8adf25ae26e4b1bb5a268",
+          "test_upstream.py": "86ab5e82516f500ad7245a26e5e1e948c560918078dbb6768f248ca541ac38b1"
+        },
+        "language": "python",
+        "max_output_bytes": 32768,
+        "memory_mb": 512,
+        "network": false,
+        "run_id": "668c606800c4471fb0bcfc6a44038f65",
+        "runtime_sha256": "6d402d2a4a66e7dd1cedcdd09b04bad3a7d32053e2b6ce750c127e98f9cb54a5",
+        "schema_version": 1,
+        "task_id": "01a12bca-9668-70e8-b79d-1d1e3ed00b1d",
+        "test_template": "unittest-discover-test-star-py-v1",
+        "timeout_seconds": 30,
+        "work_hashes": {
+          "stringcase.py": "bc3089f08470d38deebe5d5a9e9b62aa2682e29ba72d86ac0f2a1e0a486323a6",
+          "stringcase_test.py": "fdd38297b3c96d5fee3bec7e3096d5736926970769f8adf25ae26e4b1bb5a268",
+          "test_upstream.py": "86ab5e82516f500ad7245a26e5e1e948c560918078dbb6768f248ca541ac38b1"
+        },
+        "writable_files": [
+          "stringcase.py"
+        ],
+        "write_back": false
+      },
+      "native": {
+        "appcontainer": true,
+        "cleanup_verified": true,
+        "error_code": 0,
+        "executed": true,
+        "exit_code": 1,
+        "lpac": true,
+        "output_bytes_seen": 3960,
+        "pid": 20528,
+        "profile_deleted": true,
+        "schema_version": 1,
+        "stage": "wait",
+        "status": "exited"
+      },
+      "preflight_passed": true,
+      "artifact_hashes": {
+        "junit.xml": "76451ec1d88fe2ce02942c196c2fcf1953217025d1d33827e79b83fd91966053",
+        "manifest.json": "f335888933caae3dc6127cdec56ff5a9ca7d9dd4f0a7a816e67cb13e925c02df",
+        "stderr.txt": "0f152bfbaed2d45a2f4180b24326c5435a8a085b8b811be97438797b0d809d6e",
+        "stdout.txt": "b2c6cd06bed894f2145487ca43414e52e0e074aa5be0d311a768fc733ab6728c"
+      }
+    },
+    {
+      "checkpoint_id": "434512b7704c63c14734dec6604c1423b99f2722ecd3753e840690656ebe7a8f",
+      "report": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests_run": 13,
+        "unexpected_successes": 0
+      },
+      "case_ids": [
+        "stringcase_test.StringcaseTest.test_alphanumcase",
+        "stringcase_test.StringcaseTest.test_camelcase",
+        "stringcase_test.StringcaseTest.test_capitalcase",
+        "stringcase_test.StringcaseTest.test_constcase",
+        "stringcase_test.StringcaseTest.test_lowercase",
+        "stringcase_test.StringcaseTest.test_pascalcase",
+        "stringcase_test.StringcaseTest.test_pathcase",
+        "stringcase_test.StringcaseTest.test_sentencecase",
+        "stringcase_test.StringcaseTest.test_snakecase",
+        "stringcase_test.StringcaseTest.test_spinalcase",
+        "stringcase_test.StringcaseTest.test_titlecase",
+        "stringcase_test.StringcaseTest.test_trimcase",
+        "stringcase_test.StringcaseTest.test_uppercase"
+      ],
+      "manifest": {
+        "backend": "windows-lpac-python-v1",
+        "dependency_profile": "python-standard-unittest-v1",
+        "helper_sha256": "e2c8b17a775a60d36f5d7ab2cc3edae19677ab5660093ec1c8b6ae5d0907947d",
+        "input_hashes": {
+          "stringcase.py": "bc3089f08470d38deebe5d5a9e9b62aa2682e29ba72d86ac0f2a1e0a486323a6",
+          "stringcase_test.py": "fdd38297b3c96d5fee3bec7e3096d5736926970769f8adf25ae26e4b1bb5a268",
+          "test_upstream.py": "86ab5e82516f500ad7245a26e5e1e948c560918078dbb6768f248ca541ac38b1"
+        },
+        "language": "python",
+        "max_output_bytes": 32768,
+        "memory_mb": 512,
+        "network": false,
+        "run_id": "8e337afefbdd447482c1c5e0fd542fc3",
+        "runtime_sha256": "6d402d2a4a66e7dd1cedcdd09b04bad3a7d32053e2b6ce750c127e98f9cb54a5",
+        "schema_version": 1,
+        "task_id": "01a12bca-9668-70e8-b79d-1d1e3ed00b1d",
+        "test_template": "unittest-discover-test-star-py-v1",
+        "timeout_seconds": 30,
+        "work_hashes": {
+          "stringcase.py": "dd47814b2e6c9ac75e716791778a65e5d9ca629ba49a4651f5f0b381d89c90f7",
+          "stringcase_test.py": "fdd38297b3c96d5fee3bec7e3096d5736926970769f8adf25ae26e4b1bb5a268",
+          "test_upstream.py": "86ab5e82516f500ad7245a26e5e1e948c560918078dbb6768f248ca541ac38b1"
+        },
+        "writable_files": [
+          "stringcase.py"
+        ],
+        "write_back": false
+      },
+      "native": {
+        "appcontainer": true,
+        "cleanup_verified": true,
+        "error_code": 0,
+        "executed": true,
+        "exit_code": 0,
+        "lpac": true,
+        "output_bytes_seen": 2887,
+        "pid": 34656,
+        "profile_deleted": true,
+        "schema_version": 1,
+        "stage": "wait",
+        "status": "exited"
+      },
+      "preflight_passed": true,
+      "artifact_hashes": {
+        "junit.xml": "627c477d2233b3d5ccce98892979a32a8ba41768e7ea1af232859d527eed27cd",
+        "manifest.json": "c3892a06af3369fdb2c1d6f401dffc45fbd3de98aab3dba0946b0aa1d1621b83",
+        "stderr.txt": "01ff16226c29287f9ff1ee8c9346496795cc8e767321a693761fae432ac88f6c",
+        "stdout.txt": "e64d229018ba37522b5bb666b3e4c7862983d9d3af1989381a4b184d88839232"
+      }
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+--- a/stringcase.py
++++ b/stringcase.py
+@@ -245 +245 @@
+-    return filter(str.isalnum, str(string))
++    return ''.join(filter(str.isalnum, str(string)))

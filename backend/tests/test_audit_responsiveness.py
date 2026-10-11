@@ -1,6 +1,7 @@
 """The actual HTTP audit middleware must await persistence without blocking its loop."""
 import ast
 import asyncio
+import sys
 from contextlib import closing
 from pathlib import Path
 import sqlite3
@@ -9,6 +10,7 @@ import threading
 import time
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from starlette.requests import Request
 
@@ -75,3 +77,80 @@ class AuditResponsivenessTests(unittest.TestCase):
 
     def test_error_audit_commit_keeps_event_loop_responsive(self):
         self.exercise(True)
+
+
+class EmptyLeaseAuditTests(unittest.IsolatedAsyncioTestCase):
+    async def test_only_host_confirmed_empty_poll_skips_audit(self):
+        # Use the production route + middleware together: client headers/body
+        # cannot set request.state, and rejected polls must still be recorded.
+        from fastapi import FastAPI
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        from api.v2 import execution_jobs
+
+        records = []
+        tree = ast.parse((Path(__file__).resolve().parents[1] / 'main.py').read_text(encoding='utf-8'))
+        functions = [node for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name in {'audit_program_requests', 'describe_request_client', 'describe_program_operation'}]
+        for node in functions:
+            node.decorator_list = []
+        namespace = {'Request': Request, 'time': time,
+            'security_sandbox': SimpleNamespace(audit_operation=lambda *args: records.append(args))}
+        exec(compile(ast.Module(body=functions, type_ignores=[]), '<actual audit middleware>', 'exec'), namespace)
+        leased = [None]
+        service = SimpleNamespace(lease_next=lambda *args, **kwargs: leased[0], execution_envelope=lambda _: {})
+        app = FastAPI()
+        app.include_router(execution_jobs.create_execution_job_router(service_provider=lambda: service,
+            journal_service_provider=lambda: None, process_journal_service_provider=lambda: None))
+        app.middleware('http')(namespace['audit_program_requests'])
+        async def post(path, *, headers, json):
+            import json as codec
+            messages, finished = [], asyncio.Event()
+            delivered = False
+            async def receive():
+                nonlocal delivered
+                if not delivered:
+                    delivered = True
+                    return {'type': 'http.request', 'body': codec.dumps(json).encode(), 'more_body': False}
+                await finished.wait()
+                return {'type': 'http.disconnect'}
+            async def send(message):
+                messages.append(message)
+                if message['type'] == 'http.response.body' and not message.get('more_body', False):
+                    finished.set()
+            await app({'type': 'http', 'asgi': {'version': '3.0'}, 'http_version': '1.1',
+                'method': 'POST', 'path': path, 'raw_path': path.encode(), 'root_path': '',
+                'scheme': 'http', 'query_string': b'', 'server': ('test', 80), 'client': ('127.0.0.1', 1),
+                'headers': [(b'content-type', b'application/json'),
+                    *((k.lower().encode(), v.encode()) for k, v in headers.items())]}, receive, send)
+            body = codec.loads(b''.join(m.get('body', b'') for m in messages))
+            return SimpleNamespace(status_code=messages[0]['status'], json=lambda: body)
+
+        headers = {'X-Worker-ID': 'fixture', 'X-Worker-Profile': 'read_only'}
+        path = '/api/v2/execution-jobs/lease'
+        body = {'worker_profile': 'read_only'}
+        response = await post(path, headers=headers, json=body)
+        self.assertEqual(200, response.status_code)
+        self.assertIsNone(response.json()['data'])
+        self.assertEqual([], records)
+
+        response = await post(path, headers=headers, json={'worker_profile': 'other'})
+        self.assertEqual(403, response.status_code)
+        self.assertEqual(1, len(records))
+        self.assertFalse(records[-1][1])
+
+        leased[0] = SimpleNamespace(job=object(), lease_token='fixture-token')
+        with patch.object(execution_jobs, '_job_data', return_value={'job_id': 'fixture-job'}):
+            response = await post(path, headers={**headers, 'empty_execution_lease': 'true'},
+                json={**body, 'empty_execution_lease': True})
+        self.assertEqual(200, response.status_code)
+        self.assertEqual('fixture-job', response.json()['data']['job']['job_id'])
+        self.assertEqual(2, len(records), 'client-supplied flags must not suppress a real lease audit')
+        self.assertTrue(records[-1][1])
+
+        def fail(*args, **kwargs):
+            raise execution_jobs.TaskStoreError('synthetic queue failure')
+        service.lease_next = fail
+        response = await post(path, headers=headers, json=body)
+        self.assertGreaterEqual(response.status_code, 400)
+        self.assertEqual(3, len(records))
+        self.assertFalse(records[-1][1])
