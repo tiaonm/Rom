@@ -51,13 +51,20 @@ const python=process.env.P0_PYTHON || path.join(repo,'.venv/Scripts/python.exe')
    await panel.getByRole('checkbox',{name:/允许将上述文件/}).check();
    await panel.getByRole('button',{name:'确认范围与费用并开始修复',exact:true}).click();
   }
-  async function reviewed(){await panel.getByText('候选修改已通过列出的原有测试，等待审阅',{exact:true}).waitFor();}
+  async function reviewed(){
+   // This observes a whole fixed multi-operation run (two LPAC jobs plus
+   // journalled model/tools), not one UI action or the 30 s native job limit.
+   // Fail immediately on a terminal failure; never turn a timeout into a pass.
+   await panel.getByText(/候选修改已通过列出的原有测试，等待审阅|任务状态：(needs_verification|execution_failed|source_conflict|budget_exhausted|verification_failed|cancelled)/)
+    .first().waitFor({timeout:120000});
+   assert.equal(await panel.getByText('候选修改已通过列出的原有测试，等待审阅',{exact:true}).isVisible(),true,await panel.innerText());
+  }
   async function recovery(){await panel.getByRole('button',{name:'核实中断与恢复事实',exact:true}).click();
    await panel.getByText(/本机执行清理：已核实/).waitFor();
    await panel.getByRole('checkbox',{name:/允许清理已核实身份/}).check();
    await panel.getByRole('button',{name:'核对已入账候选并恢复审阅',exact:true}).click();await reviewed();}
   await open();await intake('B clarify original defect');await run();
-  await panel.getByText('任务状态：needs_clarification',{exact:true}).waitFor();
+  await panel.getByText('任务状态：needs_clarification',{exact:true}).waitFor({timeout:120000});
   await panel.getByLabel('补充目标或回答澄清问题',{exact:true}).fill('原测试要求两个值都为 2，测试保持不变。');
   await panel.getByRole('checkbox',{name:/明确追加一份有限额度/}).check();
   await panel.getByRole('button',{name:'重新评估范围、累计预算和澄清',exact:true}).click();
