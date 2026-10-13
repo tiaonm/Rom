@@ -88,12 +88,22 @@ class RepositoryDeepSeekClient:
         worker = Path(__file__).resolve().parents[1] / 'runtime/repository_model_worker.py'
         environment = {key: value for key, value in os.environ.items()
                        if key.upper() in {'SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'SYSTEMDRIVE'}}
-        process = subprocess.Popen([sys.executable, '-I', str(worker)], stdin=subprocess.PIPE,
+        observer = getattr(self, 'worker_observer', None)
+        if observer is not None:
+            observer('prepared', {'worker_path': str(worker), 'credential_delivery': 'not_started'})
+        command = [sys.executable, '-I', str(worker)]
+        if getattr(self, 'active_request_id', None):
+            command += ['--operation-id', self.active_request_id]
+        process = subprocess.Popen(command, stdin=subprocess.PIPE,
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=environment,
             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         started = time.monotonic()
         data = encoded({'api_key': self._api_key, 'payload': payload.decode('utf-8')})
         try:
+            if observer is not None:
+                from runtime.repository_process_identity import process_fact
+                observer('spawned', {**process_fact(process.pid), 'worker_path': str(worker),
+                    'credential_delivery': 'not_started'})
             while True:
                 if cancel.is_set() or time.monotonic() - started >= 120:
                     raise ModelOutcomeUnknown('MODEL_CANCELLED_OR_TIMED_OUT')
@@ -124,3 +134,5 @@ class RepositoryDeepSeekClient:
             for stream in (process.stdin, process.stdout):
                 if stream:
                     stream.close()
+            if observer is not None:
+                observer('cleaned', {'pid': process.pid, 'exited': True})

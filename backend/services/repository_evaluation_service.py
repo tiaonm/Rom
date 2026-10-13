@@ -1,7 +1,7 @@
 """Shared bounded runner for the pinned evaluation and consented local projects.
 
-Restart freezes prior accounts and never resumes a model request. Recovery
-reconciliation and independently approved publication remain Milestone B work.
+Restart freezes prior accounts and never resumes a model request. Trusted
+recovery and independent publication services handle subsequent user decisions.
 """
 from dataclasses import asdict
 import hashlib
@@ -14,7 +14,7 @@ import time
 from sqlalchemy import select
 
 from config import settings
-from domain.repository_budget import BudgetError, vector
+from domain.repository_budget import BudgetError, vector, increased_limits
 from domain.repository_snapshot import RepositorySnapshot, encoded, digest
 from domain.task_kernel import Task, TaskStatus, new_uuid7, transition_task
 from infrastructure.repository_authorization_store import RepositoryAuthorizationStore, TOOL_VERSIONS
@@ -81,8 +81,9 @@ class RepositoryEvaluationService:
                 # no further writes may use this untrusted earlier timestamp.
                 continue
             with store.engine.connect() as connection:
-                profile = connection.execute(select(profiles).where(profiles.c.task_id == root)).mappings().one_or_none()
-            if profile and profile['state'] not in ('saved', 'cancelled', 'execution_failed', 'source_conflict', 'publish_interrupted'):
+                root_profiles = connection.execute(select(profiles).where(profiles.c.root_account_id == root)).mappings().all()
+            for profile in root_profiles:
+                if profile['state'] in ('saved', 'cancelled', 'execution_failed', 'source_conflict', 'publish_interrupted'): continue
                 view = budget.recovery_view(root, now_ms=self.now())
                 unknown = any(op['state'] == 'unknown' for op in view['operations']) or view['blocked_reason'] == 'clock_rollback'
                 if profile['state'] == 'publishing':
@@ -92,7 +93,7 @@ class RepositoryEvaluationService:
                 else:
                     target = 'needs_verification' if unknown or profile['state'] in ('preparing', 'cancelling') else 'needs_authorization'
                 if target != profile['state']:
-                    lifecycle.transition(root, target, expected_version=profile['version'],
+                    lifecycle.transition(profile['task_id'], target, expected_version=profile['version'],
                         reason_code='PROCESS_RESTART_NO_AUTOMATIC_RESUME', now_ms=self.now())
         self._authorization = RepositoryAuthorizationStore(budget, secrets.token_bytes(32))
         self._lifecycle = lifecycle
@@ -134,6 +135,7 @@ class RepositoryEvaluationService:
         return {**value, 'preview_sha256': digest(encoded(value))}
 
     def project_preview(self, root, intake):
+        self._initialize()
         snapshot, source, row = intake.load(root)
         payload = intake.store.read_payload(intake.store.get_task(root).goal_payload_ref)
         if payload.status != 'available' or payload.content is None or digest(payload.content) != payload.payload_hash:
@@ -147,6 +149,14 @@ class RepositoryEvaluationService:
             disclosure='The stated goal, selected R files, host rules and bounded test results may be sent to DeepSeek. '
                        'Absolute project paths and H-only files stay local.',
             preparation_usage_retained=True, runtime_deadline_starts_at_confirmation=True)
+        account_root = self._budget.account_for_task(root)
+        if account_root != root:
+            account = self._budget.snapshot(account_root, now_ms=self.now())
+            with self._budget.store.engine.connect() as connection:
+                limits = json.loads(self._budget._account(connection, account_root)['limits_json'])
+            value.update(root_account_id=account_root, shared_budget=True, limits=limits,
+                cumulative_spent={d: v for d, v in account['balances'].items() if d!='elapsed_ms'},
+                runtime_deadline_starts_at_confirmation=False, deadline_ms=account['deadline_ms'])
         return {**value, 'preview_sha256': digest(encoded(value))}
 
     def start_project(self, root, intake, *, preview_sha256, confirmed, allow_cloud, user_action_id, issuer):
@@ -154,16 +164,19 @@ class RepositoryEvaluationService:
             raise ValueError('EXPLICIT_SCOPE_COST_AND_DISCLOSURE_CONFIRMATION_REQUIRED')
         with self._lock:
             self._initialize()
+            account_root = self._budget.account_for_task(root)
             with self._budget.store.engine.connect() as connection:
-                previous = connection.execute(select(commands).where(commands.c.root_task_id == root,
+                previous = connection.execute(select(commands).where(commands.c.root_task_id == account_root,
                     commands.c.user_action_id == user_action_id)).mappings().one_or_none()
             if previous:
                 payload = self._budget.store.read_payload(previous['payload_ref'])
                 if payload.status != 'available' or payload.content is None or digest(payload.content) != payload.payload_hash:
                     raise ValueError('PROJECT_START_EVIDENCE_UNAVAILABLE')
                 command = json.loads(payload.content)['details']['command']
-                if (previous['kind'] != 'grant' or command.get('initial_preview_sha256') != preview_sha256
-                        or command['grant']['issuer'] != issuer):
+                matched = (previous['kind'] == 'grant' and command.get('initial_preview_sha256') == preview_sha256
+                    and command['grant']['issuer'] == issuer) or (previous['kind']=='project_start'
+                    and command == {'preview_sha256': preview_sha256, 'issuer': issuer, 'task_id': root})
+                if not matched:
                     raise ValueError('USER_ACTION_CONFLICT')
                 return self.get(root)  # Durable replay never starts another thread.
             if any(entry['thread'].is_alive() for entry in self._runs.values()):
@@ -176,17 +189,23 @@ class RepositoryEvaluationService:
             snapshot, source, row = intake.load(root)
             model, now = self._model(), self.now()
             with self._budget.store.engine.connect() as connection:
-                account = dict(self._budget._account(connection, root))
-            deadline = now + preview['limits']['elapsed_ms']
+                account = dict(self._budget._account(connection, account_root))
+            deadline = now + preview['limits']['elapsed_ms'] if account_root == root else account['deadline_ms']
             account.update(limits_json=canonical(preview['limits']), deadline_ms=deadline)
-            grant = self._authorization.issue_grant(root, {'profile': 'repository-agent-v1',
+            grant = self._authorization.issue_grant(account_root, {'profile': 'repository-agent-v1',
                 'resource_manifest_sha256': snapshot.manifest_sha256, 'tool_versions': TOOL_VERSIONS,
                 'provider_id': 'deepseek', 'model_id': model.model, 'endpoint_config_digest': model.endpoint_digest,
                 'disclosure_policy': {'mode': 'cloud', 'allow_external': True, 'file_ids': [f.file_id for f in snapshot.files]},
                 'acceptance_manifest_sha256': row['acceptance_sha256'],
-                'budget_policy_sha256': self._authorization.budget_policy(account), 'expires_at': deadline,
-                'issuer': issuer, 'user_action_id': user_action_id}, now_ms=now,
-                initial_limits=preview['limits'], initial_preview_sha256=preview_sha256)
+                'budget_policy_sha256': self._authorization.budget_policy(account), 'expires_at': min(deadline, now+1800000),
+                'issuer': issuer, 'user_action_id': user_action_id if account_root == root else user_action_id+'-grant'}, now_ms=now,
+                **({'initial_limits': preview['limits'], 'initial_preview_sha256': preview_sha256} if account_root == root else {}))
+            if account_root != root:
+                task_budget = self._budget.for_task(root)
+                with task_budget._transaction(root, self.now()) as connection:
+                    task_budget.record_command(connection, root, user_action_id, 'project_start',
+                        {'preview_sha256': preview_sha256, 'issuer': issuer, 'task_id': root},
+                        {'grant_id': grant['grant_id'], 'task_id': root}, self.now())
             return self._launch(root, snapshot, row['acceptance_sha256'], preview['goal'], model, grant,
                 user_action_id, preview_sha256, source_guard=lambda: intake.guard_source(source),
                 source_read_bound=preview['source_monitor']['maximum_source_bytes_per_operation'])
@@ -198,6 +217,93 @@ class RepositoryEvaluationService:
         store.commit_task(updated, expected_version=task.version, event_type='task.repository_evaluation.' + target.value,
             actor_type='system', actor_id='repository-evaluation', correlation_id=root,
             idempotency_key=new_uuid7(), request_hash=digest(encoded({'version': task.version, 'target': target.value})))
+
+    def resume_preview(self, root, intake, *, budget_increment=None, clarification=''):
+        from services.repository_recovery_service import RepositoryRecoveryService
+        from services.repository_review_service import reconstruct_candidate
+        self._initialize()
+        profile = self._lifecycle.get(root)
+        if profile['state'] not in ('needs_authorization', 'needs_clarification', 'budget_exhausted', 'verification_failed') or profile['cancel_requested']:
+            raise ValueError('PROJECT_NOT_RESUMABLE')
+        recovery = RepositoryRecoveryService(self._budget, intake, self.workspace_provider(), task_id=root).inspect(root)
+        if not recovery['cleanup_verified'] or any(op['state'] in ('reserved', 'dispatched', 'unknown') for op in recovery['budget']['operations']):
+            raise ValueError('PROJECT_REQUIRES_RECONCILIATION')
+        original, candidate, source, binding, _ = reconstruct_candidate(self._budget, intake, root, require_tests=False)
+        goal_payload = intake.store.read_payload(intake.store.get_task(root).goal_payload_ref)
+        if not goal_payload.content or digest(goal_payload.content) != goal_payload.payload_hash:
+            raise ValueError('PROJECT_GOAL_UNAVAILABLE')
+        increment = vector(budget_increment or {})
+        with self._budget.store.engine.connect() as connection:
+            account = dict(self._budget._account(connection, self._budget.account_for_task(root)))
+        limits = increased_limits(json.loads(account['limits_json']), increment) if any(increment.values()) else json.loads(account['limits_json'])
+        deadline = account['deadline_ms'] + increment['elapsed_ms']
+        if deadline <= self.now() + 150000:
+            raise ValueError('EXPLICIT_DEADLINE_EXTENSION_REQUIRED')
+        base = self._preview(candidate, binding['acceptance_sha256'], goal_payload.content.decode(), 'local-project-continuation-v1')
+        base.pop('preview_sha256')
+        base.update(task_id=root, resume=True, profile_version=profile['version'], checkpoint_id=candidate.checkpoint_id,
+            original_manifest_sha256=original.manifest_sha256, limits=limits, budget_increment=increment,
+            deadline_ms=deadline, clarification=clarification, clarification_required=profile['state']=='needs_clarification',
+            cumulative_spent={d: value for d, value in recovery['budget']['balances'].items() if d != 'elapsed_ms'},
+            scope_change_policy='new_confirmed_intake_required', old_authority_restored=False,
+            disclosure='Only currently selected R, the stated goal and this user clarification may be sent to the confirmed provider.')
+        return {**base, 'preview_sha256': digest(encoded(base))}
+
+    def resume_project(self, root, intake, *, preview_sha256, confirmed, allow_cloud, user_action_id, issuer,
+                       budget_increment=None, clarification=''):
+        from services.repository_review_service import reconstruct_candidate, settled_results
+        if confirmed is not True or allow_cloud is not True:
+            raise ValueError('EXPLICIT_SCOPE_COST_AND_DISCLOSURE_CONFIRMATION_REQUIRED')
+        self._initialize()
+        budget = self._budget.for_task(root)
+        account_root = budget.root_id
+        body = {'preview_sha256': preview_sha256, 'issuer': issuer, 'budget_increment': vector(budget_increment or {}),
+            'clarification': clarification}
+        with self._lock:
+            with self._budget.store.engine.connect() as connection:
+                replay = budget.replay_command(connection, root, user_action_id, 'resume', body)
+            if replay is not None: return self.get(root)
+            if any(entry['thread'].is_alive() for entry in self._runs.values()): raise ValueError('ONE_EVALUATION_AT_A_TIME')
+            preview = self.resume_preview(root, intake, budget_increment=budget_increment, clarification=clarification)
+            if preview['preview_sha256'] != preview_sha256: raise ValueError('PREVIEW_CHANGED')
+            if preview['clarification_required'] and not clarification.strip(): raise ValueError('USER_CLARIFICATION_REQUIRED')
+            original, candidate, source, binding, _ = reconstruct_candidate(self._budget, intake, root, require_tests=False)
+            model = self._model(); now = self.now()
+            if not preview['provider']['credential_present'] or preview['backend']['status'] != 'candidate':
+                raise ValueError('MODEL_OR_ISOLATION_UNAVAILABLE')
+            with self._budget.store.engine.connect() as connection:
+                account = dict(budget._account(connection, root))
+                results = list(settled_results(connection, account_root, task_id=root))
+            account.update(limits_json=canonical(preview['limits']), deadline_ms=preview['deadline_ms'])
+            grant = self._authorization.issue_grant(account_root, {'profile': 'repository-agent-v1',
+                'resource_manifest_sha256': original.manifest_sha256, 'tool_versions': TOOL_VERSIONS,
+                'provider_id': 'deepseek', 'model_id': model.model, 'endpoint_config_digest': model.endpoint_digest,
+                'disclosure_policy': {'mode': 'cloud', 'allow_external': True, 'file_ids': [f.file_id for f in candidate.files]},
+                'acceptance_manifest_sha256': binding['acceptance_sha256'], 'budget_policy_sha256': self._authorization.budget_policy(account),
+                'expires_at': min(preview['deadline_ms'], now + 1800000), 'issuer': issuer, 'user_action_id': user_action_id + '-grant'},
+                now_ms=now, budget_increment=preview['budget_increment'] if any(preview['budget_increment'].values()) else None)
+            with budget._transaction(root, self.now()) as connection:
+                budget.record_command(connection, root, user_action_id, 'resume', body,
+                    {'grant_id': grant['grant_id'], 'checkpoint_id': candidate.checkpoint_id}, self.now())
+                if clarification:
+                    budget._record(connection, root, 'agent.user.clarification', {'user_action_id': user_action_id,
+                        'issuer': issuer, 'clarification': clarification, 'acceptance_changed': False})
+            baseline = next((result['output']['cases'] for _, _, result in results if result.get('kind')=='tests.run'
+                and result['output'].get('checkpoint_id')==original.checkpoint_id and result['output'].get('verified')), None)
+            counts = {'model': 0, 'search': 0, 'read': 0, 'patch': 0, 'tests': 0}
+            trace = []
+            for operation, ref, result in results:
+                kind = result['kind']
+                if kind == 'model.request': counts['model'] += 1
+                elif kind in ('repo.search', 'repo.read', 'repo.patch', 'tests.run'):
+                    counts['tests' if kind=='tests.run' else kind.split('.')[1]] += 1
+                else: continue
+                trace.append({'model': True, 'receipt': {'payload_ref': ref}} if kind=='model.request' else
+                    {'tool': kind, 'receipt': {'payload_ref': ref}, 'checkpoint_id': result['output'].get('checkpoint_id')})
+            goal = preview['goal'] + ('\nUser clarification (does not change independent tests):\n' + clarification if clarification else '')
+            return self._launch(root, candidate, binding['acceptance_sha256'], goal, model, grant, user_action_id, preview_sha256,
+                source_guard=lambda: intake.guard_source(source), source_read_bound=sum(len(s.encode()) for s in source['original'].values()),
+                resume_state={'original': original, 'baseline': baseline, 'counts': counts, 'trace': trace})
 
     def start(self, *, preview_sha256, confirmed, allow_cloud, user_action_id, issuer):
         if confirmed is not True or allow_cloud is not True:
@@ -244,22 +350,34 @@ class RepositoryEvaluationService:
             return self._launch(root, snapshot, acceptance, GOAL, model, grant, user_action_id, preview_sha256)
 
     def _launch(self, root, snapshot, acceptance, goal, model, grant, user_action_id, preview_sha256,
-                *, source_guard=None, source_read_bound=0):
+                *, source_guard=None, source_read_bound=0, resume_state=None):
+        budget = self._budget.for_task(root)
         tester = RepositoryEvaluationTester(AppContainerPythonBackend.from_environment(),
             Path(self.workspace_provider()) / root, root,
             **({'local_project': True} if source_guard is not None else {}))
+        tester.budget = budget
         loop = None
+        def worker_observer(stage, facts):
+            with budget._transaction(root, self.now()) as connection:
+                budget._record(connection, root, 'agent.model_worker.' + stage,
+                    {'request_id': model.active_request_id, **facts})
+        model.worker_observer = worker_observer
 
         def facts():
             current = self._model()
             return {'resource_manifest_sha256': loop.snapshot.manifest_sha256,
                 'checkpoint_id': loop.snapshot.checkpoint_id, 'provider_id': 'deepseek', 'model_id': current.model,
                 'endpoint_config_digest': current.endpoint_digest, 'acceptance_manifest_sha256': acceptance,
-                'backend_identity': tester.backend.name, 'facts_sha256': digest(encoded(tester.facts()))}
+                'backend_identity': tester.backend.name, 'facts_sha256': digest(encoded(tester.facts())),
+                'capability_backend': tester.facts()}
 
-        invocations = RepositoryInvocations(root=root, budget=self._budget, authorization=self._authorization,
+        invocations = RepositoryInvocations(root=budget.root_id, budget=budget, authorization=self._authorization,
                                             grant=grant, facts_provider=facts, source_guard=source_guard, source_read_bound=source_read_bound)
         loop = RepositoryAgentLoop(snapshot=snapshot, invocations=invocations, model=model, tester=tester, goal=goal)
+        if resume_state:
+            loop.original = resume_state['original']
+            loop.baseline_ids = sorted(case['name'] for case in resume_state['baseline']) if resume_state['baseline'] else None
+            loop.counts = resume_state['counts']; loop.trace = resume_state['trace']
         self._profile_transition(root, 'running')
         finished = threading.Event()
 
@@ -267,7 +385,7 @@ class RepositoryEvaluationService:
             result = loop.run()
             try:
                 if invocations.cancel.is_set():
-                    view = self._budget.recovery_view(root, now_ms=self.now())
+                    view = budget.recovery_view(root, now_ms=self.now())
                     loop.status = 'needs_verification' if any(op['state'] == 'unknown' for op in view['operations']) else 'cancelled'
                     result = loop.summary()
                 evidence_ref = None
@@ -300,6 +418,7 @@ class RepositoryEvaluationService:
 
     def get(self, root):
         self._initialize()
+        budget = self._budget.for_task(root)
         entry = self._runs.get(root)
         if entry:
             result = entry['loop'].summary()
@@ -320,10 +439,15 @@ class RepositoryEvaluationService:
                       'checkpoint_id': profile['checkpoint_id'] if profile else None,
                       'cancel_requested': bool(profile['cancel_requested']) if profile else False,
                       'phase3_complete': False, 'published': False}
-        recovery = self._budget.recovery_view(root, now_ms=self.now())
+            if profile and profile['state'] == 'saved':
+                result['published'] = True
+        recovery = budget.recovery_view(root, now_ms=self.now())
+        if result['status'] == 'saved': result.update(published=True, original_modified=True)
+        elif result['status'] in ('publishing','publish_interrupted'):
+            result.update(published=False, original_modified=None)
         if recovery['blocked_reason'] == 'clock_rollback' and result['status'] not in ('cancelled', 'saved'):
             result.update(status='needs_verification', reason='CLOCK_ROLLBACK')
-        return {'task_id': root, **result, 'budget': self._budget.snapshot(root, now_ms=self.now()), 'recovery': recovery}
+        return {'task_id': root, **result, 'budget': budget.snapshot(root, now_ms=self.now()), 'recovery': recovery}
 
     def cancel(self, root, *, user_action_id):
         entry = self._runs.get(root)
@@ -361,7 +485,10 @@ class RepositoryEvaluationService:
         store = self._budget.store
         result = {'task_id': root, 'chain_valid': store.verify_chain(root).valid, 'phase3_complete': False,
                   'events': [], 'operation_results': []}
-        for row in store.list_events(root):
+        account_root = self._budget.account_for_task(root)
+        result['chain_valid'] = store.verify_chain(account_root).valid
+        result['root_account_id'] = account_root
+        for row in store.list_events(account_root):
             event = asdict(row.event)
             event['occurred_at'] = event['occurred_at'].isoformat()
             payload = store.read_payload(row.event.payload_ref) if row.event.payload_ref else None
@@ -371,7 +498,7 @@ class RepositoryEvaluationService:
                 details = json.loads(payload.content)
                 for ref in details.get('evidence_refs', []):
                     artifact = store.read_payload(ref)
-                    if artifact.task_id != root:
+                    if artifact.task_id != account_root:
                         raise ValueError('EVIDENCE_ROOT_MISMATCH')
                     result['operation_results'].append({'payload_ref': ref, 'status': artifact.status,
                         'payload_sha256': artifact.payload_hash,

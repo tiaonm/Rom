@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+from datetime import datetime
 import hashlib
 import json
 
@@ -47,6 +48,8 @@ class RepositoryBudgetStore:
     def _record(self, connection, root, event_type, details, binding=None):
         projection = self.store._projection_row(connection, root)
         binding = binding or {}
+        if binding.get('task_id'):
+            details = {**details, 'task_id': binding['task_id']}
         action = find_action(connection, root, details['request_id']) if details.get('request_id') else None
         payload = {"root_task_id": root, "operation_id": details.get("request_id"),
                    "step_id": action['step_id'] if action else None,
@@ -116,6 +119,10 @@ class RepositoryBudgetStore:
                 yield connection
                 if row:
                     connection.execute(update(accounts).where(accounts.c.root_task_id == root).values(last_observed_ms=now))
+                    current = self._account(connection, root)
+                    quota = json.loads(current['limits_json'])['evidence_bytes']
+                    if quota and self.evidence_size(connection, root) > quota:
+                        raise BudgetError('EVIDENCE_STORAGE_QUOTA_EXCEEDED')
         if rollback:
             raise BudgetError("clock rollback; account frozen")
 
@@ -125,6 +132,32 @@ class RepositoryBudgetStore:
         if row is None:
             raise BudgetError("budget account missing")
         return row
+
+    @staticmethod
+    def evidence_size(connection, root):
+        """Exact logical stored bytes: raw payload + canonical row metadata.
+
+        SQLite pages, indexes/free space and filesystem allocation are not this
+        quota. Tombstoned metadata remains charged; no byte estimate is used.
+        """
+        from infrastructure.task_kernel_schema import metadata
+        task_ids = [root, *connection.execute(select(links.c.task_id).where(links.c.root_task_id == root)).scalars().all()]
+        total = 0
+        for table in metadata.sorted_tables:
+            key = next((k for k in ('root_task_id', 'root_account_id', 'task_id') if k in table.c), None)
+            if key is None:
+                continue
+            targets = task_ids if key == 'task_id' or table.name == 'repository_intakes' else [root]
+            for row in connection.execute(select(table).where(table.c[key].in_(targets))).mappings():
+                value = {}
+                for k, v in row.items():
+                    if isinstance(v, bytes):
+                        total += len(v)
+                        value[k] = {'raw_byte_count': len(v)}
+                    else:
+                        value[k] = v.isoformat() if isinstance(v, datetime) else v
+                total += len(canonical({'table': table.name, 'row': value}).encode('utf-8'))
+        return total
 
     @staticmethod
     def _operation(connection, root, request):
@@ -171,8 +204,12 @@ class RepositoryBudgetStore:
         if amounts["elapsed_ms"] or type(timeout_ms) is not int or not 0 < timeout_ms <= MAX_INTEGER:
             raise BudgetError("elapsed is a deadline; positive timeout required")
         required = {"grant_id", "grant_version", "resource_manifest_sha256", "checkpoint_id", "round_id", "parameter_hash"}
-        if not isinstance(binding, dict) or set(binding) != required:
+        if not isinstance(binding, dict) or set(binding) not in (required, required | {'task_id'}):
             raise BudgetError("exact host binding required")
+        if 'task_id' in binding:
+            identifier(binding['task_id'], 64)
+            if self.account_for_task(binding['task_id']) != root:
+                raise BudgetError('action task must belong to this root account')
         identifier(binding["grant_id"], 64)
         identifier(binding["checkpoint_id"], 64)
         if binding["round_id"] is not None:
@@ -205,6 +242,9 @@ class RepositoryBudgetStore:
             for dimension, amount in amounts.items():
                 if amount > available[dimension]["available"]:
                     raise BudgetError("budget exhausted: " + dimension)
+            quota = json.loads(account['limits_json'])['evidence_bytes']
+            if quota and self.evidence_size(connection, root) + amounts['evidence_bytes'] + 16384 > quota:
+                raise BudgetError('budget exhausted: evidence_storage_bytes')
             connection.execute(insert(operations).values(
                 root_task_id=root, request_id=request_id, request_hash=request_hash,
                 binding_json=canonical(binding), reserved_json=canonical(amounts), state="reserved",
@@ -341,13 +381,14 @@ class RepositoryBudgetStore:
                           resolution_hash=resolution_hash, now_ms=now_ms, result=result, result_ref=result_ref)
             if (result.get('kind') == 'repo.patch' and result.get('output', {}).get('status') == 'succeeded'
                     and not result.get('late_discarded') and not self._account(connection, root)['blocked_reason']):
-                profile = connection.execute(select(profiles).where(profiles.c.task_id == root)).mappings().one_or_none()
+                task_id = json.loads(operation['binding_json']).get('task_id', root)
+                profile = connection.execute(select(profiles).where(profiles.c.task_id == task_id)).mappings().one_or_none()
                 if profile:
                     binding = json.loads(operation['binding_json'])
                     if profile['checkpoint_id'] != binding['checkpoint_id'] or profile['state'] != 'running':
                         raise BudgetError('checkpoint projection changed before result commit')
                     checkpoint = identifier(result['output']['checkpoint_id'], 64)
-                    connection.execute(update(profiles).where(profiles.c.task_id == root).values(
+                    connection.execute(update(profiles).where(profiles.c.task_id == task_id).values(
                         checkpoint_id=checkpoint, version=profiles.c.version + 1, updated_at_ms=now_ms))
             return {'payload_ref': result_ref, 'payload_sha256': result_hash, 'replayed': False,
                     'late_discarded': bool(result.get('late_discarded')), 'late_reason': result.get('late_reason')}
@@ -378,7 +419,10 @@ class RepositoryBudgetStore:
             account = self._account(connection, root)
             return {"epoch": account["epoch"], "blocked_reason": account["blocked_reason"],
                     "deadline_ms": account["deadline_ms"], "currency": account["currency"],
-                    "balances": self._balances(connection, account, max(now_ms, account["last_observed_ms"]))}
+                    "balances": self._balances(connection, account, max(now_ms, account["last_observed_ms"])),
+                    'evidence_storage': {'used_bytes': self.evidence_size(connection, root),
+                        'limit_bytes': json.loads(account['limits_json'])['evidence_bytes'],
+                        'unit': 'raw_payload_and_canonical_row_metadata', 'sqlite_disk_allocation_included': False}}
 
     def link_task(self, root, task_id, *, user_action_id, issuer, now_ms):
         """Trusted control plane only. A linked task has no independent allowance."""
@@ -392,8 +436,12 @@ class RepositoryBudgetStore:
             self._account(connection, root)
             source = self.store._projection_row(connection, root)
             target = self.store._projection_row(connection, task_id)
-            if source['status'] not in ('paused', 'cancelled') or target['status'] != 'created' or root == task_id:
+            if source['status'] not in ('paused', 'cancelled', 'awaiting_approval') or target['status'] != 'created' or root == task_id:
                 raise BudgetError('only a new task may link to a stopped root')
+            from infrastructure.task_kernel_schema import repository_task_projections as profiles
+            if connection.execute(select(profiles.c.task_id).where(profiles.c.root_account_id == root,
+                    profiles.c.state.in_(('running', 'cancelling', 'publishing', 'preparing')))).first():
+                raise BudgetError('linked intake requires all prior executions to be stopped')
             if connection.execute(select(accounts.c.root_task_id).where(accounts.c.root_task_id == task_id)).first():
                 raise BudgetError('existing account cannot be rebased')
             if connection.execute(select(links.c.task_id).where(links.c.task_id == task_id)).first():
@@ -408,6 +456,9 @@ class RepositoryBudgetStore:
         with self.store.engine.connect() as connection:
             root = connection.execute(select(links.c.root_task_id).where(links.c.task_id == task_id)).scalar_one_or_none()
             return root or self._account(connection, task_id)['root_task_id']
+
+    def for_task(self, task_id):
+        return RepositoryTaskBudget(self, task_id)
 
     def abandon_unknown(self, root, request_id, *, user_action_id, issuer, now_ms):
         """Explicit conservative accounting, NOT proof of cleanup or actual usage.
@@ -450,3 +501,44 @@ class RepositoryBudgetStore:
                     'actual': json.loads(r['actual_json']) if r['actual_json'] else None,
                     'actual_unknown': bool(r['actual_unknown'])} for r in rows],
                 'automatic_replay': False}
+
+
+class RepositoryTaskBudget:
+    """Host-only task view; all money/attempts stay in the original account."""
+    ROOT_METHODS = {'_transaction', 'reserve', 'mark_dispatched',
+        'resolve', 'complete_operation', 'snapshot', 'abandon_unknown', 'recovery_view', 'freeze_for_recovery'}
+    SQL_ROOT_METHODS = {'_account', '_operation', '_resolve', '_mark_dispatched', 'evidence_size'}
+
+    def __init__(self, budget, task_id):
+        self.base = budget.base if isinstance(budget, RepositoryTaskBudget) else budget
+        self.store, self.task_id = self.base.store, task_id
+        self.root_id = self.base.account_for_task(task_id)
+
+    def _root(self, value):
+        if value not in (self.task_id, self.root_id):
+            raise BudgetError('task budget view cannot address another account')
+        return self.root_id
+
+    def _record(self, connection, root, event_type, details, binding=None):
+        return self.base._record(connection, self._root(root), event_type, details,
+            {**(binding or {}), 'task_id': self.task_id})
+
+    def replay_command(self, connection, root, action, kind, body):
+        return self.base.replay_command(connection, self._root(root), action, kind, body)
+
+    def record_command(self, connection, root, action, kind, body, result, now_ms):
+        return self.base.record_command(connection, self._root(root), action, kind, body, result, now_ms)
+
+    def __getattr__(self, name):
+        target = getattr(self.base, name)
+        if name in self.SQL_ROOT_METHODS:
+            def call(connection, root, *args, **kwargs):
+                return target(connection, self._root(root), *args, **kwargs)
+            return call
+        if name in self.ROOT_METHODS:
+            def call(root, *args, **kwargs):
+                if name == 'reserve':
+                    kwargs['binding'] = {**kwargs['binding'], 'task_id': self.task_id}
+                return target(self._root(root), *args, **kwargs)
+            return call
+        return target

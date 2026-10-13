@@ -289,7 +289,8 @@ class RepositoryLoopTests(unittest.TestCase):
             def __init__(self, backend, *args):
                 self.backend = backend
             def facts(self):
-                return {'SCRIPTED_TEST_ONLY': True}
+                return {'SCRIPTED_TEST_ONLY': True, 'backend':'windows-lpac-python-v1', 'helper_sha256':'a'*64,
+                    'runtime_sha256':'b'*64, 'preflight':'mandatory_in_each_native_job_before_project_execution'}
             def __call__(self, original, current, operation, cancel):
                 passed = original.checkpoint_id != current.checkpoint_id
                 return {'checkpoint_id': current.checkpoint_id, 'verified': True, 'tests_passed': passed, 'truncated': False, 'cases': [

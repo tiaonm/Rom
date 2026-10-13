@@ -159,6 +159,7 @@ class LockedRepositoryFile:
     def __init__(self, api, handle, path, identity, writable):
         self._api, self._handle, self._path = api, handle, path
         self.identity, self.writable = identity, writable
+        self.read_bytes = 0
 
     def _check(self):
         if self._handle is None:
@@ -183,6 +184,7 @@ class LockedRepositoryFile:
             if not count.value:
                 raise RepositoryPathError("READ_INCOMPLETE")
             result.extend(buffer.raw[:count.value])
+            self.read_bytes += count.value
         if self._check() != size:
             raise RepositoryPathError("SOURCE_CHANGED")
         return bytes(result)
@@ -206,6 +208,17 @@ class LockedRepositoryFile:
         self._api.require(self._api.dll.FlushFileBuffers(self._handle), "WRITE_OUTCOME_UNKNOWN")
         if self.read() != content:
             raise RepositoryPathError("WRITE_OUTCOME_UNKNOWN")
+
+    def restore_mtime(self, mtime_ns):
+        """Restore backup metadata on this same handle; journal separately."""
+        if not self.writable or type(mtime_ns) is not int or mtime_ns < 0:
+            raise RepositoryPathError('WRITE_DENIED')
+        ticks = mtime_ns // 100 + 116444736000000000
+        value = w.FILETIME(ticks & 0xffffffff, ticks >> 32)
+        self._api.dll.SetFileTime.argtypes = [w.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(w.FILETIME)]
+        self._api.dll.SetFileTime.restype = w.BOOL
+        self._api.require(self._api.dll.SetFileTime(self._handle, None, None, ctypes.byref(value)), 'WRITE_OUTCOME_UNKNOWN')
+        self._api.require(self._api.dll.FlushFileBuffers(self._handle), 'WRITE_OUTCOME_UNKNOWN')
 
 
 class WindowsRepositoryFiles:
@@ -272,7 +285,7 @@ class WindowsRepositoryFiles:
             for handle in reversed(handles):
                 self.api.dll.CloseHandle(handle)
 
-    def inventory(self, *, timeout_seconds=30):
+    def inventory(self, *, timeout_seconds=30, locked_files=None):
         """Bounded metadata only; excluded links/private trees are not traversed."""
         from domain.sandbox import relative_file, SandboxDenied
         started = time.monotonic()
@@ -304,7 +317,11 @@ class WindowsRepositoryFiles:
                         if directory and not excluded:
                             with self.directory(name) as (_, observed):
                                 entry_identity = {'volume': observed.volume, 'file_id': observed.file_id}
-                        if not directory and not excluded:
+                        locked = (locked_files or {}).get(name)
+                        if not directory and not excluded and locked is not None:
+                            locked._check()
+                            entry_identity = {'volume': locked.identity.volume, 'file_id': locked.identity.file_id}
+                        elif not directory and not excluded:
                             leaf = path + '\\' + entry.name
                             handle = self.api.dll.CreateFileW(leaf, 0x80, 1, None, 3, 0x00200000, None)
                             if handle == ctypes.c_void_p(-1).value:

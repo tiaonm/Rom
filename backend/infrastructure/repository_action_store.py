@@ -15,6 +15,7 @@ from domain.task_kernel import (Step, StepStatus, ToolCall, ToolCallStatus, Risk
     ApprovalDecision, new_uuid7, utc_now, hash_resource_scope, transition_step, transition_tool_call)
 from infrastructure.task_event_store import _step_from_row, _tool_call_from_row, IdempotencyConflict
 from infrastructure.task_kernel_schema import repository_actions as actions, steps, tool_calls, approvals, task_payloads
+from domain.repository_tools import descriptor
 
 KINDS = {'model.request', 'repo.read', 'repo.search', 'repo.patch', 'tests.run', 'context.index'}
 
@@ -37,13 +38,14 @@ def prepare_action(budget, connection, root, request, kind, parameters):
         if old['kind'] != kind:
             raise IdempotencyConflict('action kind changed')
         return dict(old)
-    task = budget.store._projection_row(connection, root)
-    ordinal = (connection.scalar(select(func.max(steps.c.ordinal)).where(steps.c.task_id == root)) or 0) + 1
+    task_id = binding.get('task_id', root)
+    task = budget.store._projection_row(connection, task_id)
+    ordinal = (connection.scalar(select(func.max(steps.c.ordinal)).where(steps.c.task_id == task_id)) or 0) + 1
     ref, step_id = new_uuid7(), new_uuid7()
     raw = canonical(parameters).encode('utf-8')
     connection.execute(insert(task_payloads).values(payload_ref=ref, task_id=root, content=raw,
         payload_hash=hashlib.sha256(raw).hexdigest(), sensitivity='private', status='available', created_at=utc_now()))
-    step = Step(step_id=step_id, task_id=root, ordinal=ordinal, kind='repository:' + kind,
+    step = Step(step_id=step_id, task_id=task_id, ordinal=ordinal, kind='repository:' + kind,
         acceptance_criteria=('durable_result_or_explicit_unknown',), input_refs=(ref,),
         max_attempts=1, timeout_seconds=max(1, math.ceil(op['timeout_ms'] / 1000)))
     step = transition_step(step, StepStatus.READY, expected_version=step.version)
@@ -51,10 +53,10 @@ def prepare_action(budget, connection, root, request, kind, parameters):
     call_id = None
     if kind.startswith('repo.') or kind == 'tests.run':
         call_id = new_uuid7()
-        call = ToolCall(tool_call_id=call_id, task_id=root, step_id=step_id, tool_id=kind,
+        call = ToolCall(tool_call_id=call_id, task_id=task_id, step_id=step_id, tool_id=kind,
             tool_version='1', input_schema_version=1, input_payload_ref=ref,
             parameter_hash=binding['parameter_hash'], resource_scope=(binding['resource_manifest_sha256'],),
-            risk_level=RiskLevel.MEDIUM if kind == 'tests.run' else RiskLevel.LOW, dry_run=False,
+            risk_level=RiskLevel(descriptor(kind)['minimum_risk']), dry_run=False,
             idempotency_key=request, timeout_seconds=step.timeout_seconds,
             worker_profile='repository-agent-v1', task_version=task['version'])
         connection.execute(insert(tool_calls).values(**budget.store._tool_call_values(call)))
@@ -77,7 +79,7 @@ def start_action(budget, connection, root, request, permit, grant_body, now_ms):
     if action['tool_call_id']:
         call = _tool_call_from_row(budget.store._tool_call_row(connection, action['tool_call_id']))
         timestamp = datetime.fromtimestamp(now_ms / 1000, timezone.utc)
-        approval = Approval(approval_id=new_uuid7(), task_id=root, step_id=step.step_id,
+        approval = Approval(approval_id=new_uuid7(), task_id=step.task_id, step_id=step.step_id,
             tool_call_id=call.tool_call_id, tool_version=call.tool_version, task_version=call.task_version,
             parameter_hash=call.parameter_hash, resource_scope_hash=hash_resource_scope(call.resource_scope),
             risk_level=call.risk_level, decision=ApprovalDecision.CONSUMED,

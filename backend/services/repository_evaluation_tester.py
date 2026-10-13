@@ -12,9 +12,10 @@ from runtime.runner_evidence import persist_evidence
 
 
 class RepositoryEvaluationTester:
-    def __init__(self, backend, directory, root_task_id, *, local_project=False):
+    def __init__(self, backend, directory, root_task_id, *, local_project=False, budget=None):
         self.backend, self.directory, self.root = backend, Path(directory), root_task_id
         self.local_project = local_project
+        self.budget = budget
 
     def facts(self):
         readiness = self.backend.readiness()
@@ -30,6 +31,13 @@ class RepositoryEvaluationTester:
         hashes = lambda files: {n: hashlib.sha256(raw).hexdigest() for n, raw in files.items()}
         input_hashes, work_hashes = hashes(before), hashes(after)
         job = self.directory / uuid.uuid4().hex
+        if self.budget is not None:
+            with self.budget._transaction(self.root, int(time.time() * 1000)) as connection:
+                self.budget._record(connection, self.root, 'agent.runner.prepared', {
+                    'request_id': operation, 'run_id': job.name, 'directory': str(job),
+                    'helper_sha256': self.backend.helper_sha256, 'runtime_sha256': self.backend.runtime_sha256,
+                    'input_hashes': input_hashes, 'work_hashes': work_hashes,
+                    'checkpoint_id': current.checkpoint_id, 'launch_order': 'identity_before_process'})
         job.mkdir(parents=True, exist_ok=False)
         for folder, files in (('input', before), ('work', after)):
             (job / folder).mkdir()
@@ -53,6 +61,12 @@ class RepositoryEvaluationTester:
         evidence['original_scope_meaning'] = ('frozen consented local snapshot; live H files guarded by host invocation'
             if self.local_project else 'frozen public evaluation input; no user source tree selected')
         persist_evidence(job, evidence)
+        if self.budget is not None:
+            with self.budget._transaction(self.root, int(time.time() * 1000)) as connection:
+                self.budget._record(connection, self.root, 'agent.runner.completed', {
+                    'request_id': operation, 'run_id': job.name, 'evidence_sha256': evidence['evidence_sha256'],
+                    'cleanup_verified': bool(evidence['native'].get('cleanup_verified')),
+                    'profile_deleted': bool(evidence['native'].get('profile_deleted'))})
         cases = evidence.get('test_cases') or {'cases': [], 'truncated': True}
         output = {'origin': 'tool', 'trust': 'untrusted_data', 'verified': evidence['verifier_passed'],
                   'tests_passed': evidence['tests_passed'], 'cases': cases['cases'], 'truncated': cases['truncated'],
@@ -60,6 +74,12 @@ class RepositoryEvaluationTester:
         if len(encoded(output)) > 16 * 1024:
             raise ValueError('TEST_OUTPUT_LIMIT')
         # Full native/manifest evidence is private; stdout cannot change host facts.
-        private = {'evidence': evidence, 'stdout': result.get('stdout', ''), 'stderr': result.get('stderr', '')}
+        artifacts = {name: (job / 'control' / name).read_bytes().decode('utf-8')
+            for name in ('manifest.json', 'junit.xml', 'stdout.txt', 'stderr.txt')}
+        if any(hashlib.sha256(text.encode()).hexdigest() != evidence['artifact_hashes'][name]
+               for name, text in artifacts.items()):
+            raise ValueError('RUNNER_ARTIFACT_CHANGED')
+        private = {'evidence': evidence, 'stdout': result.get('stdout', ''), 'stderr': result.get('stderr', ''),
+            'artifacts': artifacts}
         return output, private, {'tool_output_bytes': len(encoded(output)),
                                 'test_time_ms': elapsed}

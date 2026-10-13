@@ -49,7 +49,14 @@ class RepositoryInvocations:
                 timeout_ms += 30000
             if self.cancel.is_set():
                 raise InvocationStopped('CANCELLED')
-            facts = self.facts_provider()
+            def current_facts():
+                value = self.facts_provider()
+                if 'capability_backend' in value:
+                    from domain.repository_tools import runtime_facts
+                    backend=value.pop('capability_backend')
+                    value['capability_facts']=runtime_facts(kind,backend)
+                return value
+            facts = current_facts()
             binding = {'grant_id': self.grant['grant_id'], 'grant_version': self.grant['version'],
                        'resource_manifest_sha256': facts['resource_manifest_sha256'],
                        'checkpoint_id': facts['checkpoint_id'], 'round_id': request_id if kind == 'model.request' else self._round_id,
@@ -57,7 +64,7 @@ class RepositoryInvocations:
             self.budget.reserve(self.root, request_id, amounts, binding=binding,
                 timeout_ms=timeout_ms, epoch=self.grant['epoch'], now_ms=self.now())
             # Store exact proposed input before I/O. No model/runner key is included.
-            if 2 * len(canonical(parameters).encode()) + 8192 > amounts.get('evidence_bytes', 0):
+            if 2 * len(canonical(parameters).encode()) + 16384 > amounts.get('evidence_bytes', 0):
                 raise BudgetError('REQUEST_EVIDENCE_LIMIT')
             with self.budget._transaction(self.root, self.now()) as connection:
                 prepare_action(self.budget, connection, self.root, request_id, kind, parameters)
@@ -67,11 +74,11 @@ class RepositoryInvocations:
                 host_facts=facts, now_ms=self.now())
             if self.cancel.is_set():
                 raise InvocationStopped('CANCELLED')
-            dispatch = self.authorization.dispatch(token, host_facts=self.facts_provider(), now_ms=self.now())
+            dispatch = self.authorization.dispatch(token, host_facts=current_facts(), now_ms=self.now())
             if not dispatch['dispatch_recorded']:
                 raise InvocationStopped('NONCE_ALREADY_CONSUMED')
             dispatched = True
-            self.authorization.claim_execution(token, host_facts=self.facts_provider(),
+            self.authorization.claim_execution(token, host_facts=current_facts(),
                 parameter_hash=digest(parameters), now_ms=self.now())
             start = time.monotonic()
             # The original project stays locked while this operation executes.
@@ -94,9 +101,30 @@ class RepositoryInvocations:
             actual['tool_calls'] = int(kind in {'repo.search', 'repo.read', 'repo.patch', 'tests.run'})
             if kind != 'model.request':
                 actual['tool_time_ms'] = elapsed
+            is_tool = kind in {'repo.search', 'repo.read', 'repo.patch', 'tests.run'}
+            if is_tool:
+                output = {**output, 'schema_version': 1, 'call_id': request_id,
+                    'status': output.get('status', 'succeeded'), 'origin': 'tool', 'trust': 'untrusted_data',
+                    'checkpoint_id': output.get('checkpoint_id', binding['checkpoint_id']),
+                    'truncated': output.get('truncated', False), 'error_code': output.get('error_code')}
             result = {'request_id': request_id, 'kind': kind, 'output': output,
                       'private_evidence': private_evidence, 'late_discarded': self.cancel.is_set()}
-            actual['evidence_bytes'] = len(canonical(result).encode()) + 2 * len(canonical(parameters).encode()) + 8192
+            actual['evidence_bytes'] = 2 * len(canonical(result).encode()) + 2 * len(canonical(parameters).encode()) + 16384
+            if actual['evidence_bytes'] > amounts.get('evidence_bytes', 0):
+                raise BudgetError('RECOVERY_RECEIPT_EVIDENCE_LIMIT')
+            if is_tool:
+                result_ref = 'result:' + digest({'root': self.root, 'request': request_id})[:56]
+                for _ in range(4):
+                    actual['tool_output_bytes'] = len(canonical({**output, 'payload_ref': result_ref,
+                        'payload_sha256': '0'*64, 'observed_usage': actual}).encode())
+                if actual['tool_output_bytes'] > amounts['tool_output_bytes']:
+                    raise BudgetError('TOOL_OUTPUT_ENVELOPE_LIMIT')
+            # A durable host receipt can survive a crash before final settlement.
+            # It is never consumed automatically, and stores no credential/token.
+            with self.budget._transaction(self.root, self.now()) as connection:
+                self.budget._record(connection, self.root, 'agent.operation.receipt_prepared',
+                    {'request_id': request_id, 'result': result, 'actual': actual,
+                     'result_sha256': digest(result)}, binding)
             receipt = self.budget.complete_operation(self.root, request_id, result=result, actual=actual, now_ms=self.now())
             dispatched = False
             if self.cancel.is_set() or receipt.get('late_discarded'):
@@ -108,6 +136,9 @@ class RepositoryInvocations:
                 raise InvocationStopped('METER_OVERRUN_OR_ACCOUNT_BLOCKED')
             if kind == 'model.request':
                 self._round_id = request_id
+            if is_tool:
+                output = {**output, 'payload_ref': receipt['payload_ref'], 'payload_sha256': receipt['payload_sha256'],
+                    'observed_usage': actual}
             return output, receipt
         except BaseException:
             if dispatched:

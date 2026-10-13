@@ -153,7 +153,7 @@ class TaskEventStoreTests(unittest.TestCase):
         with closing(sqlite3.connect(legacy_path)) as connection:
             self.assertEqual([], connection.execute("PRAGMA foreign_key_check").fetchall())
             self.assertEqual(("ok",), connection.execute("PRAGMA integrity_check").fetchone())
-            self.assertEqual(("0020_repository_intake",), connection.execute("SELECT version_num FROM alembic_version").fetchone())
+            self.assertEqual(("0021_repository_linked_intake",), connection.execute("SELECT version_num FROM alembic_version").fetchone())
             with self.assertRaises(sqlite3.DatabaseError):
                 connection.execute("UPDATE task_events SET event_type = 'tampered'")
 

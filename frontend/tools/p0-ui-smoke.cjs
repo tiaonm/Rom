@@ -49,7 +49,7 @@ const python = process.env.P0_PYTHON || path.join(repo, '.venv', 'Scripts', 'pyt
       await localPanel.getByLabel('原有测试及必须保护的辅助文件', { exact: true }).fill('test_module.py');
       await localPanel.getByLabel('固定测试需要的全部 Python 文件', { exact: true }).fill('module.py\ntest_module.py');
       await localPanel.getByLabel('允许本机读取并监测的文件（包含上述文件）', { exact: true }).fill('module.py\ntest_module.py');
-      const localPreviewResponse = page.waitForResponse(response => response.url().endsWith('/repository-projects/preview'));
+      const localPreviewResponse = page.waitForResponse(response => response.url().endsWith('/repository-projects/prepare-intake'));
       await localPanel.getByRole('button', { name: '查看文件范围', exact: true }).click();
       const localPreview = await (await localPreviewResponse).json();
       assert.equal(localPreview.data.source_bytes_read, 0);

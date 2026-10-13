@@ -1,6 +1,7 @@
 """Profile state + legal root transitions + event head, committed together."""
 import hashlib
 import json
+from contextlib import nullcontext
 from sqlalchemy import insert, select, update
 
 from domain.repository_budget import BudgetError
@@ -63,13 +64,13 @@ class RepositoryLifecycleStore:
 
     def transition(self, task_id, target, *, expected_version, reason_code=None,
                    verification=None, evidence_ref=None, details=None, completion_event=None,
-                   prefer_cancel=False, now_ms):
+                   prefer_cancel=False, publication_ref=None, now_ms, _connection=None):
         if target not in ROOT_STATUS:
             raise BudgetError('unknown repository state')
         if reason_code is not None:
             identifier(reason_code, 96)
         root = self.budget.account_for_task(task_id)
-        with self.budget._transaction(root, now_ms) as connection:
+        with (nullcontext(_connection) if _connection is not None else self.budget._transaction(root, now_ms)) as connection:
             row = self._profile(connection, task_id)
             if row['version'] != expected_version:
                 raise ProjectionVersionConflict('repository profile changed')
@@ -100,11 +101,19 @@ class RepositoryLifecycleStore:
                     raise BudgetError('review/publication requires reconciled accounting')
                 proof = self._require_evidence(connection, root, evidence_ref)
                 if target == 'awaiting_review':
-                    self._require_test_checkpoint(connection, root, row['checkpoint_id'], proof)
+                    self._require_test_checkpoint(connection, root, row['checkpoint_id'], proof, task_id=task_id)
                 if target in ('publishing', 'saved'):
-                    # Do not expose a partially implemented publication gate.
-                    # A dedicated publisher and its journal are a remaining B gate.
-                    raise BudgetError('repository publication coordinator not installed')
+                    if not publication_ref:
+                        raise BudgetError('repository publication coordinator not installed')
+                    publication = json.loads(self._require_evidence(connection, root, publication_ref)['content'])['details']
+                    expected_kind = 'approval' if target == 'publishing' else 'receipt'
+                    if (publication.get('kind') != expected_kind or publication.get('checkpoint_id') != row['checkpoint_id']
+                            or not publication.get('user_action_id') or not publication.get('issuer')
+                            or target == 'saved' and publication.get('all_files_verified') is not True):
+                        raise BudgetError('independently approved publication facts required')
+                    if target == 'saved' and (verification is None or verification.payload_hash !=
+                            hashlib.sha256(self._require_evidence(connection, root, publication_ref)['content']).hexdigest()):
+                        raise BudgetError('saved verification must bind the publication receipt')
             if completion_event is not None:
                 if completion_event != 'agent.evaluation.finished' or not isinstance(details, dict):
                     raise BudgetError('unsupported completion event')
@@ -134,7 +143,7 @@ class RepositoryLifecycleStore:
         return proof
 
     @staticmethod
-    def _require_test_checkpoint(connection, root, checkpoint_id, proof):
+    def _require_test_checkpoint(connection, root, checkpoint_id, proof, *, task_id=None):
         try:
             result = json.loads(proof['content'])
         except (ValueError, UnicodeError) as exc:
@@ -154,7 +163,7 @@ class RepositoryLifecycleStore:
         if operation is None or operation['state'] != 'settled':
             raise BudgetError('test operation must be durably settled')
         binding = json.loads(operation['binding_json'])
-        if binding['checkpoint_id'] != checkpoint_id:
+        if binding['checkpoint_id'] != checkpoint_id or task_id is not None and binding.get('task_id', root) != task_id:
             raise BudgetError('test operation checkpoint differs')
 
     def get(self, task_id):

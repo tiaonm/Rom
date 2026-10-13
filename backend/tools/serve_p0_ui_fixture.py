@@ -28,6 +28,9 @@ try:
     local_project = Path(project_fixture.name).resolve()
     (local_project / 'module.py').write_bytes(b'value = 1\n')
     (local_project / 'test_module.py').write_bytes(b'import unittest\n')
+    if os.environ.get('ROM_B_FIXTURE') == '1':
+        (local_project/'other.py').write_bytes(b'value = 1\n')
+        (local_project/'test_module.py').write_bytes(b'import unittest\nimport module,other\nclass Tests(unittest.TestCase):\n def test_values(self):\n  self.assertEqual((2,2),(module.value,other.value))\n')
     (local_project / '.env').write_bytes(b'private fixture must remain unread\n')
     (fixture.root / 'existing').mkdir()
     (fixture.root / 'existing' / 'keep.txt').write_text('P0 unrelated file', encoding='utf-8')
@@ -60,6 +63,16 @@ return originalP0Fetch(input,options);};</script>'''.replace('PORT', str(fixture
         if line.strip() == 'quit': break
         if line.strip() == 'restart':
             fixture.stop_backend(); fixture.start_backend(); print('BACKEND_RESTARTED', flush=True)
+        if line.strip() == 'reset-b':
+            (local_project/'module.py').write_bytes(b'value = 1\n')
+            (local_project/'other.py').write_bytes(b'value = 1\n')
+            print('B_RESET',flush=True)
+        if line.strip() == 'partial-b':
+            (fixture.root/'partial-save').write_bytes(b'fixture only')
+            print('B_PARTIAL_READY',flush=True)
+        if line.strip() == 'range-b':
+            (local_project/'note.txt').write_bytes(b'new confirmed context\n')
+            print('B_RANGE_READY',flush=True)
         if line.strip() == 'check':
             print(json.dumps({'tasks': fixture.request('GET', '/api/v2/coding/tasks'),
                               'activity': fixture.request('GET', '/api/v2/activity?limit=30')}, ensure_ascii=False), flush=True)

@@ -21,10 +21,10 @@ TRANSITIONS = {
     'cancelling': {'cancelled', 'needs_verification', 'execution_failed'},
     'awaiting_review': {'publishing', 'source_conflict', 'needs_authorization', 'needs_verification', 'cancelled'},
     'publishing': {'saved', 'publish_interrupted'},
-    'publish_interrupted': {'publishing'},
+    'publish_interrupted': {'publishing', 'awaiting_review'},
     'source_conflict': {'cancelled'},
     **{s: {'running', 'needs_authorization', 'needs_clarification', 'needs_verification',
-           'source_conflict', 'budget_exhausted', 'cancelled', 'execution_failed'} - {s} for s in WAITING},
+           'source_conflict', 'budget_exhausted', 'cancelled', 'execution_failed', 'awaiting_review'} - {s} for s in WAITING},
 }
 
 
@@ -32,6 +32,10 @@ def root_route(current, target):
     """Only lifecycle-specific bridging; never bypass domain transition checks."""
     if current == target:
         return ()
+    if target is TaskStatus.VERIFYING and current is TaskStatus.PAUSED:
+        return (TaskStatus.PLANNING, TaskStatus.RUNNING, target)
+    if target is TaskStatus.VERIFYING and current is TaskStatus.AWAITING_APPROVAL:
+        return (TaskStatus.RUNNING, target)
     if target is TaskStatus.AWAITING_APPROVAL:
         if current is TaskStatus.VERIFYING:
             return (TaskStatus.PAUSED, TaskStatus.PLANNING, target)

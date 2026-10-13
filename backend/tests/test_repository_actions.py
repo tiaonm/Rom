@@ -36,7 +36,7 @@ class RepositoryActionTests(unittest.TestCase):
         binding = {'grant_id': grant['grant_id'], 'grant_version': grant['version'],
             'checkpoint_id': facts['checkpoint_id'], 'resource_manifest_sha256': facts['resource_manifest_sha256'],
             'parameter_hash': digest(self.parameters), 'round_id': None}
-        self.budget.reserve('root', 'req', {'tool_calls': 1, 'tool_time_ms': 1000, 'evidence_bytes': 10000},
+        self.budget.reserve('root', 'req', {'tool_calls': 1, 'tool_time_ms': 1000, 'evidence_bytes': 32768},
             binding=binding, timeout_ms=1000, epoch=grant['epoch'], now_ms=self.now())
         with self.budget._transaction('root', self.now()) as connection:
             action = prepare_action(self.budget, connection, 'root', 'req', 'repo.read', self.parameters)
@@ -131,7 +131,7 @@ class RepositoryActionTests(unittest.TestCase):
 
     def test_rejected_tool_has_failed_call_and_still_consumes_attempt_budget(self):
         output, _ = self.invocations.invoke('repo.read', {'file_id': 'outside'},
-            amounts={'tool_calls': 1, 'tool_time_ms': 1000, 'tool_output_bytes': 1000, 'evidence_bytes': 10000},
+            amounts={'tool_calls': 1, 'tool_time_ms': 1000, 'tool_output_bytes': 4096, 'evidence_bytes': 32768},
             timeout_ms=1000, execute=lambda _: ({'status': 'rejected', 'error_code': 'SCOPE_DENIED'}, {}, {}))
         self.assertEqual('rejected', output['status'])
         self.assertEqual(ToolCallStatus.FAILED, self.store.list_tool_calls('root')[0].status)

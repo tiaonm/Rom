@@ -64,7 +64,7 @@ class RepositoryProjectRuntimeTests(unittest.TestCase):
 
     def invoke(self, bridge, execute):
         return bridge.invoke('repo.read', {'fixture': True}, amounts={'tool_calls': 1,
-            'source_read_bytes': 0, 'tool_time_ms': 2000, 'tool_output_bytes': 100,
+            'source_read_bytes': 0, 'tool_time_ms': 2000, 'tool_output_bytes': 4096,
             'evidence_bytes': 32768}, timeout_ms=2000, execute=execute)
 
     def test_first_activation_starts_runtime_clock_once_without_refunding_intake(self):

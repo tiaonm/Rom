@@ -45,6 +45,49 @@ with patch.object(CodingAgentService, '__init__', fixture_init):
     import main
 app = main.app
 
+# Opt-in B browser acceptance. The production coordinator, ledger, file handles
+# and LPAC backend stay real; only model responses are fixed and clearly named.
+if os.environ.get('ROM_B_FIXTURE') == '1':
+    from domain.repository_snapshot import encoded
+    from runtime.repository_windows_files import LockedRepositoryFile
+    class RepositoryFixtureModel:
+        model='SCRIPTED_TEST_ONLY'; endpoint_digest='b'*64
+        def __init__(self): self.calls=0
+        cost_bound=staticmethod(lambda *args:100)
+        def preview(self): return {'credential_present':True,'model_id':self.model,'simulation':True}
+        def prepare(self,messages): return encoded(messages)
+        def send(self,payload,cancel):
+            self.calls+=1
+            entry=next(entry for entry in main.repository_runtime_service._runs.values() if entry['loop'].model is self)
+            snapshot=entry['loop'].snapshot
+            goal=json.loads(json.loads(payload)[1]['content'])['goal']
+            if 'B clarify' in goal and 'User clarification' not in goal:
+                value={'schema_version':1,'request_id':'ask','kind':'needs_clarification','question':'请确认原测试要求的值为 2'}
+            elif self.calls==1:
+                file=next(f for f in snapshot.files if f.name=='module.py')
+                value={'schema_version':1,'request_id':'read','kind':'tool','tool':'repo.read',
+                    'input':{'checkpoint_id':snapshot.checkpoint_id,'file_id':file.file_id,'start_line':1,'line_count':5}}
+            elif self.calls==2:
+                value={'schema_version':1,'request_id':'patch','kind':'tool','tool':'repo.patch','input':{
+                    'checkpoint_id':snapshot.checkpoint_id,'edits':[{'file_id':f.file_id,'base_sha256':f.sha256,'content':'value = 2\n'}
+                        for f in snapshot.files if f.file_id in snapshot.writable]}}
+            elif self.calls==3:
+                value={'schema_version':1,'request_id':'test','kind':'tool','tool':'tests.run','input':{'checkpoint_id':snapshot.checkpoint_id}}
+            else:
+                value={'schema_version':1,'request_id':'done','kind':'complete','checkpoint_id':snapshot.checkpoint_id,'summary':'SCRIPTED_TEST_ONLY'}
+            text=encoded(value).decode(); return {'content':text,'raw_response_bytes':len(text.encode()),'cost_microunits':10}
+    main.repository_runtime_service._model=lambda:RepositoryFixtureModel()
+    fixture_replace=LockedRepositoryFile.replace
+    partial_writes=set()
+    def partial_failure(handle,before,raw):
+        if (ROOT/'partial-save').exists() and raw==b'value = 2\n':
+            partial_writes.add(handle._path)
+            if len(partial_writes)==2:
+                (ROOT/'partial-save').unlink()
+                raise OSError('SCRIPTED_TEST_ONLY second file failure')
+        return fixture_replace(handle,before,raw)
+    LockedRepositoryFile.replace=partial_failure
+
 # Search UI tests exercise authorization, parsing, persistence and the actual API,
 # replacing only the external HTTP response. No Internet request occurs in fixtures.
 main.network_search_service.transport = lambda url: (

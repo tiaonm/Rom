@@ -602,7 +602,7 @@ repository_actions = Table(
 
 repository_intakes = Table(
     'repository_intakes', metadata,
-    Column('root_task_id', String(64), ForeignKey('repository_budget_accounts.root_task_id', ondelete='RESTRICT'), primary_key=True),
+    Column('root_task_id', String(64), ForeignKey('tasks.task_id', ondelete='RESTRICT'), primary_key=True),
     Column('payload_ref', String(64), ForeignKey('task_payloads.payload_ref', ondelete='RESTRICT'), nullable=False),
     Column('manifest_sha256', String(64), nullable=False),
     Column('acceptance_sha256', String(64), nullable=False),

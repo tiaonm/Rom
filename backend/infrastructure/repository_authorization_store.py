@@ -186,7 +186,7 @@ class RepositoryAuthorizationStore:
         """facts must come from host snapshot/provider/backend registries, never tool output."""
         required = {"resource_manifest_sha256", "checkpoint_id", "provider_id", "model_id",
                     "endpoint_config_digest", "acceptance_manifest_sha256", "backend_identity", "facts_sha256"}
-        if not isinstance(facts, dict) or set(facts) != required:
+        if not isinstance(facts, dict) or set(facts) not in (required, required | {'capability_facts'}):
             raise AuthorizationError("complete current host facts required")
         for key in ("resource_manifest_sha256", "endpoint_config_digest", "acceptance_manifest_sha256", "facts_sha256"):
             sha256(facts[key])
@@ -200,6 +200,11 @@ class RepositoryAuthorizationStore:
             raise AuthorizationError("reservation checkpoint or manifest is stale")
         if body and (body["host_facts"] != facts or body["parameter_hash"] != binding["parameter_hash"]):
             raise AuthorizationError("permit differs from current host facts")
+        if body:
+            from domain.repository_tools import decision
+            try: risk=decision(body['kind'],facts.get('capability_facts'))
+            except ValueError as exc: raise AuthorizationError(str(exc)) from exc
+            if any(body.get(k)!=v for k,v in risk.items()): raise AuthorizationError('RISK_POLICY_CHANGED')
 
     def _sign(self, body):
         return {"body": body, "signature": hmac.new(self._key, canonical(body).encode("utf-8"), hashlib.sha256).hexdigest()}
@@ -239,6 +244,9 @@ class RepositoryAuthorizationStore:
                     "kind": kind, "tool_version": "1", "input_schema_version": 1,
                     "parameter_hash": binding["parameter_hash"], "reservation_id": request_id,
                     "host_facts": host_facts, "issued_at": now_ms, "expires_at": expires}
+            from domain.repository_tools import decision
+            try: body.update(decision(kind,host_facts.get('capability_facts')))
+            except ValueError as exc: raise AuthorizationError(str(exc)) from exc
             action = find_action(connection, root, request_id)
             if action:
                 if action['kind'] != kind:
@@ -248,7 +256,8 @@ class RepositoryAuthorizationStore:
                 request_id=request_id, body_json=canonical(body), body_hash=digest(body),
                 issued_at_ms=now_ms, expires_at_ms=expires))
             self.budget._record(connection, root, "agent.permit.issued", {
-                "request_id": request_id, "permit_sha256": digest(body), "observed_at": now_ms}, binding)
+                "request_id": request_id, "permit_sha256": digest(body), "observed_at": now_ms,
+                **{k:body[k] for k in ('risk_level','risk_policy_version','descriptor_sha256','environment_verification')}}, binding)
             return self._sign(body)
 
     def dispatch(self, token, *, host_facts, now_ms):

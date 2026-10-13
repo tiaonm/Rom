@@ -132,6 +132,7 @@ class RepositoryAgentLoop:
                 payload = self.model.prepare(self.messages)
 
                 def execute(operation):
+                    self.model.active_request_id = operation
                     response = self.model.send(payload, self.invocations.cancel)
                     return {'content': response['content']}, response, {
                         'context_bytes': len(payload), 'model_output_bytes': response['raw_response_bytes'],

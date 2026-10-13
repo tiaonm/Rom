@@ -1,6 +1,6 @@
 {
   "format_version": 1,
-  "route_count": 168,
+  "route_count": 186,
   "routes": [
     {
       "method": "GET",
@@ -472,6 +472,12 @@
     },
     {
       "method": "POST",
+      "path": "/api/v2/repository-projects/prepare-intake",
+      "handler": "prepare_intake",
+      "module": "backend/api/v2/repository_projects.py"
+    },
+    {
+      "method": "POST",
       "path": "/api/v2/repository-projects/preview",
       "handler": "preview",
       "module": "backend/api/v2/repository_projects.py"
@@ -484,6 +490,48 @@
     },
     {
       "method": "POST",
+      "path": "/api/v2/repository-projects/{task_id}/adopt-intake",
+      "handler": "adopt_intake",
+      "module": "backend/api/v2/repository_projects.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/repository-projects/{task_id}/adopt-patch",
+      "handler": "adopt_patch",
+      "module": "backend/api/v2/repository_projects.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/repository-projects/{task_id}/adopt-review",
+      "handler": "adopt_review",
+      "module": "backend/api/v2/repository_projects.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/repository-projects/{task_id}/approval-decision",
+      "handler": "approval_decision",
+      "module": "backend/api/v2/repository_projects.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/repository-projects/{task_id}/approval-incident",
+      "handler": "approval_incident",
+      "module": "backend/api/v2/repository_projects.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/repository-projects/{task_id}/approval-metrics",
+      "handler": "approval_metrics",
+      "module": "backend/api/v2/repository_projects.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/repository-projects/{task_id}/approval-presented",
+      "handler": "approval_presented",
+      "module": "backend/api/v2/repository_projects.py"
+    },
+    {
+      "method": "POST",
       "path": "/api/v2/repository-projects/{task_id}/cancel",
       "handler": "cancel",
       "module": "backend/api/v2/repository_projects.py"
@@ -492,6 +540,66 @@
       "method": "GET",
       "path": "/api/v2/repository-projects/{task_id}/evidence",
       "handler": "evidence",
+      "module": "backend/api/v2/repository_projects.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/repository-projects/{task_id}/evidence-bundle",
+      "handler": "evidence_bundle",
+      "module": "backend/api/v2/repository_projects.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/repository-projects/{task_id}/publication",
+      "handler": "publication",
+      "module": "backend/api/v2/repository_projects.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/repository-projects/{task_id}/publish",
+      "handler": "publish",
+      "module": "backend/api/v2/repository_projects.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/repository-projects/{task_id}/reconcile",
+      "handler": "reconcile",
+      "module": "backend/api/v2/repository_projects.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/repository-projects/{task_id}/recovery",
+      "handler": "recovery",
+      "module": "backend/api/v2/repository_projects.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/repository-projects/{task_id}/restore",
+      "handler": "restore",
+      "module": "backend/api/v2/repository_projects.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/repository-projects/{task_id}/restore-preview/{publication_id}",
+      "handler": "restore_preview",
+      "module": "backend/api/v2/repository_projects.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/repository-projects/{task_id}/resume",
+      "handler": "resume",
+      "module": "backend/api/v2/repository_projects.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/repository-projects/{task_id}/resume-preview",
+      "handler": "resume_preview",
+      "module": "backend/api/v2/repository_projects.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/repository-projects/{task_id}/review",
+      "handler": "review",
       "module": "backend/api/v2/repository_projects.py"
     },
     {

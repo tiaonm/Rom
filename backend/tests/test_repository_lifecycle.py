@@ -113,7 +113,7 @@ class RepositoryLifecycleTests(unittest.TestCase):
             raise OSError('lost response after dispatch')
         with self.assertRaises(OSError):
             self.invocations.invoke('repo.read', {'file_id': 'f001'}, amounts={
-                'tool_calls': 1, 'tool_time_ms': 1000, 'evidence_bytes': 10000}, timeout_ms=1000, execute=fail)
+                'tool_calls': 1, 'tool_time_ms': 1000, 'tool_output_bytes': 4096, 'evidence_bytes': 32768}, timeout_ms=1000, execute=fail)
         with self.assertRaises(BudgetError):
             self.move('cancelled')
         self.move('needs_verification')
@@ -146,7 +146,7 @@ class RepositoryLifecycleTests(unittest.TestCase):
         self.assertEqual('clock_rollback', result['recovery']['blocked_reason'])
         with self.assertRaisesRegex(BudgetError, 'fenced'):
             self.invocations.invoke('repo.read', {'file_id': 'f001'},
-                amounts={'tool_calls': 1, 'tool_time_ms': 1000, 'evidence_bytes': 10000},
+                amounts={'tool_calls': 1, 'tool_time_ms': 1000, 'tool_output_bytes': 4096, 'evidence_bytes': 32768},
                 timeout_ms=1000, execute=lambda _: self.fail('must not execute'))
 
     def test_candidate_checkpoint_is_committed_with_patch_and_review_requires_test_receipt(self):
@@ -188,7 +188,7 @@ class RepositoryLifecycleTests(unittest.TestCase):
             return {'status': 'succeeded', 'checkpoint_id': 'f'*64}, {}, {}
         with self.assertRaisesRegex(InvocationStopped, 'LATE_RESULT_ARCHIVED'):
             self.invocations.invoke('repo.patch', {'candidate': 'synthetic'},
-                amounts={'tool_calls': 1, 'tool_time_ms': 1000, 'evidence_bytes': 12000},
+                amounts={'tool_calls': 1, 'tool_time_ms': 1000, 'tool_output_bytes': 4096, 'evidence_bytes': 32768},
                 timeout_ms=1000, execute=response)
         self.assertEqual(old, self.lifecycle.get('root')['checkpoint_id'])
         view = self.budget.recovery_view('root', now_ms=self.now())
@@ -214,7 +214,7 @@ class RepositoryLifecycleTests(unittest.TestCase):
         with patch.object(self.invocations, 'now', side_effect=lambda: now[0]):
             with self.assertRaisesRegex(AuthorizationError, 'GRANT_EXPIRED_RESULT_ARCHIVED'):
                 self.invocations.invoke('repo.patch', {'candidate': 'synthetic'},
-                    amounts={'tool_calls': 1, 'tool_time_ms': 1000, 'evidence_bytes': 12000},
+                    amounts={'tool_calls': 1, 'tool_time_ms': 1000, 'tool_output_bytes': 4096, 'evidence_bytes': 32768},
                     timeout_ms=1000, execute=response)
         self.assertEqual(old, self.lifecycle.get('root')['checkpoint_id'])
         view = self.budget.recovery_view('root', now_ms=expires+1)
