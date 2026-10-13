@@ -7,6 +7,7 @@ import functools
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+import shutil
 from pathlib import Path
 import sys
 import threading
@@ -20,6 +21,7 @@ from tests.test_p0_e2e import P0EndToEndTests
 fixture = P0EndToEndTests()
 server = None
 project_fixture = None
+capture_failure = False
 try:
     fixture.setUp()
     validation = Path(__file__).resolve().parents[2] / 'validation'
@@ -61,6 +63,9 @@ return originalP0Fetch(input,options);};</script>'''.replace('PORT', str(fixture
         'local_project': str(local_project), 'pid': fixture.process.pid}), flush=True)
     for line in sys.stdin:
         if line.strip() == 'quit': break
+        if line.strip() == 'diagnostics':
+            capture_failure = True
+            print('B_DIAGNOSTICS_REQUESTED', flush=True)
         if line.strip() == 'restart':
             fixture.stop_backend(); fixture.start_backend(); print('BACKEND_RESTARTED', flush=True)
         if line.strip() == 'reset-b':
@@ -78,5 +83,19 @@ return originalP0Fetch(input,options);};</script>'''.replace('PORT', str(fixture
                               'activity': fixture.request('GET', '/api/v2/activity?limit=30')}, ensure_ascii=False), flush=True)
 finally:
     if server: server.shutdown(); server.server_close()
+    if os.environ.get('ROM_B_FIXTURE') == '1':
+        # Keep failure facts before temporary fixture cleanup; no production
+        # key/config files. A crash DB copy is diagnostic, never acceptance proof.
+        target = Path(__file__).resolve().parents[2] / 'validation/repository-b-ui'
+        target.mkdir(parents=True, exist_ok=True)
+        try:
+            fixture.stop_backend()
+        finally:
+            if fixture.log_path.exists():
+                shutil.copyfile(fixture.log_path, target / 'backend-diagnostics.log')
+            if capture_failure:
+                for name in ('fixture.db', 'fixture.db-journal'):
+                    source = fixture.root / name
+                    if source.exists(): shutil.copyfile(source, target / name)
     fixture.doCleanups()
     if project_fixture: project_fixture.cleanup()

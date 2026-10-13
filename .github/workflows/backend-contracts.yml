@@ -67,7 +67,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: runtime-shard-${{ matrix.shard }}
+          name: runtime-shard-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
           path: validation/runtime-shard-${{ matrix.shard }}.json
 
   frontend:
@@ -166,7 +166,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: ui-acceptance
+          name: ui-acceptance-attempt-${{ github.run_attempt }}
           path: |
             validation/**
             !validation/browser-runtime/**

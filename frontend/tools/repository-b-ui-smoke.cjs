@@ -116,7 +116,8 @@ const python=process.env.P0_PYTHON || path.join(repo,'.venv/Scripts/python.exe')
   checks.push('new-local-range-explicit-linked-intake-shared-root-budget');
   assert.deepEqual(errors,[]);fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({passed:true,model:'SCRIPTED_TEST_ONLY',
     cloud_calls:0,browser:await browser.version(),checks,pageErrors:errors},null,2));console.log(JSON.stringify({passed:true,checks,pageErrors:errors}));
- }catch(error){if(browser){const pages=browser.contexts()[0]?.pages();if(pages?.[0]){await pages[0].screenshot({path:path.join(output,'failure.png'),fullPage:true});
+ }catch(error){await command('diagnostics','B_DIAGNOSTICS_REQUESTED');
+    if(browser){const pages=browser.contexts()[0]?.pages();if(pages?.[0]){await pages[0].screenshot({path:path.join(output,'failure.png'),fullPage:true});
     fs.writeFileSync(path.join(output,'failure.txt'),await pages[0].locator('body').innerText());}}throw error;}
  finally{if(browser)await browser.close();child.stdin.write('quit\n');child.stdin.end();await new Promise(resolve=>child.once('exit',resolve));}
 })().catch(error=>{console.error(error);process.exitCode=1;});
