@@ -73,6 +73,41 @@ class RepositoryLifecycleTests(unittest.TestCase):
         with self.assertRaises(BudgetError):
             self.move('running')
 
+    def test_cancel_winning_finalization_race_is_cancelled_in_the_same_transaction(self):
+        self.auth.revoke('root', grant_id=self.invocations.grant['grant_id'],
+            user_action_id='cancel-before-finalize', now_ms=self.now())
+        self.assertFalse(self.invocations.cancel.is_set())
+        result = self.move('awaiting_review', prefer_cancel=True,
+            completion_event='agent.evaluation.finished', details={'status': 'awaiting_review'})
+        self.assertEqual('cancelled', result['state'])
+        self.assertEqual('cancelled', self.store.get_task('root').status.value)
+        import json
+        event = next(e.event for e in self.store.list_events('root') if e.event.event_type == 'agent.evaluation.finished')
+        self.assertEqual('cancelled', json.loads(self.store.read_payload(event.payload_ref).content)['details']['status'])
+
+    def test_finalization_winning_cancel_race_does_not_restore_stale_in_memory_review(self):
+        import threading
+        tester = self.loop.tester
+        def tagged(original, current, operation, cancel):
+            output, proof, meter = tester(original, current, operation, cancel)
+            return {**output, 'checkpoint_id': current.checkpoint_id}, proof, meter
+        self.loop.tester = tagged
+        self.script = self.repair_script()
+        result = self.loop.run()
+        receipt = next(t['receipt']['payload_ref'] for t in reversed(result['trace']) if t.get('tool') == 'tests.run')
+        self.move('awaiting_review', evidence_ref=receipt)
+        service = RepositoryEvaluationService(store_provider=lambda: self.store,
+            workspace_provider=lambda: self.temp.name, settings_provider=lambda: {})
+        service._budget, service._lifecycle, service._authorization = self.budget, self.lifecycle, self.auth
+        finished = threading.Event()
+        service._runs['root'] = {'loop': self.loop, 'invocations': self.invocations, 'finished': finished}
+        service.cancel('root', user_action_id='cancel-after-review-commit')
+        # Reproduce the runner returning a previously computed summary later.
+        self.loop.status = 'awaiting_review'
+        finished.set()
+        self.assertEqual('cancelled', service.get('root')['status'])
+        self.assertEqual('cancelled', self.store.get_task('root').status.value)
+
     def test_unknown_outcome_prevents_cancelled_and_no_restart_replay(self):
         def fail(_):
             raise OSError('lost response after dispatch')

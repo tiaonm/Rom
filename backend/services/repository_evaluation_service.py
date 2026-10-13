@@ -207,8 +207,9 @@ class RepositoryEvaluationService:
                     if result['status'] == 'awaiting_review':
                         evidence_ref = next(item['receipt']['payload_ref'] for item in reversed(result['trace'])
                             if item.get('tool') == 'tests.run')
-                    self._profile_transition(root, result['status'], evidence_ref=evidence_ref,
-                        reason_code='LOOP_FINISHED', details=result, completion_event='agent.evaluation.finished')
+                    committed = self._profile_transition(root, result['status'], evidence_ref=evidence_ref,
+                        reason_code='LOOP_FINISHED', details=result, completion_event='agent.evaluation.finished', prefer_cancel=True)
+                    loop.status = committed['state']
                 except Exception:
                     loop.status, loop.reason = 'needs_verification', 'FINAL_LEDGER_WRITE_FAILED'
                 finally:
@@ -221,8 +222,14 @@ class RepositoryEvaluationService:
             return self.get(root)
 
     def _profile_transition(self, root, target, **kwargs):
-        profile = self._lifecycle.get(root)
-        return self._lifecycle.transition(root, target, expected_version=profile['version'], now_ms=self.now(), **kwargs)
+        from infrastructure.task_event_store import ProjectionVersionConflict
+        for attempt in range(3):
+            profile = self._lifecycle.get(root)
+            try:
+                return self._lifecycle.transition(root, target, expected_version=profile['version'], now_ms=self.now(), **kwargs)
+            except ProjectionVersionConflict:
+                if attempt == 2:
+                    raise
 
     def get(self, root):
         self._initialize()
@@ -231,6 +238,12 @@ class RepositoryEvaluationService:
             result = entry['loop'].summary()
             if result['status'] not in ('ready', 'running') and not entry['finished'].is_set():
                 result['status'], result['reason'] = 'finalizing', None
+            if entry['finished'].is_set():
+                profile = self._lifecycle.get(root)
+                if profile['state'] not in ('running', 'cancelling', 'preparing', 'awaiting_scope'):
+                    # A cancellation may commit after the runner computed its
+                    # summary. The committed projection wins over stale memory.
+                    result['status'] = profile['state']
         else:
             self._budget.store.get_task(root)
             with self._budget.store.engine.connect() as connection:
@@ -266,6 +279,11 @@ class RepositoryEvaluationService:
                 if profile['state'] == 'running':
                     self._lifecycle.transition(root, 'cancelling', expected_version=profile['version'],
                         reason_code='USER_CANCELLED', now_ms=self.now())
+        elif profile['state'] == 'awaiting_review':
+            # Candidate finalization won the transaction race, but this cancel
+            # was accepted before its response. Cancel the candidate explicitly.
+            self._profile_transition(root, 'cancelled', reason_code='USER_CANCELLED')
+            entry['loop'].status, entry['loop'].reason = 'cancelled', 'AUTHORIZATION_REVOKED'
         return self.get(root)
 
     def evidence(self, root):

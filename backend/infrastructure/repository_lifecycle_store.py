@@ -62,7 +62,8 @@ class RepositoryLifecycleStore:
             task = _task_from_row(self.budget.store._projection_row(connection, task_id))
 
     def transition(self, task_id, target, *, expected_version, reason_code=None,
-                   verification=None, evidence_ref=None, details=None, completion_event=None, now_ms):
+                   verification=None, evidence_ref=None, details=None, completion_event=None,
+                   prefer_cancel=False, now_ms):
         if target not in ROOT_STATUS:
             raise BudgetError('unknown repository state')
         if reason_code is not None:
@@ -72,11 +73,16 @@ class RepositoryLifecycleStore:
             row = self._profile(connection, task_id)
             if row['version'] != expected_version:
                 raise ProjectionVersionConflict('repository profile changed')
-            if target not in TRANSITIONS.get(row['state'], set()):
-                raise BudgetError('illegal repository state transition')
             account = self.budget._account(connection, root)
             pending = connection.execute(select(operations.c.state).where(operations.c.root_task_id == root,
                 operations.c.state.in_(('reserved', 'dispatched', 'unknown')))).scalars().all()
+            if prefer_cancel and account['blocked_reason'] == 'grant_revoked' and row['state'] not in ('publishing', 'publish_interrupted'):
+                target = 'needs_verification' if pending else 'cancelled'
+                reason_code = 'AUTHORIZATION_REVOKED'
+                if details is not None:
+                    details = {**details, 'status': target, 'reason': reason_code}
+            if target not in TRANSITIONS.get(row['state'], set()):
+                raise BudgetError('illegal repository state transition')
             if row['state'] not in ('publishing', 'publish_interrupted'):
                 if 'unknown' in pending and target not in ('needs_verification', 'cancelling'):
                     raise BudgetError('unknown side effects must be reconciled first')
