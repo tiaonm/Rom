@@ -61,6 +61,7 @@ class RepositoryLoopTests(unittest.TestCase):
         outer = self
 
         class ScriptedModel:
+            context_window_tokens = 1048576
             cost_bound = staticmethod(RepositoryDeepSeekClient.cost_bound)
             def prepare(self, messages):
                 return encoded(messages)
@@ -239,8 +240,13 @@ class RepositoryLoopTests(unittest.TestCase):
         self.assertEqual(self.loop.original.checkpoint_id, self.loop.snapshot.checkpoint_id)
         self.assertEqual(grant, self.invocations.grant)
         self.assertEqual('SCRIPTED_TEST_ONLY', self.invocations.facts_provider()['provider_id'])
-        self.assertEqual(['system', 'user', 'user', 'assistant', 'user', 'assistant', 'user'],
-                         [message['role'] for message in self.loop.messages])
+        from services.repository_agent_loop import RULES
+        packs=[json.loads(self.store.read_payload(row.event.payload_ref).content)['details']['pack']
+            for row in self.store.list_events('root') if row.event.event_type=='agent.context.packed']
+        self.assertEqual(2,len(packs))
+        for pack in packs:
+            self.assertEqual({'role':'system','content':RULES},pack['messages'][0])
+            self.assertEqual(1,sum(message['role']=='system' for message in pack['messages']))
 
     def test_repeated_and_restarted_start_cannot_dispatch_again(self):
         from services.repository_evaluation_service import RepositoryEvaluationService
@@ -262,6 +268,7 @@ class RepositoryLoopTests(unittest.TestCase):
         source = next(f for f in snapshot.files if f.file_id in snapshot.writable)
         class Model:
             model, endpoint_digest = 'deepseek-flash', 'b'*64
+            context_window_tokens = 1048576
             cost_bound = staticmethod(RepositoryDeepSeekClient.cost_bound)
             def __init__(self):
                 self.turn = 0

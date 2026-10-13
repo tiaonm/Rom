@@ -68,7 +68,7 @@ const python = process.env.P0_PYTHON || path.join(repo, '.venv', 'Scripts', 'pyt
       await page.getByRole('button', { name: '项目工作区', exact: true }).click();
       await page.getByText('本地项目：确认扫描范围', { exact: true }).click();
       await page.getByText('本机快照已建立，等待运行范围与费用授权', { exact: true }).waitFor();
-      const runPreviewResponse = page.waitForResponse(response => response.url().endsWith('/run-preview'));
+      const runPreviewResponse = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/run-preview'));
       await localPanel.getByRole('button', { name: '查看运行范围和费用', exact: true }).click();
       const runPreviewResult = await (await runPreviewResponse).json();
       if (runPreviewResult.data) {

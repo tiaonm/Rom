@@ -1,14 +1,32 @@
 """Real LPAC test adapter for the fixed public Milestone A evaluation."""
 import hashlib
 from pathlib import Path
+import re
 import time
 import uuid
 
 from domain.execution_manifest import ExecutionManifest
 from domain.repository_snapshot import encoded
+from domain.credential_redaction import redact_common_credentials
 from runtime.appcontainer_backend import checked_tree
 from runtime.python_runner_verifier import verify_result
 from runtime.runner_evidence import persist_evidence
+
+
+def public_test_cases(cases, job):
+    """Bounded disclosure view; full native reports remain private and hashed."""
+    result=[]
+    for case in cases:
+        message=case['message']
+        # Preserve relative file/line diagnostics inside this exact job, while
+        # preventing its host path (and other drive/UNC paths) from leaving Rom.
+        message=re.sub(re.escape(str(job))+r'[\\/](?:work|input)[\\/]',
+                       '<execution-root>/',message,flags=re.IGNORECASE)
+        message=re.sub(r'(?:[A-Za-z]:[\\/]|\\\\)[^\"\x27\r\n<>]*',
+                       '<host-path>',message)
+        message=redact_common_credentials(message)
+        result.append({**case,'message':message[:500]})
+    return result
 
 
 class RepositoryEvaluationTester:
@@ -69,7 +87,7 @@ class RepositoryEvaluationTester:
                     'profile_deleted': bool(evidence['native'].get('profile_deleted'))})
         cases = evidence.get('test_cases') or {'cases': [], 'truncated': True}
         output = {'origin': 'tool', 'trust': 'untrusted_data', 'verified': evidence['verifier_passed'],
-                  'tests_passed': evidence['tests_passed'], 'cases': cases['cases'], 'truncated': cases['truncated'],
+                  'tests_passed': evidence['tests_passed'], 'cases': public_test_cases(cases['cases'],job), 'truncated': cases['truncated'],
                   'evidence_sha256': evidence['evidence_sha256'], 'checkpoint_id': current.checkpoint_id}
         if len(encoded(output)) > 16 * 1024:
             raise ValueError('TEST_OUTPUT_LIMIT')

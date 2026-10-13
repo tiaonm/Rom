@@ -200,6 +200,8 @@ class RepositoryAuthorizationStore:
             raise AuthorizationError("reservation checkpoint or manifest is stale")
         if body and (body["host_facts"] != facts or body["parameter_hash"] != binding["parameter_hash"]):
             raise AuthorizationError("permit differs from current host facts")
+        if body and body.get('context_pack_sha256')!=binding.get('context_pack_sha256'):
+            raise AuthorizationError('permit differs from its context pack')
         if body:
             from domain.repository_tools import decision
             try: risk=decision(body['kind'],facts.get('capability_facts'))
@@ -244,6 +246,9 @@ class RepositoryAuthorizationStore:
                     "kind": kind, "tool_version": "1", "input_schema_version": 1,
                     "parameter_hash": binding["parameter_hash"], "reservation_id": request_id,
                     "host_facts": host_facts, "issued_at": now_ms, "expires_at": expires}
+            if binding.get('context_pack_sha256'):
+                if kind != 'model.request': raise AuthorizationError('context pack belongs to a model request')
+                body['context_pack_sha256'] = binding['context_pack_sha256']
             from domain.repository_tools import decision
             try: body.update(decision(kind,host_facts.get('capability_facts')))
             except ValueError as exc: raise AuthorizationError(str(exc)) from exc

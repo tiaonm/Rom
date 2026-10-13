@@ -2,6 +2,7 @@
 import hashlib
 import os
 import psutil
+from typing import Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -83,17 +84,24 @@ class PresentApproval(BaseModel):
     budget_increment: dict = Field(default_factory=dict)
     clarification: str = Field(default='', max_length=10000)
     publication_id: str | None = Field(default=None, min_length=1, max_length=64)
+    context_mode: Literal['directory','repository'] = 'repository'
 
 
 class ContinuationPreview(BaseModel):
     model_config = ConfigDict(extra='forbid')
     budget_increment: dict = Field(default_factory=dict)
     clarification: str = Field(default='', max_length=10000)
+    context_mode: Literal['directory','repository'] = 'repository'
+
+
+class StartProject(StartEvaluation):
+    context_mode: Literal['directory','repository'] = 'repository'
 
 
 class ContinueProject(StartEvaluation):
     budget_increment: dict = Field(default_factory=dict)
     clarification: str = Field(default='', max_length=10000)
+    context_mode: Literal['directory','repository'] = 'repository'
 
 
 class DecideApproval(CancelEvaluation):
@@ -167,11 +175,11 @@ def create_repository_project_router(*, store_provider, internal_roots_provider,
         return {'data': result}
 
     @router.get('/api/v2/repository-projects/{task_id}/run-preview')
-    def run_preview(task_id: str):
-        return call(runtime().project_preview, task_id, service())
+    def run_preview(task_id: str, context_mode: Literal['directory','repository'] = 'repository'):
+        return call(runtime().project_preview, task_id, service(),context_mode=context_mode)
 
     @router.post('/api/v2/repository-projects/{task_id}/run')
-    def start(task_id: str, request: StartEvaluation):
+    def start(task_id: str, request: StartProject):
         principal = psutil.Process().username().casefold()
         issuer = 'local-ui:owner:' + hashlib.sha256(principal.encode()).hexdigest()[:32]
         return call(runtime().start_project, task_id, service(), **request.model_dump(), issuer=issuer)
@@ -275,10 +283,10 @@ def create_repository_project_router(*, store_provider, internal_roots_provider,
         if request.kind == 'publish':
             summary = call(RepositoryPublicationService(current._budget, intake, task_id=task_id).preview, task_id)['data']['review_sha256']
         elif request.kind == 'scope':
-            summary = call(current.project_preview, task_id, intake)['data']['preview_sha256']
+            summary = call(current.project_preview, task_id, intake,context_mode=request.context_mode)['data']['preview_sha256']
         elif request.kind == 'renewal':
             summary = call(current.resume_preview, task_id, intake, budget_increment=request.budget_increment,
-                clarification=request.clarification)['data']['preview_sha256']
+                clarification=request.clarification,context_mode=request.context_mode)['data']['preview_sha256']
         elif request.kind == 'intake':
             summary = call(intake.pending_preview, task_id, issuer=owner())['data']['preview_sha256']
         elif request.kind == 'restore' and request.publication_id:
@@ -300,7 +308,7 @@ def create_repository_project_router(*, store_provider, internal_roots_provider,
         origin = 'synthetic' if 'SCRIPTED' in body.get('provider_id', '') or 'SCRIPTED' in body.get('model_id', '') else (
             'real' if body.get('model_id') in ('deepseek-flash', 'deepseek-v4-flash') else 'unclassified')
         return call(RepositoryApprovalMetrics(current._budget, task_id=task_id).present, task_id,
-            **request.model_dump(exclude={'budget_increment', 'clarification', 'publication_id'}),
+            **request.model_dump(exclude={'budget_increment', 'clarification', 'publication_id','context_mode'}),
             issuer=owner(), origin=origin, now_ms=current.now())
 
     @router.post('/api/v2/repository-projects/{task_id}/approval-decision')

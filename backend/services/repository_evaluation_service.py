@@ -27,6 +27,7 @@ from runtime.appcontainer_backend import AppContainerPythonBackend
 from services.repository_agent_loop import RepositoryAgentLoop
 from services.repository_evaluation_tester import RepositoryEvaluationTester
 from services.repository_invocations import RepositoryInvocations
+from services.repository_index_service import ProjectFactCache, RepositoryIndexRunner, POLICY_VERSION
 
 GOAL = 'Investigate and repair the one defect exposed by the frozen original tests. Preserve the public API and all tests.'
 
@@ -56,6 +57,7 @@ class RepositoryEvaluationService:
         self._runs = {}
         self._budget, self._authorization = None, None
         self._lifecycle = None
+        self._project_facts = ProjectFactCache()
 
     def _initialize(self):
         with self._init_lock:
@@ -114,11 +116,16 @@ class RepositoryEvaluationService:
         snapshot, acceptance = evaluation_snapshot()
         return self._preview(snapshot, acceptance, GOAL, 'milestone-a-stringcase-v1')
 
-    def _preview(self, snapshot, acceptance, goal, evaluation):
+    def _preview(self, snapshot, acceptance, goal, evaluation, context_mode='directory'):
+        if context_mode not in ('directory','repository'): raise ValueError('CONTEXT_MODE_INVALID')
         provider = self._model().preview()
         backend = AppContainerPythonBackend.from_environment()
         ready = backend.readiness()
-        value = {'evaluation': evaluation, 'goal': goal, 'context_mode': 'directory',
+        value = {'evaluation': evaluation, 'goal': goal, 'context_mode': context_mode,
+            'context_policy':{'version':POLICY_VERSION,'static_index':context_mode=='repository',
+                'index_timeout_seconds':5,'index_memory_mb':128,'project_cache_limit_bytes':2097152,
+                'project_cache_content':'revalidated_static_facts_only','initial_source_bytes':0,
+                'context_limit_bytes':131072,'fallback':'directory_only_after_known_settlement'},
             'catalog': snapshot.catalog(), 'resource_manifest_sha256': snapshot.manifest_sha256,
             'acceptance_manifest_sha256': acceptance, 'provider': provider,
             'backend': {'name': backend.name, 'status': ready.status,
@@ -134,13 +141,13 @@ class RepositoryEvaluationService:
             'phase3_complete': False}
         return {**value, 'preview_sha256': digest(encoded(value))}
 
-    def project_preview(self, root, intake):
+    def project_preview(self, root, intake, *, context_mode='repository'):
         self._initialize()
         snapshot, source, row = intake.load(root)
         payload = intake.store.read_payload(intake.store.get_task(root).goal_payload_ref)
         if payload.status != 'available' or payload.content is None or digest(payload.content) != payload.payload_hash:
             raise ValueError('PROJECT_GOAL_UNAVAILABLE')
-        value = self._preview(snapshot, row['acceptance_sha256'], payload.content.decode(), 'local-project-v1')
+        value = self._preview(snapshot, row['acceptance_sha256'], payload.content.decode(), 'local-project-v1', context_mode)
         value.pop('preview_sha256')
         value.update(task_id=root, source_monitor={'file_names': source['H'],
             'maximum_source_bytes_per_operation': sum(len(s.encode()) for s in source['original'].values()),
@@ -159,7 +166,7 @@ class RepositoryEvaluationService:
                 runtime_deadline_starts_at_confirmation=False, deadline_ms=account['deadline_ms'])
         return {**value, 'preview_sha256': digest(encoded(value))}
 
-    def start_project(self, root, intake, *, preview_sha256, confirmed, allow_cloud, user_action_id, issuer):
+    def start_project(self, root, intake, *, preview_sha256, confirmed, allow_cloud, user_action_id, issuer, context_mode='repository'):
         if confirmed is not True or allow_cloud is not True:
             raise ValueError('EXPLICIT_SCOPE_COST_AND_DISCLOSURE_CONFIRMATION_REQUIRED')
         with self._lock:
@@ -181,7 +188,7 @@ class RepositoryEvaluationService:
                 return self.get(root)  # Durable replay never starts another thread.
             if any(entry['thread'].is_alive() for entry in self._runs.values()):
                 raise ValueError('ONE_EVALUATION_AT_A_TIME')
-            preview = self.project_preview(root, intake)
+            preview = self.project_preview(root, intake, context_mode=context_mode)
             if preview['preview_sha256'] != preview_sha256:
                 raise ValueError('PREVIEW_CHANGED')
             if not preview['provider']['credential_present'] or preview['backend']['status'] != 'candidate':
@@ -208,7 +215,8 @@ class RepositoryEvaluationService:
                         {'grant_id': grant['grant_id'], 'task_id': root}, self.now())
             return self._launch(root, snapshot, row['acceptance_sha256'], preview['goal'], model, grant,
                 user_action_id, preview_sha256, source_guard=lambda: intake.guard_source(source),
-                source_read_bound=preview['source_monitor']['maximum_source_bytes_per_operation'])
+                source_read_bound=preview['source_monitor']['maximum_source_bytes_per_operation'],
+                context_mode=context_mode, project_identity=digest(encoded({'owner':issuer,'root_identity':source['root_identity']})))
 
     def _transition(self, root, target):
         store = self._budget.store
@@ -218,7 +226,7 @@ class RepositoryEvaluationService:
             actor_type='system', actor_id='repository-evaluation', correlation_id=root,
             idempotency_key=new_uuid7(), request_hash=digest(encoded({'version': task.version, 'target': target.value})))
 
-    def resume_preview(self, root, intake, *, budget_increment=None, clarification=''):
+    def resume_preview(self, root, intake, *, budget_increment=None, clarification='', context_mode='repository'):
         from services.repository_recovery_service import RepositoryRecoveryService
         from services.repository_review_service import reconstruct_candidate
         self._initialize()
@@ -239,7 +247,7 @@ class RepositoryEvaluationService:
         deadline = account['deadline_ms'] + increment['elapsed_ms']
         if deadline <= self.now() + 150000:
             raise ValueError('EXPLICIT_DEADLINE_EXTENSION_REQUIRED')
-        base = self._preview(candidate, binding['acceptance_sha256'], goal_payload.content.decode(), 'local-project-continuation-v1')
+        base = self._preview(candidate, binding['acceptance_sha256'], goal_payload.content.decode(), 'local-project-continuation-v1', context_mode)
         base.pop('preview_sha256')
         base.update(task_id=root, resume=True, profile_version=profile['version'], checkpoint_id=candidate.checkpoint_id,
             original_manifest_sha256=original.manifest_sha256, limits=limits, budget_increment=increment,
@@ -250,7 +258,7 @@ class RepositoryEvaluationService:
         return {**base, 'preview_sha256': digest(encoded(base))}
 
     def resume_project(self, root, intake, *, preview_sha256, confirmed, allow_cloud, user_action_id, issuer,
-                       budget_increment=None, clarification=''):
+                       budget_increment=None, clarification='', context_mode='repository'):
         from services.repository_review_service import reconstruct_candidate, settled_results
         if confirmed is not True or allow_cloud is not True:
             raise ValueError('EXPLICIT_SCOPE_COST_AND_DISCLOSURE_CONFIRMATION_REQUIRED')
@@ -264,7 +272,7 @@ class RepositoryEvaluationService:
                 replay = budget.replay_command(connection, root, user_action_id, 'resume', body)
             if replay is not None: return self.get(root)
             if any(entry['thread'].is_alive() for entry in self._runs.values()): raise ValueError('ONE_EVALUATION_AT_A_TIME')
-            preview = self.resume_preview(root, intake, budget_increment=budget_increment, clarification=clarification)
+            preview = self.resume_preview(root, intake, budget_increment=budget_increment, clarification=clarification,context_mode=context_mode)
             if preview['preview_sha256'] != preview_sha256: raise ValueError('PREVIEW_CHANGED')
             if preview['clarification_required'] and not clarification.strip(): raise ValueError('USER_CLARIFICATION_REQUIRED')
             original, candidate, source, binding, _ = reconstruct_candidate(self._budget, intake, root, require_tests=False)
@@ -303,7 +311,8 @@ class RepositoryEvaluationService:
             goal = preview['goal'] + ('\nUser clarification (does not change independent tests):\n' + clarification if clarification else '')
             return self._launch(root, candidate, binding['acceptance_sha256'], goal, model, grant, user_action_id, preview_sha256,
                 source_guard=lambda: intake.guard_source(source), source_read_bound=sum(len(s.encode()) for s in source['original'].values()),
-                resume_state={'original': original, 'baseline': baseline, 'counts': counts, 'trace': trace})
+                resume_state={'original': original, 'baseline': baseline, 'counts': counts, 'trace': trace},
+                context_mode=context_mode,project_identity=digest(encoded({'owner':issuer,'root_identity':source['root_identity']})))
 
     def start(self, *, preview_sha256, confirmed, allow_cloud, user_action_id, issuer):
         if confirmed is not True or allow_cloud is not True:
@@ -350,7 +359,7 @@ class RepositoryEvaluationService:
             return self._launch(root, snapshot, acceptance, GOAL, model, grant, user_action_id, preview_sha256)
 
     def _launch(self, root, snapshot, acceptance, goal, model, grant, user_action_id, preview_sha256,
-                *, source_guard=None, source_read_bound=0, resume_state=None):
+                *, source_guard=None, source_read_bound=0, resume_state=None,context_mode='directory',project_identity=None):
         budget = self._budget.for_task(root)
         tester = RepositoryEvaluationTester(AppContainerPythonBackend.from_environment(),
             Path(self.workspace_provider()) / root, root,
@@ -373,11 +382,36 @@ class RepositoryEvaluationService:
 
         invocations = RepositoryInvocations(root=budget.root_id, budget=budget, authorization=self._authorization,
                                             grant=grant, facts_provider=facts, source_guard=source_guard, source_read_bound=source_read_bound)
-        loop = RepositoryAgentLoop(snapshot=snapshot, invocations=invocations, model=model, tester=tester, goal=goal)
+        loop = RepositoryAgentLoop(snapshot=snapshot, invocations=invocations, model=model, tester=tester, goal=goal,
+            context_mode=context_mode,index_runner=RepositoryIndexRunner(tester),project_cache=self._project_facts,
+            project_identity=project_identity)
         if resume_state:
             loop.original = resume_state['original']
+            loop.context.original_snapshot = loop.original
             loop.baseline_ids = sorted(case['name'] for case in resume_state['baseline']) if resume_state['baseline'] else None
             loop.counts = resume_state['counts']; loop.trace = resume_state['trace']
+            # Only cumulative disclosure accounting survives. No old source working set or authority.
+            completed={op['request_id'] for op in budget.recovery_view(budget.root_id,now_ms=self.now())['operations']
+                if op['state']=='settled'}
+            rows=budget.store.list_events(budget.root_id)
+            for row in rows:
+                if row.event.event_type!='agent.operation.result': continue
+                payload=budget.store.read_payload(row.event.payload_ref)
+                if payload.status!='available' or not payload.content or digest(payload.content)!=payload.payload_hash:
+                    raise ValueError('CONTEXT_HISTORY_METER_UNAVAILABLE')
+                details=json.loads(payload.content)['details']
+                result=budget.store.read_payload(details['evidence_refs'][0])
+                if result.status!='available' or not result.content or digest(result.content)!=result.payload_hash:
+                    raise ValueError('CONTEXT_HISTORY_METER_UNAVAILABLE')
+                if json.loads(result.content).get('late_discarded'): completed.discard(details['request_id'])
+            for row in rows:
+                if row.event.event_type!='agent.context.packed': continue
+                payload=budget.store.read_payload(row.event.payload_ref)
+                if payload.status!='available' or not payload.content or digest(payload.content)!=payload.payload_hash:
+                    raise ValueError('CONTEXT_HISTORY_METER_UNAVAILABLE')
+                details=json.loads(payload.content)['details']
+                if details.get('task_id',budget.root_id)==root and details['request_id'] in completed:
+                    loop.context.disclosed=details['pack']['manifest']['unique_source_intervals']
         self._profile_transition(root, 'running')
         finished = threading.Event()
 

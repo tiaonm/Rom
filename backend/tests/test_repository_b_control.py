@@ -104,6 +104,7 @@ class RepositoryContinuationDeliveryTests(unittest.TestCase):
         self.actions = []
         outer = self
         class ScriptedModel:
+            context_window_tokens = 1048576
             model='SCRIPTED_TEST_ONLY'; endpoint_digest='b'*64
             cost_bound=staticmethod(lambda *args: 100)
             def preview(self): return {'credential_present': True, 'model_id': self.model, 'simulation': True}

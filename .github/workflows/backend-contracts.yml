@@ -125,7 +125,7 @@ jobs:
           ASTRACORE_RUNTIME_SMOKE: "1"
           XINGSHU_CODING_LPAC_SMOKE: "1"
           PYTHONUTF8: "1"
-        run: python -m unittest tests.test_repository_project_runtime tests.test_repository_delivery tests.test_repository_b_control -v
+        run: python -m unittest tests.test_repository_project_runtime tests.test_repository_delivery tests.test_repository_b_control tests.test_repository_context -v
       - name: Verify repository context fixture inside LPAC
         env:
           PYTHONUTF8: "1"

@@ -158,9 +158,9 @@ def verify_bundle(bundle, *, trusted_head=None):
                     if artifact not in refs:
                         fail('MISSING_ARTIFACT_REFERENCE', index)
                 private = value.get('private_evidence', {})
-                if value.get('kind') == 'tests.run' and 'evidence' in private:
+                if value.get('kind') in ('tests.run','context.index') and 'evidence' in private:
                     evidence = dict(private['evidence']); evidence_sha = evidence.pop('evidence_sha256')
-                    if digest(encoded(evidence)) != evidence_sha or value['output']['evidence_sha256'] != evidence_sha:
+                    if digest(encoded(evidence)) != evidence_sha or (value['kind']=='tests.run' and value['output']['evidence_sha256'] != evidence_sha):
                         fail('RUNNER_EVIDENCE_HASH')
                     artifacts = private.get('artifacts')
                     if artifacts is None:
@@ -185,6 +185,8 @@ def verify_bundle(bundle, *, trusted_head=None):
         if related_ids != {r['task_id'] for r in projections.get('repository_task_links', [])}:
             fail('RELATED_TASK_PROJECTION_MISMATCH')
         if manifest.get('selected_task_id', root) not in {root, *related_ids}: fail('SELECTED_TASK_NOT_LINKED')
+        from services.repository_context_verifier import verify_contexts
+        verify_contexts(events,data,projections.get('repository_budget_operations',[]),fail,unavailable)
         # Rebuild budgets, grant lineage and dispatch ordering from actual event
         # payloads. Withheld/deleted evidence yields unavailable, never a pass.
         op_states, op_actual, issued, totals, settlement_refs = {}, {}, {}, None, {}
@@ -216,12 +218,13 @@ def verify_bundle(bundle, *, trusted_head=None):
                     result = data.get(artifact)
                     if result is not None and (result.get('request_id') != request or refs[artifact]['payload_sha256'] != details['result_sha256']):
                         fail('RESULT_OPERATION_MISMATCH', index)
-                    if result is not None and result.get('kind')=='tests.run' and 'evidence' in result.get('private_evidence', {}):
+                    if result is not None and result.get('kind') in ('tests.run','context.index') and 'evidence' in result.get('private_evidence', {}):
                         execution=result['private_evidence']['evidence']['manifest']
                         prepared=[data.get(e['event']['payload_ref'],{}).get('details',{}) for e in events[:index-1]
                             if e['event']['event_type']=='agent.runner.prepared']
                         journal=next((p for p in prepared if p.get('request_id')==request),None)
-                        if (journal is None or journal['run_id']!=execution['run_id'] or journal['checkpoint_id']!=result['output']['checkpoint_id']
+                        if (journal is None or journal['run_id']!=execution['run_id'] or
+                                (result['kind']=='tests.run' and journal['checkpoint_id']!=result['output']['checkpoint_id'])
                                 or journal.get('task_id',root)!=execution['task_id'] or journal['input_hashes']!=execution['input_hashes']
                                 or journal['work_hashes']!=execution['work_hashes'] or journal['helper_sha256']!=execution['helper_sha256']
                                 or journal['runtime_sha256']!=execution['runtime_sha256']): fail('RUNNER_OPERATION_LINEAGE',index)

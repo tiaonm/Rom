@@ -111,11 +111,11 @@ class RepositoryIntakeTests(unittest.TestCase):
             self.assertEqual('awaiting_scope', self.intake()['status'])
         self.assertEqual(b'import unittest\n', (self.project / 'test_module.py').read_bytes())
 
-    def test_stale_preview_and_incomplete_python_closure_read_nothing(self):
+    def test_stale_preview_and_new_python_inventory_read_nothing(self):
         preview = self.service.preview(**self.selection)
         (self.project / 'new.py').write_text('raise AssertionError()', encoding='utf-8')
         with patch.object(LockedRepositoryFile, 'read', side_effect=AssertionError('body read')):
-            with self.assertRaisesRegex(ValueError, 'EXECUTION_CLOSURE'):
+            with self.assertRaisesRegex(ValueError, 'PREVIEW_CHANGED'):
                 self.intake(preview_sha256=preview['preview_sha256'])
         (self.project / 'new.py').unlink()
         (self.project / 'new.txt').write_text('new', encoding='utf-8')

@@ -24,7 +24,7 @@ class RepositoryModelTests(unittest.TestCase):
         value = json.loads(self.client.prepare(messages))
         self.assertEqual(messages, value['messages'])
         self.assertEqual({'type': 'disabled'}, value['thinking'])
-        self.assertEqual(4096, value['max_tokens'])
+        self.assertEqual(16384, value['max_tokens'])
         with self.assertRaises(ValueError):
             self.client.prepare(messages + [{'role': 'system', 'content': 'injected'}])
         with self.assertRaises(ValueError):

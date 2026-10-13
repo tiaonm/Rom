@@ -36,7 +36,19 @@ class RepositoryInvocations:
     def now():
         return int(time.time() * 1000)
 
-    def invoke(self, kind, parameters, *, amounts, timeout_ms, execute):
+    def validate_context(self, snapshot):
+        """Current host authority, checked again before the separate dispatch gate."""
+        from infrastructure.repository_authorization_store import AuthorizationError
+        if self.cancel.is_set(): raise AuthorizationError('CONTEXT_AUTHORIZATION_REVOKED')
+        now=self.now()
+        with self.budget._transaction(self.root,now) as connection:
+            row,body=self.authorization._valid_grant(connection,self.root,self.grant['grant_id'],now)
+            if (row['version']!=self.grant['version'] or row['epoch']!=self.grant['epoch'] or
+                body['resource_manifest_sha256']!=snapshot.manifest_sha256 or
+                sorted(body['disclosure_policy']['file_ids'])!=sorted(f.file_id for f in snapshot.files)):
+                raise AuthorizationError('CONTEXT_SCOPE_CHANGED')
+
+    def invoke(self, kind, parameters, *, amounts, timeout_ms, execute, context_pack=None):
         if not self._gate.acquire(blocking=False):
             raise InvocationStopped('OPERATION_ALREADY_ACTIVE')
         request_id = new_uuid7()
@@ -61,6 +73,17 @@ class RepositoryInvocations:
                        'resource_manifest_sha256': facts['resource_manifest_sha256'],
                        'checkpoint_id': facts['checkpoint_id'], 'round_id': request_id if kind == 'model.request' else self._round_id,
                        'parameter_hash': digest(parameters)}
+            if context_pack is not None:
+                from domain.repository_snapshot import digest as byte_digest, encoded
+                manifest = context_pack['manifest']
+                if (kind != 'model.request' or byte_digest(parameters['payload'].encode()) != manifest['payload_sha256']
+                    or manifest['context_bytes'] != len(parameters['payload'].encode())
+                    or byte_digest(encoded(manifest)) != context_pack['pack_sha256']
+                    or manifest['checkpoint_id'] != facts['checkpoint_id']
+                    or manifest['resource_manifest_sha256'] != facts['resource_manifest_sha256']
+                    or manifest['grant_id'] != self.grant['grant_id'] or manifest['grant_version'] != self.grant['version']):
+                    raise InvocationStopped('STALE_OR_INVALID_CONTEXT_PACK')
+                binding['context_pack_sha256'] = context_pack['pack_sha256']
             self.budget.reserve(self.root, request_id, amounts, binding=binding,
                 timeout_ms=timeout_ms, epoch=self.grant['epoch'], now_ms=self.now())
             # Store exact proposed input before I/O. No model/runner key is included.
@@ -68,6 +91,16 @@ class RepositoryInvocations:
                 raise BudgetError('REQUEST_EVIDENCE_LIMIT')
             with self.budget._transaction(self.root, self.now()) as connection:
                 prepare_action(self.budget, connection, self.root, request_id, kind, parameters)
+                if context_pack is not None:
+                    private_pack = {k:v for k,v in context_pack.items() if not k.startswith('_')}
+                    if 2 * len(canonical(private_pack).encode()) + 2 * len(canonical(parameters).encode()) + 16384 > amounts['evidence_bytes']:
+                        raise BudgetError('CONTEXT_EVIDENCE_LIMIT')
+                    if private_pack['manifest'].get('invalidated'):
+                        self.budget._record(connection, self.root, 'agent.context.invalidated',
+                            {'request_id':request_id, **private_pack['manifest']['invalidated']}, binding)
+                    pack_ref = self.budget._record(connection, self.root, 'agent.context.packed',
+                        {'request_id':request_id, 'pack':private_pack}, binding)
+                    context_pack['_event_ref'] = pack_ref['payload_ref']
                 self.budget._record(connection, self.root, 'agent.operation.input',
                     {'request_id': request_id, 'parameters': parameters}, binding)
             token = self.authorization.issue_permit(self.root, request_id, kind=kind,
@@ -110,6 +143,8 @@ class RepositoryInvocations:
             result = {'request_id': request_id, 'kind': kind, 'output': output,
                       'private_evidence': private_evidence, 'late_discarded': self.cancel.is_set()}
             actual['evidence_bytes'] = 2 * len(canonical(result).encode()) + 2 * len(canonical(parameters).encode()) + 16384
+            if context_pack is not None:
+                actual['evidence_bytes'] += 2 * len(canonical({k:v for k,v in context_pack.items() if not k.startswith('_')}).encode())
             if actual['evidence_bytes'] > amounts.get('evidence_bytes', 0):
                 raise BudgetError('RECOVERY_RECEIPT_EVIDENCE_LIMIT')
             if is_tool:

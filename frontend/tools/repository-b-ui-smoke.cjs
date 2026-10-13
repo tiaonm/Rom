@@ -72,6 +72,9 @@ const python=process.env.P0_PYTHON || path.join(repo,'.venv/Scripts/python.exe')
   await panel.getByRole('checkbox',{name:/确认上述修复目标/}).check();await panel.getByRole('checkbox',{name:/允许将上述文件/}).check();
   await panel.getByRole('button',{name:'确认范围与费用并开始修复',exact:true}).click();await reviewed();
   checks.push('clarification-explicit-renewal-old-consumption-retained');
+  await panel.getByText(/当前上下文模式：项目静态索引/).waitFor();
+  assert((await panel.innerText()).includes('索引状态：indexed'));
+  checks.push('C-native-static-index-rebuilt-and-current-source-meter-visible');
   await command('restart','BACKEND_RESTARTED');await open();
   await panel.getByText('任务状态：needs_authorization',{exact:true}).waitFor();await recovery();
   checks.push('restart-no-automatic-execution-explicit-source-recheck-review');
@@ -101,7 +104,15 @@ const python=process.env.P0_PYTHON || path.join(repo,'.venv/Scripts/python.exe')
   assert.equal(verification.status,0,verification.stdout+verification.stderr);checks.push('authorized-full-export-independent-cli-verifier');
   await page.screenshot({path:path.join(output,'saved-and-metrics.png'),fullPage:true});
   await command('reset-b','B_RESET');await page.evaluate(()=>localStorage.clear());await open();
-  await intake('B partial save fixture');await run();await reviewed();await command('partial-b','B_PARTIAL_READY');
+  await intake('B partial save fixture');
+  await panel.getByRole('button',{name:'查看运行范围和费用',exact:true}).click();
+  await panel.getByRole('checkbox',{name:/确认上述修复目标/}).check();
+  await panel.getByText('Rom 项目上下文（静态索引）',{exact:true}).click();
+  await page.getByText('目录模式（按需读取）',{exact:true}).click();
+  assert.equal(await panel.getByRole('button',{name:'确认范围与费用并开始修复',exact:true}).count(),0);
+  checks.push('C-mode-change-invalidates-preview-and-consent');
+  await run();await reviewed();await panel.getByText(/当前上下文模式：目录/).waitFor();
+  await command('partial-b','B_PARTIAL_READY');
   await panel.getByRole('button',{name:'查看候选差异并单独确认保存',exact:true}).click();
   await panel.getByRole('checkbox',{name:/我已审阅具体差异/}).check();await panel.getByRole('button',{name:'按已审阅差异保存到原项目',exact:true}).click();
   await panel.getByText('任务状态：publish_interrupted',{exact:true}).waitFor();

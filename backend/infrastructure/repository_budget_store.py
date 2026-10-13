@@ -62,6 +62,8 @@ class RepositoryBudgetStore:
                    "reservation_id": details.get("request_id"), "evidence_refs": details.get("evidence_refs", []),
                    "policy_version": "repository-agent-v1", "reason_code": details.get("reason_code"),
                    "source_kind": "host", "details": details}
+        if binding.get('context_pack_sha256'):
+            payload['context_pack_sha256'] = binding['context_pack_sha256']
         content = canonical(payload).encode("utf-8")
         payload_ref, payload_hash = new_uuid7(), hashlib.sha256(content).hexdigest()
         connection.execute(insert(task_payloads).values(
@@ -204,7 +206,9 @@ class RepositoryBudgetStore:
         if amounts["elapsed_ms"] or type(timeout_ms) is not int or not 0 < timeout_ms <= MAX_INTEGER:
             raise BudgetError("elapsed is a deadline; positive timeout required")
         required = {"grant_id", "grant_version", "resource_manifest_sha256", "checkpoint_id", "round_id", "parameter_hash"}
-        if not isinstance(binding, dict) or set(binding) not in (required, required | {'task_id'}):
+        allowed = (required, required | {'task_id'}, required | {'context_pack_sha256'},
+                   required | {'task_id', 'context_pack_sha256'})
+        if not isinstance(binding, dict) or set(binding) not in allowed:
             raise BudgetError("exact host binding required")
         if 'task_id' in binding:
             identifier(binding['task_id'], 64)
@@ -216,7 +220,7 @@ class RepositoryBudgetStore:
             identifier(binding["round_id"], 64)
         if type(binding["grant_version"]) is not int or binding["grant_version"] < 1:
             raise BudgetError("invalid grant version")
-        for field in ("parameter_hash", "resource_manifest_sha256"):
+        for field in ("parameter_hash", "resource_manifest_sha256", *(['context_pack_sha256'] if 'context_pack_sha256' in binding else [])):
             value = binding[field]
             if not isinstance(value, str) or len(value) != 64 or any(c not in "0123456789abcdef" for c in value):
                 raise BudgetError("SHA-256 host binding required")
@@ -379,6 +383,11 @@ class RepositoryBudgetStore:
                 'observed_at': now_ms}, json.loads(operation['binding_json']))
             self._resolve(connection, root, request_id, state='settled', actual=actual, refs=refs,
                           resolution_hash=resolution_hash, now_ms=now_ms, result=result, result_ref=result_ref)
+            if result.get('kind') == 'context.index':
+                self._record(connection, root, 'agent.context.indexed', {'request_id':request_id,
+                    'index_result_ref':result_ref,'index_result_sha256':result_hash,
+                    'status':result['output']['status'],'input_bytes':actual['source_read_bytes'],
+                    'index_sha256':digest(result['output'].get('index',{}))}, json.loads(operation['binding_json']))
             if (result.get('kind') == 'repo.patch' and result.get('output', {}).get('status') == 'succeeded'
                     and not result.get('late_discarded') and not self._account(connection, root)['blocked_reason']):
                 task_id = json.loads(operation['binding_json']).get('task_id', root)

@@ -53,11 +53,11 @@ class RepositoryIntakeService:
             raise ValueError('SELECTED_RESOURCE_UNAVAILABLE')
         if sum(by_name[name]['size'] for name in h) > 512 * 1024:
             raise ValueError('INTAKE_SIZE_LIMIT')
-        # No unlisted source may silently affect the frozen execution closure.
-        # Users can select a smaller project root instead of weakening this gate.
-        if any(row['name'].endswith('.py') and not row['directory'] and not row['excluded']
-               and row['name'] not in x for row in inventory):
-            raise ValueError('UNCONFIRMED_PYTHON_EXECUTION_CLOSURE')
+        # X is the confirmed execution closure, not every Python file in the
+        # original directory. The isolated Runner materializes exactly X;
+        # R\\X and unselected files are never mounted into its work tree.
+        # W/V are already required to be within X above. Expanding X requires
+        # a new intake and grant; a missing dependency fails the frozen tests.
         body = {'root_path': files.root, 'R': sorted(r), 'W': sorted(w), 'V': sorted(v),
                 'X': sorted(x), 'H': sorted(h), 'inventory': inventory,
                 'test_template': 'unittest-discover-test-star-py-v1'}

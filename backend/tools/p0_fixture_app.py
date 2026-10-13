@@ -51,6 +51,7 @@ if os.environ.get('ROM_B_FIXTURE') == '1':
     from domain.repository_snapshot import encoded
     from runtime.repository_windows_files import LockedRepositoryFile
     class RepositoryFixtureModel:
+        context_window_tokens=1048576
         model='SCRIPTED_TEST_ONLY'; endpoint_digest='b'*64
         def __init__(self): self.calls=0
         cost_bound=staticmethod(lambda *args:100)

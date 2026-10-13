@@ -15,11 +15,11 @@ import time
 
 from domain.repository_snapshot import encoded
 
-PRICING_VERSION = 'deepseek-flash-usd-peak-2026-10-12'
+PRICING_VERSION = 'deepseek-flash-usd-peak-2026-10-13'
 PRICING_SOURCE = 'https://api-docs.deepseek.com/quick_start/pricing/'
-PRICING_VALID_UNTIL = datetime(2026, 10, 12, 16, 0, tzinfo=timezone.utc).timestamp()
+PRICING_VALID_UNTIL = datetime(2026, 10, 14, 16, 0, tzinfo=timezone.utc).timestamp()
 CONTEXT_TOKENS = 1048576  # Conservatively uses the full documented 1M window.
-OUTPUT_TOKENS = 4096
+OUTPUT_TOKENS = 16384  # Whole-file patches for the frozen 21–24 KiB modules; still bounded.
 MAX_RESPONSE_BYTES = 128 * 1024
 ENDPOINT = 'https://api.deepseek.com/chat/completions'
 MODELS = frozenset({'deepseek-flash', 'deepseek-v4-flash'})
@@ -30,6 +30,7 @@ class ModelOutcomeUnknown(RuntimeError):
 
 
 class RepositoryDeepSeekClient:
+    context_window_tokens = CONTEXT_TOKENS
     def __init__(self, *, api_key, model, base_url):
         if model not in MODELS or base_url.rstrip('/') not in {'https://api.deepseek.com', 'https://api.deepseek.com/v1'}:
             raise ValueError('PROVIDER_CONFIGURATION_NOT_SUPPORTED')

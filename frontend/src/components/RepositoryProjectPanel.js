@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Button, Checkbox, Input } from 'antd';
+import { Alert, Button, Checkbox, Input, Select } from 'antd';
 
 const BASE = 'http://127.0.0.1:32684/api/v2/repository-projects';
 const STORAGE = 'rom.repository-project.task';
@@ -30,6 +30,7 @@ export default function RepositoryProjectPanel({ isConnected }) {
   const [task, setTask] = useState(null);
   const [canRun, setCanRun] = useState(false);
   const [runPreview, setRunPreview] = useState(null);
+  const [contextMode, setContextMode] = useState('repository');
   const [scopeConfirmed, setScopeConfirmed] = useState(false);
   const [cloud, setCloud] = useState(false);
   const [review, setReview] = useState(null);
@@ -83,6 +84,7 @@ export default function RepositoryProjectPanel({ isConnected }) {
       kind: review ? 'publish' : runPreview.resume ? 'renewal' : 'scope', summary_sha256: review ? review.review_sha256 : runPreview.preview_sha256,
       expires_at_ms: Date.now() + (review ? 300000 : 1800000) - 1000,
       budget_increment: runPreview?.budget_increment || {}, clarification: runPreview?.clarification || '',
+      context_mode: runPreview?.context_mode || 'repository',
     }).then(card => { if (alive) setApprovalCard(card); }).catch(value => { if (alive) setError(value.message); });
     return () => { alive = false; };
   }, [review, runPreview, task?.task_id]);
@@ -175,6 +177,18 @@ export default function RepositoryProjectPanel({ isConnected }) {
         description={task.reason || (task.status === 'saved' ? '已按独立确认保存并逐文件核验。列出的测试通过不证明全部业务需求。' :
           task.status === 'publish_interrupted' ? '保存中断，可能已写入部分文件。先核实逐文件记录，再决定恢复。' : '原项目尚未写回。重启后不会自动重新调用模型。')} />
       <p>任务：{task.task_id}</p>
+      {['awaiting_scope','needs_authorization','needs_clarification','budget_exhausted','verification_failed'].includes(task.status) &&
+        <label>项目上下文模式 <Select aria-label="项目上下文模式" value={contextMode} disabled={busy}
+          style={{ minWidth: 260 }} options={[{value:'repository',label:'Rom 项目上下文（静态索引）'},
+            {value:'directory',label:'目录模式（按需读取）'}]} onChange={value => {
+            setContextMode(value); setRunPreview(null); setApprovalCard(null); setScopeConfirmed(false); setCloud(false);
+          }} /></label>}
+      {task.context && <p>当前上下文模式：{task.context.mode === 'repository' ? '项目静态索引' : '目录'}；
+        索引状态：{task.context.index.status}；解析 {task.context.index.parsed_files || 0} 个文件，
+        重新核实后复用 {task.context.index.reused_files || 0} 个文件；
+        已确认发送的唯一源字节：{task.context.unique_source_bytes}；
+        未完整解析 {task.context.coverage.incomplete_files.length} 个文件，
+        未静态确定 {task.context.coverage.unresolved_imports} 条导入关系。未知调用另保留，静态索引不代表已理解整个项目。</p>}
       {['needs_authorization', 'needs_clarification', 'budget_exhausted', 'verification_failed'].includes(task.status) && <div>
         <label>补充目标或回答澄清问题<Input.TextArea value={clarification} disabled={busy}
           onChange={event => { setClarification(event.target.value); setRunPreview(null); }} /></label>
@@ -184,17 +198,19 @@ export default function RepositoryProjectPanel({ isConnected }) {
         <Button disabled={!canRun || busy} onClick={() => perform(async () => {
           setRunPreview(null); setScopeConfirmed(false); setCloud(false); setReview(null); setApprovalCard(null);
           setRunPreview(await request('/' + encodeURIComponent(task.task_id) + '/resume-preview', {
-            budget_increment: addBudget ? RENEWAL : {}, clarification })); runAction.current = crypto.randomUUID();
+            budget_increment: addBudget ? RENEWAL : {}, clarification, context_mode:contextMode })); runAction.current = crypto.randomUUID();
         })}>重新评估范围、累计预算和澄清</Button>
         <p>修改读取或写入文件、测试依据时，须重新选择并确认项目范围。旧授权不会随恢复复活。</p>
       </div>}
       <Button disabled={!canRun || busy || task.status !== 'awaiting_scope'} onClick={() => perform(async () => {
         setRunPreview(null); setScopeConfirmed(false); setCloud(false);
-        const value = await request('/' + encodeURIComponent(task.task_id) + '/run-preview');
+        const value = await request('/' + encodeURIComponent(task.task_id) + '/run-preview?context_mode=' + contextMode);
         setRunPreview(value); runAction.current = crypto.randomUUID();
       })}>查看运行范围和费用</Button>
       {runPreview && <div>
         <p>本次目标：{runPreview.goal}</p>
+        <p>上下文：{runPreview.context_mode === 'repository' ? 'Rom 项目上下文：静态符号和文件关系，按需读取' : '目录模式：按需搜索和读取'}。
+          初始不外发源码正文；项目缓存只复用已重新核实的静态事实，授权和测试结论不会跨任务复用。</p>
         {(runPreview.resume || runPreview.shared_budget) && <div>
           {runPreview.resume ? <p>这是新授权。追加费用上限 {(runPreview.budget_increment.cost_microunits / 1000000).toFixed(2)} USD。
             新累计上限包含过去消耗，计数不会重置。补充说明：{runPreview.clarification || '无'}。</p> :
@@ -218,6 +234,7 @@ export default function RepositoryProjectPanel({ isConnected }) {
             if (decision.event !== 'approval.decided') throw new Error('授权卡片已过期，请重新查看。');
             const value = await request('/' + encodeURIComponent(task.task_id) + (runPreview.resume ? '/resume' : '/run'), {
               preview_sha256: runPreview.preview_sha256, confirmed: scopeConfirmed, allow_cloud: cloud,
+              context_mode: runPreview.context_mode,
               ...(runPreview.resume ? { budget_increment: runPreview.budget_increment, clarification: runPreview.clarification } : {}),
               user_action_id: runAction.current });
             setTask(value); setRunPreview(null); setScopeConfirmed(false); setCloud(false);

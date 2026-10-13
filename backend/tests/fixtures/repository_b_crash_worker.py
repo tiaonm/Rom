@@ -28,6 +28,7 @@ if cut == 'publish-cut':
     publisher.publish(root,review_sha256=review['review_sha256'],confirmed=True,user_action_id='crash-publish',issuer='fixture-owner')
     raise AssertionError('crash cut was not reached')
 class NoModel:
+    context_window_tokens=1048576
     model='SCRIPTED_TEST_ONLY'; endpoint_digest='b'*64
     def preview(self): return {'credential_present':True,'model_id':self.model,'simulation':True}
     def send(self,*args): raise AssertionError('model must not run in crash fixture')

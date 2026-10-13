@@ -138,6 +138,7 @@ class RepositoryPublicationDeliveryTests(unittest.TestCase):
             source_read_bound=sum(len(s.encode()) for s in source['original'].values()))
         proposals = ['repo.patch', 'tests.run', 'complete']
         class ScriptedModel:
+            context_window_tokens = 1048576
             prepare = staticmethod(encoded)
             cost_bound = staticmethod(lambda *a: 100)
             def send(inner, payload, cancel):
