@@ -1,6 +1,6 @@
 {
   "format_version": 1,
-  "route_count": 164,
+  "route_count": 168,
   "routes": [
     {
       "method": "GET",
@@ -480,6 +480,30 @@
       "method": "GET",
       "path": "/api/v2/repository-projects/{task_id}",
       "handler": "status",
+      "module": "backend/api/v2/repository_projects.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/repository-projects/{task_id}/cancel",
+      "handler": "cancel",
+      "module": "backend/api/v2/repository_projects.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/repository-projects/{task_id}/evidence",
+      "handler": "evidence",
+      "module": "backend/api/v2/repository_projects.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/repository-projects/{task_id}/run",
+      "handler": "start",
+      "module": "backend/api/v2/repository_projects.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/repository-projects/{task_id}/run-preview",
+      "handler": "run_preview",
       "module": "backend/api/v2/repository_projects.py"
     },
     {

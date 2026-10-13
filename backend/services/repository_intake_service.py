@@ -1,6 +1,6 @@
 """Local project metadata and consented snapshots. No cloud/model/execution calls."""
 from dataclasses import asdict
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 import json
 import time
 
@@ -15,7 +15,8 @@ from domain.task_kernel import Task, new_uuid7, utc_now
 from infrastructure.repository_budget_store import RepositoryBudgetStore
 from infrastructure.repository_lifecycle_store import RepositoryLifecycleStore
 from infrastructure.task_kernel_schema import repository_intakes, task_payloads
-from runtime.repository_windows_files import WindowsRepositoryFiles, FileIdentity
+from runtime.repository_windows_files import WindowsRepositoryFiles, FileIdentity, RepositoryPathError
+from services.repository_invocations import SourceConflict
 
 
 class RepositoryIntakeService:
@@ -180,20 +181,48 @@ class RepositoryIntakeService:
             return snapshot, source, dict(row)
 
     def verify_source(self, source):
+        with self.guard_source(source):
+            pass
+        return WindowsRepositoryFiles(source['root_path'], source['H'],
+            internal_roots=self.internal_roots, write_names=source['W'])
+
+    @contextmanager
+    def guard_source(self, source):
+        """Hold every H file and all ancestors across an operation, then recheck metadata."""
         files = WindowsRepositoryFiles(source['root_path'], source['H'],
             internal_roots=self.internal_roots, write_names=source['W'])
+        started = time.monotonic()
         with ExitStack() as stack:
-            _, identity = stack.enter_context(files.directory())
-            if asdict(identity) != source['root_identity'] or files.inventory() != source['inventory']:
-                raise ValueError('SOURCE_CONFLICT')
-            handles = {name: stack.enter_context(files.open(name,
-                expected_identity=FileIdentity(**source['identities'][name]))) for name in source['H']}
-            for name in source['H']:
-                if digest(handles[name].read()) != source['source_hashes'][name]:
-                    raise ValueError('SOURCE_CONFLICT')
-            if files.inventory() != source['inventory']:
-                raise ValueError('SOURCE_CONFLICT')
-        return files
+            try:
+                _, identity = stack.enter_context(files.directory())
+                if asdict(identity) != source['root_identity'] or files.inventory() != source['inventory']:
+                    raise SourceConflict('SOURCE_CONFLICT')
+                handles = {name: stack.enter_context(files.open(name,
+                    expected_identity=FileIdentity(**source['identities'][name]))) for name in source['H']}
+                read_bytes = 0
+                for name in source['H']:
+                    raw = handles[name].read(512 * 1024 - read_bytes)
+                    read_bytes += len(raw)
+                    if digest(raw) != source['source_hashes'][name]:
+                        raise SourceConflict('SOURCE_CONFLICT')
+                before = max(1, int((time.monotonic() - started) * 1000))
+                if before > 30000:
+                    raise ValueError('SOURCE_MONITOR_TIMEOUT')
+                meter = {'source_read_bytes': read_bytes, 'tool_time_ms': before,
+                    'source_sha256': digest(encoded(source['source_hashes'])), 'verified': True}
+            except (OSError, RepositoryPathError) as exc:
+                raise SourceConflict('SOURCE_CONFLICT') from exc
+            # Exceptions from the model or executor are not source conflicts.
+            yield meter
+            finished = time.monotonic()
+            try:
+                if files.inventory() != source['inventory']:
+                    raise SourceConflict('SOURCE_CONFLICT')
+                meter['tool_time_ms'] += max(1, int((time.monotonic() - finished) * 1000))
+                if meter['tool_time_ms'] > 30000:
+                    raise ValueError('SOURCE_MONITOR_TIMEOUT')
+            except (OSError, RepositoryPathError) as exc:
+                raise SourceConflict('SOURCE_CONFLICT') from exc
 
     def status(self, root):
         self.store.get_task(root)

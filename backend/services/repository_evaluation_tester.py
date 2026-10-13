@@ -12,8 +12,9 @@ from runtime.runner_evidence import persist_evidence
 
 
 class RepositoryEvaluationTester:
-    def __init__(self, backend, directory, root_task_id):
+    def __init__(self, backend, directory, root_task_id, *, local_project=False):
         self.backend, self.directory, self.root = backend, Path(directory), root_task_id
+        self.local_project = local_project
 
     def facts(self):
         readiness = self.backend.readiness()
@@ -49,7 +50,8 @@ class RepositoryEvaluationTester:
             input_unchanged=checked_tree(job / 'input') == input_hashes,
             work_unchanged=checked_tree(job / 'work') == work_hashes,
             original_scope_unchanged=original.execution_files() == before)
-        evidence['original_scope_meaning'] = 'frozen public evaluation input; no user source tree selected'
+        evidence['original_scope_meaning'] = ('frozen consented local snapshot; live H files guarded by host invocation'
+            if self.local_project else 'frozen public evaluation input; no user source tree selected')
         persist_evidence(job, evidence)
         cases = evidence.get('test_cases') or {'cases': [], 'truncated': True}
         output = {'origin': 'tool', 'trust': 'untrusted_data', 'verified': evidence['verifier_passed'],

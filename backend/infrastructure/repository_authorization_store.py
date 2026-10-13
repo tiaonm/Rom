@@ -9,7 +9,7 @@ import json
 
 from sqlalchemy import func, insert, select, update
 
-from domain.repository_budget import BudgetError, MAX_INTEGER, increased_limits, vector
+from domain.repository_budget import BudgetError, MAX_INTEGER, GRANT_CAPS, increased_limits, vector
 from domain.task_kernel import new_uuid7
 from infrastructure.repository_budget_store import RepositoryBudgetStore, canonical, digest, identifier
 from infrastructure.task_event_store import IdempotencyConflict
@@ -17,7 +17,7 @@ from infrastructure.repository_action_store import find_action, start_action
 from infrastructure.task_kernel_schema import (
     repository_budget_accounts as accounts, repository_budget_operations as operations,
     repository_scope_grants as grants, repository_invocation_permits as permits,
-    repository_actions as actions,
+    repository_actions as actions, repository_intakes as intakes, repository_task_projections as profiles,
 )
 
 TOOL_VERSIONS = {"repo.search": "1", "repo.read": "1", "repo.patch": "1", "tests.run": "1"}
@@ -47,7 +47,8 @@ class RepositoryAuthorizationStore:
         return digest({"limits": json.loads(account["limits_json"]), "currency": account["currency"],
                        "deadline_ms": account["deadline_ms"]})
 
-    def issue_grant(self, root, body, *, now_ms, budget_increment=None):
+    def issue_grant(self, root, body, *, now_ms, budget_increment=None, initial_limits=None,
+                    initial_preview_sha256=None):
         """Called only after a trusted UI action; changing any bound fact needs a new action."""
         required = {"profile", "resource_manifest_sha256", "tool_versions", "provider_id", "model_id",
                     "endpoint_config_digest", "disclosure_policy", "acceptance_manifest_sha256",
@@ -77,7 +78,17 @@ class RepositoryAuthorizationStore:
             raise AuthorizationError("scope grant TTL exceeds thirty minutes")
         encoded, body_hash = canonical(body), digest(body)
         renewal = None if budget_increment is None else vector(budget_increment, complete=True)
+        initial = None if initial_limits is None else vector(initial_limits, complete=True)
+        if initial is not None and (renewal is not None or not initial['elapsed_ms']
+                or any(initial[d] > GRANT_CAPS[d] for d in initial)):
+            raise AuthorizationError('invalid initial runtime limits')
         command = {'grant': body, 'budget_increment': renewal}
+        if initial is not None:
+            command['initial_limits'] = initial
+            if initial_preview_sha256 is not None:
+                command['initial_preview_sha256'] = sha256(initial_preview_sha256)
+        elif initial_preview_sha256 is not None:
+            raise AuthorizationError('initial preview without activation limits')
         with self.budget._transaction(root, now_ms) as connection:
             account = self.budget._account(connection, root)
             replay = self.budget.replay_command(connection, root, body['user_action_id'], 'grant', command)
@@ -91,6 +102,32 @@ class RepositoryAuthorizationStore:
                 return {"grant_id": previous["grant_id"], "version": previous["version"], "epoch": previous["epoch"], "replayed": True}
             if account["blocked_reason"] not in (None, "recovery_requires_authorization", "grant_revoked"):
                 raise AuthorizationError("account needs independent reconciliation")
+            if initial is not None:
+                intake = connection.execute(select(intakes).where(intakes.c.root_task_id == root)).mappings().one_or_none()
+                profile = connection.execute(select(profiles).where(profiles.c.task_id == root)).mappings().one_or_none()
+                previous_grant = connection.execute(select(grants.c.grant_id).where(grants.c.root_task_id == root)).first()
+                if (not intake or not profile or profile['state'] not in ('awaiting_scope', 'needs_authorization')
+                        or previous_grant or intake['manifest_sha256'] != body['resource_manifest_sha256']
+                        or intake['acceptance_sha256'] != body['acceptance_manifest_sha256']):
+                    raise AuthorizationError('initial runtime activation requires a completed matching intake')
+                active = connection.execute(select(operations.c.request_id).where(operations.c.root_task_id == root,
+                    operations.c.state.in_(("reserved", "dispatched", "unknown")))).first()
+                if active:
+                    raise AuthorizationError('initial runtime activation cannot release pending operations')
+                spent = self.budget._balances(connection, account, now_ms)
+                if any(initial[d] < spent[d]['settled'] for d in initial if d != 'elapsed_ms'):
+                    raise AuthorizationError('initial runtime limits cannot refund preparation usage')
+                deadline = now_ms + initial['elapsed_ms']
+                if deadline > MAX_INTEGER:
+                    raise AuthorizationError('initial runtime deadline overflow')
+                connection.execute(update(accounts).where(accounts.c.root_task_id == root).values(
+                    limits_json=canonical(initial), started_at_ms=now_ms, deadline_ms=deadline))
+                self.budget._record(connection, root, 'agent.budget.runtime_activated', {
+                    'limits': initial, 'preparation_started_at_ms': account['started_at_ms'],
+                    'preparation_elapsed_ms': max(0, now_ms - account['started_at_ms']),
+                    'preparation_usage_retained': True, 'deadline_ms': deadline,
+                    'user_action_id': body['user_action_id'], 'observed_at': now_ms})
+                account = self.budget._account(connection, root)
             if renewal is not None:
                 limits = increased_limits(json.loads(account['limits_json']), renewal)
                 deadline = account['deadline_ms'] + renewal['elapsed_ms']
@@ -140,6 +177,11 @@ class RepositoryAuthorizationStore:
         return row, body
 
     @staticmethod
+    def _require_operation_window(grant, operation, now_ms):
+        if now_ms + operation['timeout_ms'] > grant['expires_at_ms']:
+            raise AuthorizationError('operation cannot finish within scope lifetime')
+
+    @staticmethod
     def _validate_dispatch_facts(body, grant, operation, facts):
         """facts must come from host snapshot/provider/backend registries, never tool output."""
         required = {"resource_manifest_sha256", "checkpoint_id", "provider_id", "model_id",
@@ -169,6 +211,7 @@ class RepositoryAuthorizationStore:
             operation = self.budget._operation(connection, root, request_id)
             binding = json.loads(operation["binding_json"])
             grant, grant_body = self._valid_grant(connection, root, binding["grant_id"], now_ms)
+            self._require_operation_window(grant, operation, now_ms)
             if operation["state"] != "reserved" or binding["grant_version"] != grant["version"] or operation["epoch"] != grant["epoch"]:
                 raise AuthorizationError("reservation is not current and dispatchable")
             amounts = json.loads(operation["reserved_json"])
@@ -226,6 +269,7 @@ class RepositoryAuthorizationStore:
                 raise AuthorizationError("permit expired")
             grant, grant_body = self._valid_grant(connection, root, body["grant_id"], now_ms)
             operation = self.budget._operation(connection, root, request)
+            self._require_operation_window(grant, operation, now_ms)
             binding = json.loads(operation["binding_json"])
             if (body["grant_version"] != grant["version"] or body["epoch"] != grant["epoch"]
                     or binding["grant_id"] != grant["grant_id"] or operation["state"] != "reserved"):
@@ -258,6 +302,7 @@ class RepositoryAuthorizationStore:
                 raise AuthorizationError('executor action or permit is invalid')
             grant, grant_body = self._valid_grant(connection, root, body['grant_id'], now_ms)
             op = self.budget._operation(connection, root, request)
+            self._require_operation_window(grant, op, now_ms)
             if op['state'] != 'dispatched' or body['epoch'] != grant['epoch'] or op['epoch'] != grant['epoch']:
                 raise AuthorizationError('executor operation is fenced')
             self._validate_dispatch_facts(body, grant_body, op, host_facts)

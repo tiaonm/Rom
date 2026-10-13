@@ -95,6 +95,17 @@ class RepositoryAuthorizationTests(TestCase):
         with self.assertRaises(AuthorizationError):
             self.auth.issue_permit("root", "request-1", kind="model.request", host_facts=self.facts, now_ms=1950)
 
+    def test_remaining_scope_lifetime_must_cover_operation_timeout_before_dispatch(self):
+        self.reserve()
+        token = self.permit()
+        for method in (
+            lambda: self.auth.issue_permit('root', 'request-1', kind='model.request', host_facts=self.facts, now_ms=1900),
+            lambda: self.auth.dispatch(token, host_facts=self.facts, now_ms=1900),
+        ):
+            with self.assertRaisesRegex(AuthorizationError, 'scope lifetime'):
+                method()
+        self.assertEqual('reserved', self.ledger.recovery_view('root', now_ms=1900)['operations'][0]['state'])
+
     def test_recovery_new_grant_invalidates_old_permits_without_resetting_budget(self):
         self.reserve()
         token = self.permit()

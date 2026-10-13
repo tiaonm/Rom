@@ -14,7 +14,7 @@ from infrastructure.repository_action_store import find_action, finish_action
 from infrastructure.task_kernel_schema import (
     repository_budget_accounts as accounts, repository_budget_operations as operations,
     repository_control_commands as commands, repository_task_links as links,
-    repository_task_projections as profiles, task_payloads, tasks,
+    repository_task_projections as profiles, repository_scope_grants as grants, task_payloads, tasks,
 )
 
 
@@ -308,8 +308,16 @@ class RepositoryBudgetStore:
                 stored = json.loads(existing['content'])
                 if stored.get('late_discarded'):
                     result = {**result, 'late_discarded': True}
+                    if stored.get('late_reason'):
+                        result['late_reason'] = stored['late_reason']
             elif not existing and (account['epoch'] != operation['epoch'] or account['blocked_reason']):
                 result = {**result, 'late_discarded': True}
+            elif not existing:
+                binding = json.loads(operation['binding_json'])
+                grant = connection.execute(select(grants).where(grants.c.root_task_id == root,
+                    grants.c.grant_id == binding['grant_id'])).mappings().one_or_none()
+                if grant and now_ms >= grant['expires_at_ms']:
+                    result = {**result, 'late_discarded': True, 'late_reason': 'GRANT_EXPIRED'}
             content = canonical(result).encode('utf-8')
             if actual['elapsed_ms'] or actual['evidence_bytes'] < len(content):
                 raise BudgetError('complete result must be included in evidence metering')
@@ -318,7 +326,7 @@ class RepositoryBudgetStore:
                 if existing['payload_hash'] != result_hash or operation['resolution_hash'] != resolution_hash:
                     raise IdempotencyConflict('operation result or meter changed')
                 return {'payload_ref': result_ref, 'payload_sha256': result_hash, 'replayed': True,
-                        'late_discarded': bool(result.get('late_discarded'))}
+                        'late_discarded': bool(result.get('late_discarded')), 'late_reason': result.get('late_reason')}
             if operation['state'] != 'dispatched':
                 raise BudgetError('only a dispatched operation may complete')
             reserved = json.loads(operation['reserved_json'])
@@ -342,7 +350,7 @@ class RepositoryBudgetStore:
                     connection.execute(update(profiles).where(profiles.c.task_id == root).values(
                         checkpoint_id=checkpoint, version=profiles.c.version + 1, updated_at_ms=now_ms))
             return {'payload_ref': result_ref, 'payload_sha256': result_hash, 'replayed': False,
-                    'late_discarded': bool(result.get('late_discarded'))}
+                    'late_discarded': bool(result.get('late_discarded')), 'late_reason': result.get('late_reason')}
 
     def freeze_for_recovery(self, root, *, now_ms):
         with self._transaction(root, now_ms) as connection:

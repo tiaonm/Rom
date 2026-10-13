@@ -11,7 +11,8 @@ async function request(path, body) {
   const response = await fetch(BASE + path, body ? { method: 'POST',
     headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
   const value = await response.json();
-  if (!response.ok) throw new Error(typeof value.detail === 'string' ? value.detail : '项目扫描未完成');
+  if (!response.ok) throw new Error(value.detail === 'PRICE_EVIDENCE_EXPIRED' ?
+    '模型费用信息已过期，请先核实费用再授权运行。' : typeof value.detail === 'string' ? value.detail : '项目操作未完成');
   return value.data;
 }
 
@@ -24,18 +25,30 @@ export default function RepositoryProjectPanel({ isConnected }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [task, setTask] = useState(null);
+  const [canRun, setCanRun] = useState(false);
+  const [runPreview, setRunPreview] = useState(null);
+  const [scopeConfirmed, setScopeConfirmed] = useState(false);
+  const [cloud, setCloud] = useState(false);
+  const runAction = useRef(null);
   const action = useRef(null);
   const generation = useRef(0);
   useEffect(() => {
     if (!isConnected) return;
     let alive = true;
-    request('/capabilities').then(value => { if (alive) setEnabled(value.intake_enabled); })
+    request('/capabilities').then(value => { if (alive) { setEnabled(value.intake_enabled); setCanRun(value.execution_enabled); } })
       .catch(value => { if (alive) setError(value.message); });
     const saved = localStorage.getItem(STORAGE);
     if (saved) request('/' + encodeURIComponent(saved)).then(value => { if (alive) setTask(value); })
       .catch(value => { if (alive) setError(value.message); });
     return () => { alive = false; };
   }, [isConnected]);
+  useEffect(() => {
+    if (!task || !['running', 'finalizing', 'cancelling'].includes(task.status)) return;
+    let alive = true;
+    const timer = setInterval(() => request('/' + encodeURIComponent(task.task_id))
+      .then(value => { if (alive) setTask(value); }).catch(value => { if (alive) setError(value.message); }), 1500);
+    return () => { alive = false; clearInterval(timer); };
+  }, [task?.task_id, task?.status]);
   const change = (key, value) => {
     generation.current += 1;
     setForm(previous => ({ ...previous, [key]: value }));
@@ -74,11 +87,42 @@ export default function RepositoryProjectPanel({ isConnected }) {
           preview_sha256: preview.preview_sha256, confirmed, tests_confirmed: tests,
           user_action_id: action.current });
         localStorage.setItem(STORAGE, value.task_id); setTask(value);
+        setRunPreview(null); setScopeConfirmed(false); setCloud(false); runAction.current = null;
       })}>确认并在本机扫描</Button>
     </div>}
-    {task && <Alert type={task.status === 'awaiting_scope' ? 'success' : 'warning'}
-      message={task.status === 'awaiting_scope' ? '本机快照已建立，等待运行范围与费用授权' : '扫描结果需要核实'}
-      description="当前入口仅完成项目接入；尚未开始模型执行或保存修改。" />}
+    {task && <div>
+      <Alert type={task.status === 'awaiting_scope' || task.status === 'awaiting_review' ? 'success' : 'info'}
+        message={task.status === 'awaiting_scope' ? '本机快照已建立，等待运行范围与费用授权' :
+          task.status === 'awaiting_review' ? '候选修改已通过列出的原有测试，等待审阅' : `任务状态：${task.status}`}
+        description={task.reason || '原项目尚未写回。重启后不会自动重新调用模型。'} />
+      <p>任务：{task.task_id}</p>
+      <Button disabled={!canRun || busy || !['awaiting_scope', 'needs_authorization'].includes(task.status)} onClick={() => perform(async () => {
+        setRunPreview(null); setScopeConfirmed(false); setCloud(false);
+        const value = await request('/' + encodeURIComponent(task.task_id) + '/run-preview');
+        setRunPreview(value); runAction.current = crypto.randomUUID();
+      })}>查看运行范围和费用</Button>
+      {runPreview && <div>
+        <p>本次目标：{runPreview.goal}</p>
+        <ul>{runPreview.catalog.files.map(file => <li key={file.file_id}>{file.path}（{file.writable ? '工作副本可改' : '只读'}）</li>)}</ul>
+        <p>模型：{runPreview.provider.model_id}；费用上限 {(runPreview.limits.cost_microunits / 1000000).toFixed(2)} USD。
+          最多 {runPreview.limits.model_requests} 次模型请求、{runPreview.limits.tool_calls} 次工具调用、{runPreview.limits.elapsed_ms / 60000} 分钟。
+          每次操作前都校验原项目，读取量也计入预算。仅支持已有测试恰好一个失败的标准库 Python 项目。</p>
+        <div><Checkbox checked={scopeConfirmed} disabled={busy} onChange={event => setScopeConfirmed(event.target.checked)}>
+          确认上述修复目标、工作副本修改范围和费用上限</Checkbox></div>
+        <div><Checkbox checked={cloud} disabled={busy} onChange={event => setCloud(event.target.checked)}>
+          允许将上述文件、目标和测试结果发送给 DeepSeek；绝对路径及仅本机监测的文件不会外发</Checkbox></div>
+        <Button disabled={busy || !scopeConfirmed || !cloud || !runPreview.provider.credential_present || runPreview.backend.status !== 'candidate'}
+          onClick={() => perform(async () => {
+            const value = await request('/' + encodeURIComponent(task.task_id) + '/run', {
+              preview_sha256: runPreview.preview_sha256, confirmed: scopeConfirmed, allow_cloud: cloud,
+              user_action_id: runAction.current });
+            setTask(value); setRunPreview(null); setScopeConfirmed(false); setCloud(false);
+          })}>确认范围与费用并开始修复</Button>
+      </div>}
+      {['running', 'finalizing', 'cancelling'].includes(task.status) && <Button disabled={busy || task.status === 'cancelling'}
+        onClick={() => perform(async () => setTask(await request('/' + encodeURIComponent(task.task_id) + '/cancel',
+          { user_action_id: crypto.randomUUID() }))) }>停止本任务</Button>}
+    </div>}
     {error && <Alert type="error" message={error} />}
   </details>;
 }

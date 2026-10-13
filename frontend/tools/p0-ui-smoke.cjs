@@ -68,6 +68,18 @@ const python = process.env.P0_PYTHON || path.join(repo, '.venv', 'Scripts', 'pyt
       await page.getByRole('button', { name: '项目工作区', exact: true }).click();
       await page.getByText('本地项目：确认扫描范围', { exact: true }).click();
       await page.getByText('本机快照已建立，等待运行范围与费用授权', { exact: true }).waitFor();
+      const runPreviewResponse = page.waitForResponse(response => response.url().endsWith('/run-preview'));
+      await localPanel.getByRole('button', { name: '查看运行范围和费用', exact: true }).click();
+      const runPreviewResult = await (await runPreviewResponse).json();
+      if (runPreviewResult.data) {
+        assert.equal(await localPanel.getByRole('checkbox').nth(0).isChecked(), false);
+        assert.equal(await localPanel.getByRole('checkbox').nth(1).isChecked(), false);
+        assert.equal(await localPanel.getByRole('button', { name: '确认范围与费用并开始修复', exact: true }).isDisabled(), true);
+      } else {
+        assert.equal(runPreviewResult.detail, 'PRICE_EVIDENCE_EXPIRED');
+        await localPanel.getByText('模型费用信息已过期，请先核实费用再授权运行。', { exact: true }).waitFor();
+        assert.equal(await localPanel.getByRole('button', { name: '确认范围与费用并开始修复', exact: true }).count(), 0);
+      }
       await page.screenshot({ path: path.join(output, 'ui-local-project-intake.png'), fullPage: true });
       await page.getByText('本地项目：确认扫描范围', { exact: true }).click();
       await page.getByText('第三阶段 A：公开项目自主修复验收', { exact: true }).click();

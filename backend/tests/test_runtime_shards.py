@@ -22,3 +22,17 @@ class RuntimeShardTests(unittest.TestCase):
         self.assertEqual(1, sum(any(isinstance(case, First) for case in group) for group in groups))
         self.assertEqual([[case.id() for case in group] for group in groups],
                          [[case.id() for case in group] for group in partition(list(reversed(cases)), 2)])
+
+    def test_measured_costs_balance_class_work_without_losing_short_cases(self):
+        class Slow(unittest.TestCase):
+            def test_one(self):
+                pass
+        class Fast(unittest.TestCase):
+            def test_one(self):
+                pass
+        slow, fast = Slow('test_one'), Fast('test_one')
+        cases = [slow, slow, fast, fast, fast, fast]
+        groups = partition(cases, 2, {slow.id().rsplit('.', 1)[0]: 10000, fast.id().rsplit('.', 1)[0]: 1})
+        self.assertEqual(2, len(groups[0]))
+        self.assertEqual(4, len(groups[1]))
+        self.assertEqual(sorted(case.id() for case in cases), sorted(case.id() for g in groups for case in g))

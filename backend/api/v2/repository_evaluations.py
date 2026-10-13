@@ -20,9 +20,9 @@ class CancelEvaluation(BaseModel):
     user_action_id: str = Field(pattern=r'^[A-Za-z0-9_-]{8,64}$')
 
 
-def create_repository_evaluation_router(*, store_provider, workspace_provider, settings_provider):
+def create_repository_evaluation_router(*, store_provider, workspace_provider, settings_provider, runtime_service=None):
     router = APIRouter(tags=['repository-evaluation'])
-    service = RepositoryEvaluationService(store_provider=store_provider, workspace_provider=workspace_provider,
+    service = runtime_service or RepositoryEvaluationService(store_provider=store_provider, workspace_provider=workspace_provider,
                                           settings_provider=settings_provider)
 
     def call(function, *args, **kwargs):

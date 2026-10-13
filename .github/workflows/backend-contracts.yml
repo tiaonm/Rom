@@ -43,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1]
+        shard: [0, 1, 2, 3]
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -62,7 +62,7 @@ jobs:
       - name: Run real API and task persistence smoke tests
         env:
           ASTRACORE_RUNTIME_SMOKE: "1"
-        run: python backend/tools/run_runtime_acceptance.py --shard-index ${{ matrix.shard }} --shard-count 2 --output validation/runtime-shard-${{ matrix.shard }}.json
+        run: python backend/tools/run_runtime_acceptance.py --shard-index ${{ matrix.shard }} --shard-count 4 --output validation/runtime-shard-${{ matrix.shard }}.json
       - name: Retain full discovery and shard assignment
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
@@ -119,6 +119,13 @@ jobs:
           XINGSHU_CODING_LPAC_SMOKE: "1"
           PYTHONUTF8: "1"
         run: python -m unittest tests.test_repository_native_loop -v
+      - name: Verify consented local project execution and restart inside LPAC
+        working-directory: backend
+        env:
+          ASTRACORE_RUNTIME_SMOKE: "1"
+          XINGSHU_CODING_LPAC_SMOKE: "1"
+          PYTHONUTF8: "1"
+        run: python -m unittest tests.test_repository_project_runtime -v
       - name: Verify repository context fixture inside LPAC
         env:
           PYTHONUTF8: "1"

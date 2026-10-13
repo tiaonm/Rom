@@ -59,6 +59,15 @@ class RepositoryProjectApiTests(unittest.TestCase):
         result = self.request('POST', base + '/intake', body)
         self.assertEqual('awaiting_scope', result['status'])
         self.assertFalse(result['execution_enabled'])
+        path = base + '/' + result['task_id']
+        self.assertIn(self.denied(path + '/run-preview', authenticated=False), (401, 403))
+        run = {'preview_sha256': '0'*64, 'confirmed': False, 'allow_cloud': False, 'user_action_id': 'api-project-run'}
+        self.assertIn(self.denied(path + '/run', run, authenticated=False), (401, 403))
+        self.assertEqual(409, self.denied(path + '/run', run))
+        self.assertEqual(422, self.denied(path + '/run', {**run, 'limits': {'model_requests': 10000}}))
+        self.assertEqual(409, self.denied(path + '/cancel', {'user_action_id': 'no-active-project-run'}))
+        self.assertEqual(409, self.denied(base + '/unrelated/cancel', {'user_action_id': 'no-active-project-run'}))
+        self.assertEqual(409, self.denied(base + '/unrelated/evidence'))
         self.assertEqual(result['task_id'], self.request('POST', base + '/intake', body)['task_id'])
         self.stop_backend()
         with patch.dict(os.environ, {'ASTRACORE_REPOSITORY_PROJECTS': '1'}):
@@ -76,3 +85,4 @@ class RepositoryProjectApiTests(unittest.TestCase):
         self.assertFalse(capabilities['intake_enabled'])
         self.assertFalse(capabilities['git_required'])
         self.assertEqual(409, self.denied('/api/v2/repository-projects/preview', self.selection))
+        self.assertEqual(409, self.denied('/api/v2/repository-projects/unrelated/run-preview'))

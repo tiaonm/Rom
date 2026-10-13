@@ -42,6 +42,7 @@ from api.v2.python_execution import create_python_execution_router
 from api.v2.coding_tasks import create_coding_task_router
 from api.v2.repository_evaluations import create_repository_evaluation_router
 from api.v2.repository_projects import create_repository_project_router
+from services.repository_evaluation_service import RepositoryEvaluationService
 from api.v2.network_search import create_network_search_router
 from services.network_search_service import NetworkSearchService
 from api.v2.activity import create_activity_router
@@ -334,6 +335,9 @@ async def lifespan(app: FastAPI):
         global data_access, task_store, task_application_service, execution_queue_service, verification_service, file_operation_journal_service, process_launch_journal_service, task_anchor_service, memory_ledger_service, context_compiler_service, memory_candidate_service, trusted_task_orchestrator
         upgrade_database(settings.database_url)
         task_store = TaskEventStore(settings.database_url)
+        # Freeze only persisted accounts at process startup, before new intakes.
+        # A later first read must not fence a project created in this process.
+        repository_runtime_service._initialize()
         task_application_service = TaskApplicationService(task_store, application_registry)
         execution_queue_store = ExecutionQueueStore(task_store)
         execution_queue_service = ExecutionQueueService(execution_queue_store)
@@ -739,12 +743,17 @@ app.include_router(create_python_execution_router(
 app.include_router(create_coding_task_router(
     workspace_provider=lambda: local_data_directory() / "coding-tasks",
     settings_provider=get_runtime_ai_settings))
+repository_runtime_service = RepositoryEvaluationService(
+    store_provider=lambda: task_store,
+    workspace_provider=lambda: local_data_directory() / 'repository-evaluations',
+    settings_provider=get_runtime_ai_settings)
 app.include_router(create_repository_evaluation_router(
     store_provider=lambda: task_store,
     workspace_provider=lambda: local_data_directory() / 'repository-evaluations',
-    settings_provider=get_runtime_ai_settings))
+    settings_provider=get_runtime_ai_settings, runtime_service=repository_runtime_service))
 app.include_router(create_repository_project_router(
     store_provider=lambda: task_store,
+    runtime_service=repository_runtime_service,
     internal_roots_provider=lambda: [str(local_data_directory()), str(Path(__file__).parent / 'config'),
                                     str(Path(__file__).parent / '.env')]))
 app.include_router(create_network_search_router(network_search_service))

@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from services.repository_intake_service import RepositoryIntakeService
+from api.v2.repository_evaluations import StartEvaluation, CancelEvaluation
 
 
 class ProjectSelection(BaseModel):
@@ -26,7 +27,7 @@ class ProjectIntake(ProjectSelection):
     goal: str = Field(min_length=1, max_length=10000)
 
 
-def create_repository_project_router(*, store_provider, internal_roots_provider):
+def create_repository_project_router(*, store_provider, internal_roots_provider, runtime_service=None):
     router = APIRouter(tags=['repository-projects'])
 
     def service():
@@ -45,10 +46,17 @@ def create_repository_project_router(*, store_provider, internal_roots_provider)
             raise HTTPException(409, code if code.isascii() and code.replace('_', '').isalnum()
                 else 'LOCAL_PROJECT_NOT_AVAILABLE') from exc
 
+    def runtime():
+        service()  # Feature gate applies to every run control as well as intake.
+        if runtime_service is None:
+            raise HTTPException(409, 'LOCAL_PROJECT_RUNTIME_UNAVAILABLE')
+        return runtime_service
+
     @router.get('/api/v2/repository-projects/capabilities')
     def capabilities():
         return {'data': {'intake_enabled': os.environ.get('ASTRACORE_REPOSITORY_PROJECTS') == '1',
-            'execution_enabled': False, 'publication_enabled': False, 'git_required': False}}
+            'execution_enabled': runtime_service is not None and os.environ.get('ASTRACORE_REPOSITORY_PROJECTS') == '1',
+            'publication_enabled': False, 'git_required': False}}
 
     @router.post('/api/v2/repository-projects/preview')
     def preview(request: ProjectSelection):
@@ -62,6 +70,29 @@ def create_repository_project_router(*, store_provider, internal_roots_provider)
 
     @router.get('/api/v2/repository-projects/{task_id}')
     def status(task_id: str):
-        return call(service().status, task_id)
+        result = call(service().status, task_id)['data']
+        if runtime_service is not None and result['status'] != 'awaiting_scope':
+            result.update(call(runtime().get, task_id)['data'])
+        return {'data': result}
+
+    @router.get('/api/v2/repository-projects/{task_id}/run-preview')
+    def run_preview(task_id: str):
+        return call(runtime().project_preview, task_id, service())
+
+    @router.post('/api/v2/repository-projects/{task_id}/run')
+    def start(task_id: str, request: StartEvaluation):
+        principal = psutil.Process().username().casefold()
+        issuer = 'local-ui:owner:' + hashlib.sha256(principal.encode()).hexdigest()[:32]
+        return call(runtime().start_project, task_id, service(), **request.model_dump(), issuer=issuer)
+
+    @router.post('/api/v2/repository-projects/{task_id}/cancel')
+    def cancel(task_id: str, request: CancelEvaluation):
+        call(service().load, task_id)  # Cannot use this route to control an unrelated task.
+        return call(runtime().cancel, task_id, **request.model_dump())
+
+    @router.get('/api/v2/repository-projects/{task_id}/evidence')
+    def evidence(task_id: str):
+        call(service().load, task_id)
+        return call(runtime().evidence, task_id)
 
     return router

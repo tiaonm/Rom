@@ -198,3 +198,30 @@ class RepositoryLifecycleTests(unittest.TestCase):
         self.assertEqual('failed', call.status.value)
         import json
         self.assertTrue(json.loads(self.store.read_payload(call.output_payload_ref).content)['late_discarded'])
+
+    def test_scope_expiry_archives_paid_result_without_adopting_candidate(self):
+        import json
+        from sqlalchemy import select
+        from infrastructure.repository_authorization_store import AuthorizationError
+        from infrastructure.task_kernel_schema import repository_scope_grants
+        old = self.lifecycle.get('root')['checkpoint_id']
+        with self.store.engine.connect() as connection:
+            expires = connection.execute(select(repository_scope_grants.c.expires_at_ms)).scalar_one()
+        now = [self.now()]
+        def response(_):
+            now[0] = expires + 1  # The response arrives after the confirmed scope expired.
+            return {'status': 'succeeded', 'checkpoint_id': 'f'*64}, {}, {}
+        with patch.object(self.invocations, 'now', side_effect=lambda: now[0]):
+            with self.assertRaisesRegex(AuthorizationError, 'GRANT_EXPIRED_RESULT_ARCHIVED'):
+                self.invocations.invoke('repo.patch', {'candidate': 'synthetic'},
+                    amounts={'tool_calls': 1, 'tool_time_ms': 1000, 'evidence_bytes': 12000},
+                    timeout_ms=1000, execute=response)
+        self.assertEqual(old, self.lifecycle.get('root')['checkpoint_id'])
+        view = self.budget.recovery_view('root', now_ms=expires+1)
+        self.assertEqual('settled', view['operations'][0]['state'])
+        self.assertEqual(1, view['balances']['tool_calls']['settled'])
+        call = self.store.list_tool_calls('root')[0]
+        result = json.loads(self.store.read_payload(call.output_payload_ref).content)
+        self.assertTrue(result['late_discarded'])
+        self.assertEqual('GRANT_EXPIRED', result['late_reason'])
+        self.assertTrue(self.store.verify_chain('root').valid)
