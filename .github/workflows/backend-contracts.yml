@@ -40,6 +40,10 @@ jobs:
   windows-runtime-smoke:
     runs-on: windows-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1]
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -58,7 +62,13 @@ jobs:
       - name: Run real API and task persistence smoke tests
         env:
           ASTRACORE_RUNTIME_SMOKE: "1"
-        run: python -m unittest discover -s backend/tests -v
+        run: python backend/tools/run_runtime_acceptance.py --shard-index ${{ matrix.shard }} --shard-count 2 --output validation/runtime-shard-${{ matrix.shard }}.json
+      - name: Retain full discovery and shard assignment
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: runtime-shard-${{ matrix.shard }}
+          path: validation/runtime-shard-${{ matrix.shard }}.json
 
   frontend:
     runs-on: ubuntu-latest

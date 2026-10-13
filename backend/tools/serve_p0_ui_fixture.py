@@ -10,15 +10,25 @@ import os
 from pathlib import Path
 import sys
 import threading
+import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 os.environ['ASTRACORE_RUNTIME_SMOKE'] = '1'
+os.environ['ASTRACORE_REPOSITORY_PROJECTS'] = '1'
 from tests.test_p0_e2e import P0EndToEndTests
 
 fixture = P0EndToEndTests()
 server = None
+project_fixture = None
 try:
     fixture.setUp()
+    validation = Path(__file__).resolve().parents[2] / 'validation'
+    validation.mkdir(exist_ok=True)
+    project_fixture = tempfile.TemporaryDirectory(prefix='ui-local-project-', dir=validation)
+    local_project = Path(project_fixture.name).resolve()
+    (local_project / 'module.py').write_bytes(b'value = 1\n')
+    (local_project / 'test_module.py').write_bytes(b'import unittest\n')
+    (local_project / '.env').write_bytes(b'private fixture must remain unread\n')
     (fixture.root / 'existing').mkdir()
     (fixture.root / 'existing' / 'keep.txt').write_text('P0 unrelated file', encoding='utf-8')
     (fixture.root / 'pdfs').mkdir()
@@ -44,7 +54,8 @@ return originalP0Fetch(input,options);};</script>'''.replace('PORT', str(fixture
             pass
     server = ThreadingHTTPServer(('127.0.0.1', 32685), functools.partial(Handler, directory=str(build)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    print(json.dumps({'ui': 'http://127.0.0.1:32685/', 'backend_port': fixture.port, 'root': str(fixture.root), 'pid': fixture.process.pid}), flush=True)
+    print(json.dumps({'ui': 'http://127.0.0.1:32685/', 'backend_port': fixture.port, 'root': str(fixture.root),
+        'local_project': str(local_project), 'pid': fixture.process.pid}), flush=True)
     for line in sys.stdin:
         if line.strip() == 'quit': break
         if line.strip() == 'restart':
@@ -55,3 +66,4 @@ return originalP0Fetch(input,options);};</script>'''.replace('PORT', str(fixture
 finally:
     if server: server.shutdown(); server.server_close()
     fixture.doCleanups()
+    if project_fixture: project_fixture.cleanup()

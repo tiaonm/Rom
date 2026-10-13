@@ -1,6 +1,6 @@
 {
   "format_version": 1,
-  "route_count": 160,
+  "route_count": 164,
   "routes": [
     {
       "method": "GET",
@@ -457,6 +457,30 @@
       "path": "/api/v2/repository-evaluations/{task_id}/evidence",
       "handler": "evidence",
       "module": "backend/api/v2/repository_evaluations.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/repository-projects/capabilities",
+      "handler": "capabilities",
+      "module": "backend/api/v2/repository_projects.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/repository-projects/intake",
+      "handler": "intake",
+      "module": "backend/api/v2/repository_projects.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v2/repository-projects/preview",
+      "handler": "preview",
+      "module": "backend/api/v2/repository_projects.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v2/repository-projects/{task_id}",
+      "handler": "status",
+      "module": "backend/api/v2/repository_projects.py"
     },
     {
       "method": "GET",

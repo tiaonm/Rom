@@ -64,6 +64,10 @@ LOCAL_ROUTES = {
 
 TRUSTED_ROUTES = {
     ('GET', '/api/v2/repository-evaluations/preview'),
+    ('GET', '/api/v2/repository-projects/capabilities'),
+    ('POST', '/api/v2/repository-projects/preview'),
+    ('POST', '/api/v2/repository-projects/intake'),
+    ('GET', '/api/v2/repository-projects/{task_id}'),
     ('POST', '/api/v2/repository-evaluations'),
     ('GET', '/api/v2/repository-evaluations/{task_id}'),
     ('POST', '/api/v2/repository-evaluations/{task_id}/cancel'),

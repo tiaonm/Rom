@@ -43,7 +43,7 @@ class ContractBaselineTests(unittest.TestCase):
 
         snapshot = build_task_kernel_snapshot()
         # 仓库预算账户与操作投影加入同一任务数据库。
-        self.assertEqual(26, snapshot["table_count"])
+        self.assertEqual(27, snapshot["table_count"])
         names = {table["name"] for table in snapshot["tables"]}
         self.assertEqual(
             {
@@ -73,6 +73,7 @@ class ContractBaselineTests(unittest.TestCase):
                 "repository_task_links",
                 "repository_task_projections",
                 "repository_actions",
+                "repository_intakes",
             },
             names,
         )

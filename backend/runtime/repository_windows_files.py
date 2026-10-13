@@ -13,6 +13,8 @@ import hashlib
 import ntpath
 import os
 import re
+import stat
+import time
 import unicodedata
 import uuid
 
@@ -240,6 +242,98 @@ class WindowsRepositoryFiles:
             path = self.root + "\\" + name
             if any(self.api.within(path, protected) for protected in self.forbidden):
                 raise RepositoryPathError("PROTECTED_RESOURCE")
+
+    @contextmanager
+    def directory(self, relative=None):
+        """Keep every ancestor locked while enumerating an approved root.
+
+        Metadata access does not grant access to file bodies. Entries are never
+        followed until this method has independently rejected reparses/aliases.
+        """
+        path = self.root if relative is None else self.root + "\\" + relative_name(relative)
+        if any(self.api.within(path, protected) for protected in self.forbidden):
+            raise RepositoryPathError('PROTECTED_RESOURCE')
+        handles = []
+        try:
+            current = path[:3]
+            for segment in [None, *path[3:].split('\\')]:
+                if segment is not None:
+                    current = ntpath.join(current, segment)
+                handle = self.api.dll.CreateFileW(current, 0x80, 1, None, 3,
+                    0x02000000 | 0x00200000, None)
+                if handle == ctypes.c_void_p(-1).value:
+                    raise RepositoryPathError('RESOURCE_LOCK_UNAVAILABLE')
+                handles.append(handle)
+                identity, _ = self.api.inspect(handle, current, directory=True)
+            yield path, identity
+            if self.api.inspect(handles[-1], path, directory=True)[0] != identity:
+                raise RepositoryPathError('SOURCE_CHANGED')
+        finally:
+            for handle in reversed(handles):
+                self.api.dll.CloseHandle(handle)
+
+    def inventory(self, *, timeout_seconds=30):
+        """Bounded metadata only; excluded links/private trees are not traversed."""
+        from domain.sandbox import relative_file, SandboxDenied
+        started = time.monotonic()
+        rows = []
+        def walk(relative=None):
+            if time.monotonic() - started >= timeout_seconds:
+                raise RepositoryPathError('INTAKE_TIMEOUT')
+            with self.directory(relative) as (path, identity):
+                # The root and all selected parents stay locked during scandir.
+                with os.scandir(path) as entries:
+                    children = []
+                    for entry in entries:
+                        if len(rows) >= 2000:
+                            raise RepositoryPathError('DIRECTORY_ENTRY_LIMIT')
+                        name = (relative + '/' if relative else '') + entry.name
+                        info = entry.stat(follow_symlinks=False)
+                        excluded = bool(getattr(info, 'st_file_attributes', 0) & 0x400)
+                        try:
+                            relative_name(name)
+                            relative_file(name)
+                        except (RepositoryPathError, SandboxDenied):
+                            excluded = True
+                        directory = entry.is_dir(follow_symlinks=False)
+                        # Windows DirEntry.stat may omit nlink/ino (returning 0).
+                        # Such metadata is not proof of identity or one link.
+                        if not directory and (not stat.S_ISREG(info.st_mode) or info.st_nlink > 1):
+                            excluded = True
+                        entry_identity = None
+                        if directory and not excluded:
+                            with self.directory(name) as (_, observed):
+                                entry_identity = {'volume': observed.volume, 'file_id': observed.file_id}
+                        if not directory and not excluded:
+                            leaf = path + '\\' + entry.name
+                            handle = self.api.dll.CreateFileW(leaf, 0x80, 1, None, 3, 0x00200000, None)
+                            if handle == ctypes.c_void_p(-1).value:
+                                raise RepositoryPathError('RESOURCE_LOCK_UNAVAILABLE')
+                            try:
+                                try:
+                                    observed, _ = self.api.inspect(handle, leaf, directory=False)
+                                    entry_identity = {'volume': observed.volume, 'file_id': observed.file_id}
+                                except RepositoryPathError:
+                                    excluded = True
+                            finally:
+                                self.api.dll.CloseHandle(handle)
+                        if any(self.api.within(path + '\\' + entry.name, p) for p in self.forbidden):
+                            excluded = True
+                        if directory and not excluded and len(name.split('/')) >= 8:
+                            raise RepositoryPathError('DIRECTORY_DEPTH_LIMIT')
+                        rows.append({'name': name, 'directory': directory, 'excluded': excluded,
+                            'size': info.st_size if not directory else 0,
+                            'mtime_ns': info.st_mtime_ns if not directory else 0,
+                            'entry_id': entry_identity, 'parent_identity': {
+                                'volume': identity.volume, 'file_id': identity.file_id}})
+                        if directory and not excluded:
+                            children.append(name)
+                        if time.monotonic() - started >= timeout_seconds:
+                            raise RepositoryPathError('INTAKE_TIMEOUT')
+                for child in sorted(children):
+                    walk(child)
+        walk()
+        return sorted(rows, key=lambda row: row['name'])
 
     @contextmanager
     def open(self, relative, *, writable=False, expected_identity=None):

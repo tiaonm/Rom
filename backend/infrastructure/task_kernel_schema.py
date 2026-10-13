@@ -600,6 +600,15 @@ repository_actions = Table(
     Column('executor_claimed_at_ms', Integer, nullable=True),
 )
 
+repository_intakes = Table(
+    'repository_intakes', metadata,
+    Column('root_task_id', String(64), ForeignKey('repository_budget_accounts.root_task_id', ondelete='RESTRICT'), primary_key=True),
+    Column('payload_ref', String(64), ForeignKey('task_payloads.payload_ref', ondelete='RESTRICT'), nullable=False),
+    Column('manifest_sha256', String(64), nullable=False),
+    Column('acceptance_sha256', String(64), nullable=False),
+    Column('completed_at_ms', Integer, nullable=False),
+)
+
 
 # 每次被编译进模型上下文都单独登记，回答“哪条记忆在何时被什么任务使用”。
 memory_usage = Table(

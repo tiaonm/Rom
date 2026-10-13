@@ -1,7 +1,7 @@
 {
   "format_version": 1,
   "source": "backend/infrastructure/task_kernel_schema.py",
-  "table_count": 26,
+  "table_count": 27,
   "tables": [
     {
       "symbol": "approvals",
@@ -1556,6 +1556,48 @@
         },
         {
           "name": "observed_at_ms",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        }
+      ],
+      "constraints": []
+    },
+    {
+      "symbol": "repository_intakes",
+      "name": "repository_intakes",
+      "columns": [
+        {
+          "name": "root_task_id",
+          "type": "String(64)",
+          "options": {
+            "primary_key": "True"
+          }
+        },
+        {
+          "name": "payload_ref",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "manifest_sha256",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "acceptance_sha256",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "completed_at_ms",
           "type": "Integer",
           "options": {
             "nullable": "False"
