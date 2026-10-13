@@ -55,7 +55,15 @@ class AutomaticRuntimeTests(unittest.TestCase):
             with urllib.request.urlopen(req, timeout=5) as response:
                 return json.load(response)["data"]
         except urllib.error.HTTPError as exc:
-            self.fail(f"HTTP {exc.code}: {exc.read().decode()}")
+            message = f"HTTP {exc.code}: {exc.read().decode()}"
+            if exc.code >= 500:
+                # These children use synthetic inputs and an empty provider key.
+                # Preserve the server traceback before temporary logs are removed.
+                with self.log_path.open("rb") as diagnostics:
+                    diagnostics.seek(0, os.SEEK_END)
+                    diagnostics.seek(max(0, diagnostics.tell() - 24000))
+                    message += "\nisolated backend diagnostics:\n" + diagnostics.read().decode("utf-8", errors="replace")
+            self.fail(message)
         except TimeoutError as exc:
             with self.log_path.open("rb") as diagnostics:
                 diagnostics.seek(0, os.SEEK_END)
