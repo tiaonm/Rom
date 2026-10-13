@@ -49,7 +49,39 @@ def client():
                                     base_url=settings.deepseek.base_url)
 
 
-def make_plan():
+def prior_cost_evidence(path):
+    if path is None: return {'cost_microunits':0,'results_sha256':None,'plan_sha256':None}
+    raw=Path(path).read_bytes(); results=json.loads(raw)
+    plan=json.loads((Path(path).parent/'plan.json').read_bytes())
+    if (plan['plan_sha256']!=results['plan_sha256'] or
+        digest(encoded({k:v for k,v in plan.items() if k!='plan_sha256'}))!=plan['plan_sha256']):
+        raise ValueError('PRIOR_PLAN_CHANGED')
+    inherited=plan.get('prior_cost_evidence',{}).get('cost_microunits',0)
+    if type(inherited) is not int or not 0<=inherited<=8000000: raise ValueError('PRIOR_MODEL_COST_INVALID')
+    total=inherited
+    if results.get('denominator')!=8 or len(results.get('attempts',[]))!=8:
+        raise ValueError('PRIOR_BATCH_INCOMPLETE')
+    for row in results['attempts']:
+        folder=Path(path).parent/(row['project']+'-'+row['context_mode'])
+        bundle=json.loads((folder/'bundle.json').read_bytes())
+        if verify_bundle(bundle)['status']!='valid': raise ValueError('PRIOR_EVIDENCE_INVALID')
+        operations=bundle['projections']['repository_budget_operations']
+        if any(op['state'] not in ('settled','released') for op in operations):
+            raise ValueError('PRIOR_MODEL_COST_UNKNOWN')
+        cost=sum(json.loads(op['actual_json'])['cost_microunits'] for op in operations if op['state']=='settled')
+        balance=row['budget']['balances']['cost_microunits']
+        if balance['held'] or balance['overrun'] or cost!=balance['settled'] or cost!=row['model_cost_microunits']:
+            raise ValueError('PRIOR_MODEL_COST_MISMATCH')
+        total+=cost
+    return {'cost_microunits':total,'inherited_cost_microunits':inherited,
+        'current_batch_cost_microunits':total-inherited,'results_sha256':digest(raw),'plan_sha256':results['plan_sha256']}
+
+
+def make_plan(*,cost_limit_microunits=1000000,prior_results=None):
+    prior=prior_cost_evidence(prior_results)
+    if (type(cost_limit_microunits) is not int or not 0<cost_limit_microunits<=1000000 or
+        prior['cost_microunits']+8*cost_limit_microunits>8000000):
+        raise ValueError('CUMULATIVE_EIGHT_USD_LIMIT')
     model=client(); provider=model.preview()
     source_code={p.relative_to(BACKEND).as_posix():digest(p.read_bytes())
         for p in sorted(BACKEND.rglob('*.py')) if 'tests' not in p.relative_to(BACKEND).parts}
@@ -59,13 +91,16 @@ def make_plan():
         for mode in ('directory','repository'):
             tasks.append({'project':project,'context_mode':mode,'goal':GOAL,'scope':scope,
                 'file_hashes':{n:digest(s.encode()) for n,s in files.items()},
-                'catalog_sha256':digest(encoded(catalog)),'cost_limit_usd':1,'model_request_limit':20,
+                'catalog_sha256':digest(encoded(catalog)),'cost_limit_usd':cost_limit_microunits/1000000,
+                'cost_limit_microunits':cost_limit_microunits,'model_request_limit':20,
                 'tool_call_limit':40,'elapsed_limit_minutes':30,
                 'source_bytes':sum(len(files[name].encode()) for name in scope['readable']),
                 'readable_file_count':len(scope['readable']),
                 'fixture_total_bytes':sum(len(s.encode()) for s in files.values())})
     plan={'schema_version':1,'provider':provider,'pricing_version':PRICING_VERSION,'output_tokens':OUTPUT_TOKENS,
         'tasks':tasks,'total_cost_limit_usd':8,'source_code_hashes':source_code,'automatic_task_retries':0,
+        'prior_cost_evidence':prior,'batch_cost_limit_microunits':8*cost_limit_microunits,
+        'cumulative_maximum_cost_microunits':prior['cost_microunits']+8*cost_limit_microunits,
         'external_disclosure':'Only selected public R, fixed rules, goal, bounded results and derived navigation. '
             'No credentials, absolute paths, H-only content, reference repairs or arbitrary local project content.',
         'publication':'Stop at candidate review. Saving disposable copies needs a second, exact review-batch confirmation; never user originals.',
@@ -84,7 +119,8 @@ def preflight(args,plan):
     url='sqlite:///'+(internal/'tasks.db').as_posix(); upgrade_database(url)
     store=TaskEventStore(url)
     runtime=RepositoryEvaluationService(store_provider=lambda:store,workspace_provider=lambda:internal/'runs',
-        settings_provider=lambda:{'provider':'deepseek','model':settings.deepseek.model})
+        settings_provider=lambda:{'provider':'deepseek','model':settings.deepseek.model},
+        cost_limit_microunits=plan['tasks'][0]['cost_limit_microunits'])
     runtime._initialize()
     intake=RepositoryIntakeService(store,internal_roots=[str(internal)])
     records=[]
@@ -102,7 +138,7 @@ def preflight(args,plan):
             preview=runtime.project_preview(pending['task_id'],intake,context_mode=task['context_mode'])
             limits=preview['limits']
             if (limits['model_requests']!=task['model_request_limit'] or limits['tool_calls']!=task['tool_call_limit'] or
-                limits['cost_microunits']!=task['cost_limit_usd']*1000000 or
+                limits['cost_microunits']!=task['cost_limit_microunits'] or
                 limits['elapsed_ms']!=task['elapsed_limit_minutes']*60000):
                 raise ValueError('PLAN_RUNTIME_LIMIT_MISMATCH')
             if preview['backend']['status']!='candidate': raise ValueError('ISOLATION_UNAVAILABLE')
@@ -128,7 +164,8 @@ def run(args,plan,*,approval_origin='real'):
     url='sqlite:///'+(internal/'tasks.db').as_posix(); upgrade_database(url)
     store=TaskEventStore(url)
     runtime=RepositoryEvaluationService(store_provider=lambda:store,workspace_provider=lambda:internal/'runs',
-        settings_provider=lambda:{'provider':'deepseek','model':settings.deepseek.model})
+        settings_provider=lambda:{'provider':'deepseek','model':settings.deepseek.model},
+        cost_limit_microunits=plan['tasks'][0]['cost_limit_microunits'])
     runtime._initialize()
     intake=RepositoryIntakeService(store,internal_roots=[str(internal)])
     records=[]; issuer='user:confirmed-C-plan:'+plan['plan_sha256'][:24]
@@ -277,10 +314,12 @@ def main():
     parser.add_argument('--confirmed-plan')
     parser.add_argument('--allow-cloud',action='store_true')
     parser.add_argument('--confirmed-budget-usd',type=int)
+    parser.add_argument('--task-cost-limit-microunits',type=int,default=1000000)
+    parser.add_argument('--prior-results',type=Path)
     args=parser.parse_args()
     if sum((args.run,args.preflight,args.publish))>1: parser.error('select one execution mode')
     if args.publish: return publish(args)
-    plan=make_plan()
+    plan=make_plan(cost_limit_microunits=args.task_cost_limit_microunits,prior_results=args.prior_results)
     if args.preflight: return preflight(args,plan)
     if not args.run:
         args.output.parent.mkdir(parents=True,exist_ok=True)

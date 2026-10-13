@@ -18,6 +18,11 @@ def public_test_cases(cases, job):
     result=[]
     for case in cases:
         message=case['message']
+        # Native reports retain the last 500 characters. Their first line may
+        # begin halfway through a host path, beyond the drive/UNC prefix. Keep
+        # complete diagnostic lines, not that unverifiable leading fragment.
+        if len(message)==500 and not message.startswith('Traceback (most recent call last):'):
+            message=message.split('\n',1)[1] if '\n' in message else '<truncated diagnostic>'
         # Preserve relative file/line diagnostics inside this exact job, while
         # preventing its host path (and other drive/UNC paths) from leaving Rom.
         message=re.sub(re.escape(str(job))+r'[\\/](?:work|input)[\\/]',

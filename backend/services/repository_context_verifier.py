@@ -9,6 +9,7 @@ from services.repository_index_service import POLICY_VERSION
 
 def verify_contexts(events, data, operations, fail, unavailable):
     packs, inputs, results, positions = {}, {}, {}, {}
+    operation_rows={op['request_id']:op for op in operations}
     for sequence,row in enumerate(events,1):
         event=row['event']; value=data.get(event['payload_ref'])
         if not isinstance(value,dict): continue
@@ -44,6 +45,19 @@ def verify_contexts(events, data, operations, fail, unavailable):
         if any(manifest[k]!=binding[k] for k in ('checkpoint_id','resource_manifest_sha256','grant_id','grant_version')):
             fail('CONTEXT_BINDING_MISMATCH',sequence)
         if request in positions and sequence>=positions[request]: fail('CONTEXT_PACK_AFTER_DISPATCH',sequence)
+        if manifest.get('packing_version') == 2:
+            for message in messages[1:]:
+                if message['role']!='user': continue
+                value=json.loads(message['content'])
+                if value.get('origin')!='tool_result_history': continue
+                result=value['result']; source=results.get(result.get('call_id'))
+                row=operation_rows.get(result.get('call_id'))
+                expected=({**source[0]['output'],'payload_ref':source[1],
+                    'payload_sha256':digest(encoded(source[0])),
+                    'observed_usage':json.loads(row['actual_json'])} if source and row and row['actual_json'] else None)
+                if result.get('call_id') and (not source or source[2]>=sequence or
+                        source[0].get('late_discarded') or expected!=result):
+                    fail('CONTEXT_TRANSCRIPT_RESULT',sequence)
         source_pack=pack if pack['source_snapshot'] is not None else refs.get(pack['source_snapshot_ref'])
         if source_pack is None or source_pack.get('source_snapshot') is None:
             unavailable.append({'request_id':request,'reason':'context_source_unavailable'}); continue

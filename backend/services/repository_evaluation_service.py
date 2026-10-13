@@ -50,7 +50,10 @@ def evaluation_snapshot():
 
 
 class RepositoryEvaluationService:
-    def __init__(self, *, store_provider, workspace_provider, settings_provider):
+    def __init__(self, *, store_provider, workspace_provider, settings_provider, cost_limit_microunits=1000000):
+        if type(cost_limit_microunits) is not int or not 0 < cost_limit_microunits <= 1000000:
+            raise ValueError('INITIAL_COST_LIMIT_MUST_NARROW_DEFAULT')
+        self.cost_limit_microunits = cost_limit_microunits
         self.store_provider, self.workspace_provider, self.settings_provider = store_provider, workspace_provider, settings_provider
         self._lock = threading.Lock()
         self._init_lock = threading.Lock()
@@ -135,7 +138,7 @@ class RepositoryEvaluationService:
             'limits': vector({'model_requests': 20, 'rounds': 20, 'tool_calls': 40,
                 'source_read_bytes': 2097152, 'context_bytes': 2097152, 'model_output_bytes': 1048576,
                 'tool_output_bytes': 1048576, 'evidence_bytes': 16777216, 'tool_time_ms': 600000,
-                'test_time_ms': 180000, 'elapsed_ms': 1800000, 'cost_microunits': 1000000}),
+                'test_time_ms': 180000, 'elapsed_ms': 1800000, 'cost_microunits': self.cost_limit_microunits}),
             'disclosure': 'Only the selected public catalog, stated goal, host rules and bounded test results may be sent to DeepSeek.',
             'original_write_back': False, 'on_interrupt': 'stop_and_hold_unknown_no_automatic_resume',
             'phase3_complete': False}

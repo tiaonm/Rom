@@ -163,6 +163,22 @@ class RepositoryLoopTests(unittest.TestCase):
         self.assertEqual(3, result['counts']['tests'])
         self.assertEqual(self.loop.original.files[1], self.loop.snapshot.files[1])
 
+    def test_patch_requires_test_before_another_read_without_dispatching_read(self):
+        self.script = [self.repair_script()[2],
+            self.tool('repo.read','premature-1',lambda s:{'file_id':'f001','start_line':1,'line_count':1}),
+            self.tool('repo.read','premature-2',lambda s:{'file_id':'f001','start_line':1,'line_count':1})]
+        result=self.loop.run()
+        self.assertEqual('needs_clarification',result['status'])
+        self.assertEqual('CURRENT_CHECKPOINT_TEST_REQUIRED',result['reason'])
+        self.assertEqual(0,result['counts']['read'])
+        self.assertEqual(1,result['counts']['patch'])
+        inputs=[]
+        for row in self.store.list_events('root'):
+            if row.event.event_type=='agent.operation.input':
+                value=json.loads(self.store.read_payload(row.event.payload_ref).content)
+                inputs.append(value['details']['parameters'])
+        self.assertFalse(any('file_id' in parameters for parameters in inputs))
+
     def test_patch_result_commit_failure_does_not_advance_checkpoint(self):
         self.script = self.repair_script()
         original_record = self.budget._record

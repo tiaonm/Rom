@@ -60,6 +60,39 @@ class RepositoryContextTests(unittest.TestCase):
                 run(args,{'plan_sha256':'expected'})
             self.assertFalse(output.exists())
 
+    def test_prior_paid_budget_is_carried_and_unknown_cost_prevents_new_plan(self):
+        from tools.run_repository_context_pairs import make_plan,prior_cost_evidence,PROJECTS
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory); rows=[]
+            for project in PROJECTS:
+                for mode in ('directory','repository'):
+                    folder=root/(project+'-'+mode); folder.mkdir()
+                    bundle={'projections':{'repository_budget_operations':[
+                        {'state':'settled','actual_json':json.dumps({'cost_microunits':1000})}]}}
+                    (folder/'bundle.json').write_bytes(encoded(bundle))
+                    rows.append({'project':project,'context_mode':mode,'model_cost_microunits':1000,
+                        'budget':{'balances':{'cost_microunits':{'held':0,'overrun':0,'settled':1000}}}})
+            historical={'prior_cost_evidence':{'cost_microunits':500}}
+            plan_hash=digest(encoded(historical))
+            (root/'plan.json').write_bytes(encoded({**historical,'plan_sha256':plan_hash}))
+            path=root/'results.json'; path.write_bytes(encoded({'denominator':8,'attempts':rows,'plan_sha256':plan_hash}))
+            with patch('tools.run_repository_context_pairs.verify_bundle',return_value={'status':'valid'}),\
+                 patch('tools.run_repository_context_pairs.client') as model:
+                self.assertEqual(8500,prior_cost_evidence(path)['cost_microunits'])
+                with self.assertRaisesRegex(ValueError,'CUMULATIVE_EIGHT_USD_LIMIT'):
+                    make_plan(prior_results=path)
+                model.assert_not_called()
+                model.return_value.preview.return_value={'credential_present':True,'simulation':True}
+                plan=make_plan(cost_limit_microunits=950000,prior_results=path)
+                self.assertEqual(7608500,plan['cumulative_maximum_cost_microunits'])
+                self.assertEqual(digest(path.read_bytes()),plan['prior_cost_evidence']['results_sha256'])
+                bundle['projections']['repository_budget_operations'][0]['state']='unknown'
+                (folder/'bundle.json').write_bytes(encoded(bundle))
+                model.reset_mock()
+                with self.assertRaisesRegex(ValueError,'PRIOR_MODEL_COST_UNKNOWN'):
+                    make_plan(cost_limit_microunits=950000,prior_results=path)
+                model.assert_not_called()
+
     def test_malicious_decorators_and_dynamic_import_are_not_executed(self):
         s=snapshot({'logic.py':b'@__import__("os").system("should never run")\ndef normalize(x):\n    return x\n',
             'api.py':b'from logic import *\nimport importlib\nimportlib.import_module("outside")\n',
@@ -140,6 +173,52 @@ class RepositoryContextTests(unittest.TestCase):
         self.assertEqual(f.sha256,content['candidate_changes'][0]['original_sha256'])
         self.assertEqual(next_s.file(f.file_id).sha256,content['candidate_changes'][0]['current_sha256'])
 
+    def test_proposals_are_paired_with_actual_results_and_current_state_is_last(self):
+        manager=self.manager(); s=manager.snapshot; f=s.files[0]
+        for number in (1,2):
+            manager.response(encoded({'request_id':'r'+str(number),'tool':'repo.read'}).decode())
+            manager.observe(s.read(s.checkpoint_id,f.file_id,number,1,operation_id='read'+str(number)))
+        _,pack=manager.pack(LocalModel(),counts={'model':2},seen={'r1','r2'})
+        self.assertEqual(['system','user','assistant','user','assistant','user','user'],
+                         [m['role'] for m in pack['messages']])
+        for index,number in ((3,1),(5,2)):
+            output=json.loads(pack['messages'][index]['content'])
+            self.assertEqual('untrusted_data',output['trust'])
+            self.assertEqual('read'+str(number),output['result']['provenance']['operation_id'])
+        state=json.loads(pack['messages'][-1]['content'])
+        self.assertEqual(s.checkpoint_id,state['current_checkpoint'])
+        self.assertEqual('r3',state['workflow']['suggested_request_id'])
+        self.assertEqual(manager.latest,state['data'])
+
+    def test_patch_retains_baseline_as_historical_and_requires_current_test(self):
+        manager=self.manager(); s=manager.snapshot; f=next(f for f in s.files if f.name=='logic.py')
+        baseline={'verified':True,'tests_passed':False,'checkpoint_id':s.checkpoint_id,
+                  'cases':[{'name':'independent.original','status':'failure','message':'value mismatch'}]}
+        manager.observe(baseline)
+        next_s,_=s.patch(s.checkpoint_id,[{'file_id':f.file_id,'base_sha256':f.sha256,'content':'def normalize(x): return str(x)\n'}])
+        manager.update_snapshot(next_s)
+        _,pack=manager.pack(LocalModel(),counts={'model':3,'patch':1},seen=set())
+        state=json.loads(pack['messages'][1]['content'])
+        self.assertEqual('tests_required',state['workflow']['phase'])
+        self.assertEqual('tests.run',state['workflow']['next_step'])
+        self.assertEqual(s.checkpoint_id,state['workflow']['baseline']['checkpoint_id'])
+        self.assertFalse(state['workflow']['baseline_is_current_acceptance'])
+        self.assertIsNone(state['verified_current'])
+        manager.observe({**baseline,'checkpoint_id':next_s.checkpoint_id,'tests_passed':True})
+        _,pack=manager.pack(LocalModel(),counts={},seen=set())
+        self.assertEqual('complete',json.loads(pack['messages'][1]['content'])['workflow']['next_step'])
+
+    def test_truncated_diagnostic_drops_host_path_suffix_but_keeps_failure(self):
+        from services.repository_evaluation_tester import public_test_cases
+        job=Path('C:/private/experiment/job')
+        prefix='private/experiment/job/work/code.py\", line 9, in run\n'
+        message=('x'*(500-len(prefix)-len('TypeError: actual failure\n'))+prefix+'TypeError: actual failure\n')
+        cases=[{'name':'original.test','status':'error','seconds':0,'message':message}]
+        output=public_test_cases(cases,job)
+        self.assertNotIn('private',output[0]['message'])
+        self.assertEqual('TypeError: actual failure\n',output[0]['message'])
+        self.assertEqual(message,cases[0]['message'])
+
     def test_pack_selection_and_utf8_serialization_are_deterministic(self):
         manager=self.manager(); s=manager.snapshot; f=s.files[0]
         manager.observe(s.read(s.checkpoint_id,f.file_id,1,2,operation_id='read'))
@@ -215,7 +294,7 @@ class RepositoryContextTests(unittest.TestCase):
 
 
 class RepositoryContextOfflineTests(unittest.TestCase):
-    def exercise(self,states,alter_text=False,withhold_source=False):
+    def exercise(self,states,alter_text=False,withhold_source=False,alter_transcript=False):
         from services.repository_context_verifier import verify_contexts
         s=snapshot(); manager=RepositoryContextManager(snapshot=s,invocations=Bridge(),rules='fixed',goal='repair')
         f=s.files[0]; read=s.read(s.checkpoint_id,f.file_id,1,1,operation_id='read')
@@ -223,13 +302,29 @@ class RepositoryContextOfflineTests(unittest.TestCase):
         data={'read-event':{'details':{'request_id':'read','evidence_refs':['read-result']}},
               'read-result':{'kind':'repo.read','output':read,'late_discarded':False}}
         operations=[]
+        if alter_transcript:
+            read['call_id']='read'
+            operations.append({'request_id':'read','root_task_id':'new-task','state':'settled',
+                               'binding_json':'{}','actual_json':'{}'})
         for number,state in enumerate(states):
             manager.latest=None; manager.fragments.clear()
-            if number==0: manager.observe(read)
+            if number==0:
+                if alter_transcript:
+                    manager.response('recorded proposal')
+                    manager.observe({**read,'payload_ref':'read-result','payload_sha256':digest(encoded(data['read-result'])),
+                                     'observed_usage':{}})
+                else: manager.observe(read)
             payload,pack=manager.pack(LocalModel(),counts={},seen=set())
             if alter_text and number==0:
                 content=json.loads(pack['messages'][1]['content']); content['data']['content']='forged source'
                 pack['messages'][1]['content']=encoded(content).decode(); payload=encoded(pack['messages'])
+                pack['manifest'].update(messages_sha256=digest(encoded(pack['messages'])),
+                    payload_sha256=digest(payload),context_bytes=len(payload))
+                pack['pack_sha256']=digest(encoded(pack['manifest']))
+            if alter_transcript:
+                value=json.loads(pack['messages'][3]['content'])
+                value['result']['payload_sha256']='f'*64
+                pack['messages'][3]['content']=encoded(value).decode(); payload=encoded(pack['messages'])
                 pack['manifest'].update(messages_sha256=digest(encoded(pack['messages'])),
                     payload_sha256=digest(payload),context_bytes=len(payload))
                 pack['pack_sha256']=digest(encoded(pack['manifest']))
@@ -268,6 +363,9 @@ class RepositoryContextOfflineTests(unittest.TestCase):
     def test_missing_private_source_is_unavailable_not_valid(self):
         errors,unavailable=self.exercise(['settled'],withhold_source=True)
         self.assertEqual([],errors); self.assertEqual('context_source_unavailable',unavailable[0]['reason'])
+
+    def test_forged_paired_tool_receipt_is_rejected_after_rehashing_payload(self):
+        self.assertIn('CONTEXT_TRANSCRIPT_RESULT',self.exercise(['settled'],alter_transcript=True)[0])
 
 
 @unittest.skipUnless(os.environ.get('ASTRACORE_RUNTIME_SMOKE')=='1','real ledger context opt-in')
@@ -466,24 +564,33 @@ class RepositoryContextNativeTests(unittest.TestCase):
                 model='SCRIPTED_TEST_ONLY'; endpoint_digest='b'*64; context_window_tokens=1048576
                 cost_bound=staticmethod(lambda *args:0)
                 prepare=staticmethod(encoded)
-                def __init__(self): self.number=0
                 def preview(self): return {'credential_present':True,'model_id':self.model,'simulation':True}
                 def send(self,payload,cancel):
-                    state=json.loads(json.loads(payload)[1]['content']); current=state['current_checkpoint']
+                    messages=json.loads(payload); state=json.loads(messages[1]['content'])
+                    current=state['current_checkpoint']; counts=state['counts']; workflow=state['workflow']
+                    last=json.loads(messages[-1]['content'])
+                    if last['current_checkpoint']!=current or last['workflow']!=workflow:
+                        raise AssertionError('latest host state must be visible at the end')
                     file=next(f for f in state['catalog']['files'] if f['writable'] and f['path'] in references)
-                    params={'checkpoint_id':current}; number=self.number; self.number+=1
-                    tool=('repo.search','repo.read','repo.read','repo.patch','tests.run')[number] if number<5 else None
-                    if number==0: params.update(literal_query='def ',file_ids=[file['file_id']],max_results=1)
-                    elif number in (1,2): params.update(file_id=file['file_id'],start_line=1+5*(number-1),line_count=5)
-                    elif number==3: params['edits']=[{'file_id':file['file_id'],'base_sha256':file['sha256'],
+                    params={'checkpoint_id':current}
+                    tool=None if workflow['phase']=='candidate_verified' else 'tests.run' if workflow['phase']=='tests_required' else \
+                         'repo.search' if not counts['search'] else 'repo.read' if counts['read']<2 else 'repo.patch'
+                    if tool=='repo.search': params.update(literal_query='def ',file_ids=[file['file_id']],max_results=1)
+                    elif tool=='repo.read': params.update(file_id=file['file_id'],start_line=1+5*counts['read'],line_count=5)
+                    elif tool=='repo.patch': params['edits']=[{'file_id':file['file_id'],'base_sha256':file['sha256'],
                         'content':references[file['path']]}]
-                    action={'schema_version':1,'request_id':'script-'+str(number),'kind':'tool','tool':tool,'input':params}
-                    if tool is None: action={'schema_version':1,'request_id':'script-done','kind':'complete',
+                    action={'schema_version':1,'request_id':workflow['suggested_request_id'],'kind':'tool','tool':tool,'input':params}
+                    if tool is None: action={'schema_version':1,'request_id':workflow['suggested_request_id'],'kind':'complete',
                         'checkpoint_id':current,'summary':'SCRIPTED_TEST_ONLY candidate'}
                     content=encoded(action).decode()
                     return {'content':content,'raw_response_bytes':len(content.encode()),'cost_microunits':0,
                         'response':{'id':'SCRIPTED_TEST_ONLY','model':self.model,'usage':{'prompt_tokens':0,'completion_tokens':0}}}
-            batch=Path(directory)/'scripted-batch'; plan=make_plan()
+            batch=Path(directory)/'scripted-batch'
+            # CI must need no real key. The acknowledged provider in this
+            # synthetic plan comes from the same explicit test model preview.
+            with patch('integrations.repository_model.RepositoryDeepSeekClient.preview',
+                       return_value=ScriptedModel().preview()):
+                plan=make_plan(cost_limit_microunits=950000)
             args=Namespace(output=batch,confirmed_plan=plan['plan_sha256'],allow_cloud=True,confirmed_budget_usd=8)
             with patch.object(RepositoryEvaluationService,'_model',side_effect=lambda:ScriptedModel()),\
                  patch('integrations.repository_model.RepositoryDeepSeekClient.send',side_effect=AssertionError('cloud forbidden')):

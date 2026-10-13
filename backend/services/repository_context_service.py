@@ -2,6 +2,7 @@
 import copy
 from collections import OrderedDict
 import base64
+import json
 
 from domain.repository_snapshot import digest, encoded
 from services.repository_index_service import POLICY_VERSION, PARSER_VERSION, validate_entries, bind_index
@@ -31,6 +32,7 @@ class RepositoryContextManager:
         self.index, self.index_receipt = None, None
         self.index_checkpoint = None
         self.latest, self.verification = None, None
+        self.baseline = None
         self.fragments, self.responses = OrderedDict(), []
         self.disclosed, self.snapshot_refs = {}, {}
         self.pack_count, self.index_count = 0, 0
@@ -51,7 +53,14 @@ class RepositoryContextManager:
 
     def observe(self, result):
         self.latest = copy.deepcopy(result)
-        if result.get('verified') is True: self.verification = copy.deepcopy(result)
+        if self.responses and self.responses[-1]['result'] is None:
+            self.responses[-1]['result'] = copy.deepcopy(result)
+        if result.get('verified') is True:
+            self.verification = copy.deepcopy(result)
+            if self.baseline is None:
+                self.baseline = {'checkpoint_id':result.get('checkpoint_id'),
+                    'failed_cases':[copy.deepcopy(case) for case in result.get('cases',[])
+                                    if case['status'] in ('failure','error')]}
         snippets = []
         if 'provenance' in result and 'content' in result:
             snippets.append({'content':result['content'],'truncated':result['truncated'],
@@ -73,7 +82,7 @@ class RepositoryContextManager:
             self.fragments.popitem(last=False)
 
     def response(self, content):
-        self.responses.append(content)
+        self.responses.append({'content':content,'result':None})
         self.responses = self.responses[-2:]
 
     def build_index(self):
@@ -197,6 +206,15 @@ class RepositoryContextManager:
                 'current_sha256':f.sha256,'current_bytes':len(f.raw),'checkpoint_id':self.snapshot.checkpoint_id,
                 'origin':'host_candidate_metadata','trust':'untrusted_data'} for f in self.snapshot.files
                 if f.sha256!=self.original_snapshot.file(f.file_id).sha256]}
+        changed = bool(mandatory['candidate_changes'])
+        current_test = self.verification if self.verification and self.verification.get('checkpoint_id')==self.snapshot.checkpoint_id else None
+        mandatory['workflow'] = {'origin':'host_state','trust':'untrusted_data',
+            'phase':'tests_required' if changed and current_test is None else
+                    'candidate_verified' if changed and current_test.get('tests_passed') else 'investigate',
+            'next_step':'tests.run' if changed and current_test is None else
+                        'complete' if changed and current_test.get('tests_passed') else 'investigate_then_patch',
+            'suggested_request_id':'r'+str(counts.get('model',0)+1),
+            'baseline':self.baseline, 'baseline_is_current_acceptance':False}
         navigation = self.navigation()
         histories = self.merged_history()
         omitted_history, omitted_navigation, omitted_responses = 0, 0, 0
@@ -205,10 +223,16 @@ class RepositoryContextManager:
             content = {**mandatory,'navigation':navigation,'history':histories,
                 'omitted':{'history':omitted_history,'navigation':omitted_navigation,'responses':omitted_responses}}
             messages = [{'role':'system','content':self.rules}, {'role':'user','content':encoded(content).decode()}]
-            for response in responses: messages.append({'role':'assistant','content':response})
+            for response in responses:
+                # Keep each proposal next to the actual feedback it received.
+                # Consecutive old proposals encourage repeating their actions.
+                if response['result'] is None: continue
+                messages.append({'role':'assistant','content':response['content']})
+                messages.append({'role':'user','content':encoded({'origin':'tool_result_history',
+                    'trust':'untrusted_data','result':response['result']}).decode()})
             # The final host message keeps the latest result current after model history.
-            if responses: messages.append({'role':'user','content':encoded({'origin':'host_data','trust':'untrusted_data',
-                'current_checkpoint':self.snapshot.checkpoint_id,'data':self.latest}).decode()})
+            if responses: messages.append({'role':'user','content':encoded({k:mandatory[k] for k in
+                ('origin','trust','current_checkpoint','counts','used_request_ids','workflow','candidate_changes','data')}).decode()})
             try:
                 payload = model.prepare(messages)
                 if len(payload)>128*1024 or len(messages)>64: raise ContextCapacityError('CONTEXT_LIMIT')
@@ -225,7 +249,9 @@ class RepositoryContextManager:
                 elif navigation is not None: omitted_navigation+=len(navigation['files']); navigation=None
                 elif responses: responses.pop(0); omitted_responses+=1
                 else: raise ContextCapacityError('MANDATORY_CONTEXT_LIMIT') from exc
-        origins = self.source_records(content)
+        origins = []
+        for message in messages[1:]:
+            if message['role']=='user': origins.extend(self.source_records(json.loads(message['content'])))
         unique = copy.deepcopy(self.disclosed)
         for p in origins:
             f = self.snapshot.file(p['file_id'])
@@ -234,6 +260,7 @@ class RepositoryContextManager:
             key=f.file_id+':'+f.sha256
             unique[key] = interval_union(unique.get(key,[])+[[p['byte_start'],p['byte_end']]])
         manifest = {'schema_version':1,'policy_version':POLICY_VERSION,'mode':self.mode,
+            'packing_version':2,
             'checkpoint_id':self.snapshot.checkpoint_id,'resource_manifest_sha256':self.snapshot.manifest_sha256,
             'grant_id':grant['grant_id'],'grant_version':grant['version'],'payload_sha256':digest(payload),
             'messages_sha256':digest(encoded(messages)),'context_bytes':len(payload),

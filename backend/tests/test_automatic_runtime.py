@@ -104,7 +104,13 @@ class AutomaticRuntimeTests(unittest.TestCase):
                 return
             except (OSError, ConnectionError):
                 time.sleep(.2)
-        self.fail("isolated backend startup timeout")
+        # Keep the original 30s gate and preserve evidence before cleanup removes
+        # this synthetic child's log. A timeout is a failure, never a retry.
+        with self.log_path.open("rb") as diagnostics:
+            diagnostics.seek(0, os.SEEK_END)
+            diagnostics.seek(max(0, diagnostics.tell() - 24000))
+            tail = diagnostics.read().decode("utf-8", errors="replace")
+        self.fail("isolated backend startup exceeded 30s; diagnostics:\n" + tail)
 
     def stop_backend(self):
         if self.process and self.process.poll() is None:

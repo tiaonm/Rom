@@ -21,6 +21,10 @@ Only writable existing files may be patched. Tests and other read-only files can
 tests.run: {checkpoint_id}. Tests are independent frozen assertions and run in isolation.
 Use search and read to investigate before patching. After patching, run tests. If they fail,
 inspect the actual failure and retry within the remaining finite budget. Do not fabricate results.
+After a successful patch your next tool must be tests.run at the new current_checkpoint.
+Do not reread or search before that test. After matching tests pass, request candidate review.
+The working-set history already contains acquired slices; use them rather than repeatedly reading them.
+The host supplies workflow.suggested_request_id; use it to avoid repeating a previous request_id.
 To request candidate review use {schema_version:1,request_id,kind:"complete",checkpoint_id,summary}.
 If facts are missing use {schema_version:1,request_id,kind:"needs_clarification",question}.
 For missing scope use {schema_version:1,request_id,kind:"request_scope",reason,requested_file_ids:[]}.
@@ -155,6 +159,9 @@ class RepositoryAgentLoop:
                         raise ProposalError('DUPLICATE_MODEL_REQUEST')
                     self.seen.add(action['request_id'])
                     if action['kind'] == 'tool':
+                        if (self.snapshot.checkpoint_id != self.original.checkpoint_id and
+                            self.context.verification is None and action['tool'] != 'tests.run'):
+                            raise ProposalError('CURRENT_CHECKPOINT_TEST_REQUIRED')
                         result = self._tool(action)
                         if result.get('status') == 'rejected':
                             raise ProposalError(result['error_code'])

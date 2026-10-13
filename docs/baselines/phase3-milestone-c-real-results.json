@@ -1,0 +1,379 @@
+{
+  "schema_version": 1,
+  "functional_head": "7353f9a8a444db4bb36005765342abb7e6045c56",
+  "plan_sha256": "8b5c6a7cc3cd1a81247765531ead80da11a2ac8e0a29af104d26183d25c9e8f7",
+  "model_attempts": 8,
+  "qualified_candidates": 0,
+  "independent_saves": 0,
+  "zero_dispatch_entry_attempts": 16,
+  "all_attempts_including_entry_failures": 24,
+  "model_requests_sent": 124,
+  "cost_microunits": 325648,
+  "supplier_invoice_verified": false,
+  "all_offline_verdicts_valid": true,
+  "phase3_complete": false,
+  "automatic_paid_retries": 0,
+  "results": [
+    {
+      "label": "workbench-directory",
+      "status": "budget_exhausted",
+      "reason": "MODEL_ROUND_LIMIT",
+      "candidate_qualified": false,
+      "counts": {
+        "model": 20,
+        "patch": 1,
+        "read": 16,
+        "search": 3,
+        "tests": 1
+      },
+      "cost_microunits": 61280,
+      "wall_seconds": 120.57,
+      "context": {
+        "coverage": {
+          "incomplete_files": [],
+          "parsed_files": 0,
+          "unresolved_imports": 0
+        },
+        "index": {
+          "parsed_files": 0,
+          "reused_files": 0,
+          "status": "not_started"
+        },
+        "index_operations": 0,
+        "mode": "directory",
+        "packed_requests": 20,
+        "policy_version": "repository-context-v2",
+        "project_cache_bytes": 0,
+        "static_facts_only": true,
+        "unique_source_bytes": 14021
+      },
+      "test_runs": [
+        {
+          "passed": false,
+          "case_count": 14
+        }
+      ],
+      "offline_verdict": "valid",
+      "bundle_sha256": "4d6d821e7c5968675a6626d19da679f17be66bfb42c0e50bee978e3a9856485b",
+      "confirmed_payloads_with_truncated_host_path_fragments": 0,
+      "budget_source_read_bytes": 1038809
+    },
+    {
+      "label": "workbench-repository",
+      "status": "needs_clarification",
+      "reason": "DUPLICATE_MODEL_REQUEST",
+      "candidate_qualified": false,
+      "counts": {
+        "model": 14,
+        "patch": 1,
+        "read": 8,
+        "search": 1,
+        "tests": 1
+      },
+      "cost_microunits": 49433,
+      "wall_seconds": 90.044,
+      "context": {
+        "coverage": {
+          "incomplete_files": [],
+          "parsed_files": 38,
+          "unresolved_imports": 7
+        },
+        "index": {
+          "error_code": null,
+          "parsed_files": 1,
+          "reused_files": 37,
+          "status": "indexed"
+        },
+        "index_operations": 2,
+        "mode": "repository",
+        "packed_requests": 14,
+        "policy_version": "repository-context-v2",
+        "project_cache_bytes": 29943,
+        "static_facts_only": true,
+        "unique_source_bytes": 14021
+      },
+      "test_runs": [
+        {
+          "passed": false,
+          "case_count": 14
+        }
+      ],
+      "offline_verdict": "valid",
+      "bundle_sha256": "7eed967adc8824efb2f82bdce92717d8a019b3100a835298b64cf00b254cd846",
+      "confirmed_payloads_with_truncated_host_path_fragments": 0,
+      "budget_source_read_bytes": 714691
+    },
+    {
+      "label": "stringcase-directory",
+      "status": "budget_exhausted",
+      "reason": "MODEL_ROUND_LIMIT",
+      "candidate_qualified": false,
+      "counts": {
+        "model": 20,
+        "patch": 1,
+        "read": 17,
+        "search": 1,
+        "tests": 2
+      },
+      "cost_microunits": 39603,
+      "wall_seconds": 56.218,
+      "context": {
+        "coverage": {
+          "incomplete_files": [],
+          "parsed_files": 0,
+          "unresolved_imports": 0
+        },
+        "index": {
+          "parsed_files": 0,
+          "reused_files": 0,
+          "status": "not_started"
+        },
+        "index_operations": 0,
+        "mode": "directory",
+        "packed_requests": 20,
+        "policy_version": "repository-context-v2",
+        "project_cache_bytes": 29943,
+        "static_facts_only": true,
+        "unique_source_bytes": 14021
+      },
+      "test_runs": [
+        {
+          "passed": false,
+          "case_count": 13
+        },
+        {
+          "passed": true,
+          "case_count": 13
+        }
+      ],
+      "offline_verdict": "valid",
+      "bundle_sha256": "af40efaaf550a3c7724b2f977feaab2a89662105e92dd9461c2dd86f8ef21ca8",
+      "confirmed_payloads_with_truncated_host_path_fragments": 0,
+      "budget_source_read_bytes": 539123
+    },
+    {
+      "label": "stringcase-repository",
+      "status": "budget_exhausted",
+      "reason": "MODEL_ROUND_LIMIT",
+      "candidate_qualified": false,
+      "counts": {
+        "model": 20,
+        "patch": 1,
+        "read": 14,
+        "search": 5,
+        "tests": 1
+      },
+      "cost_microunits": 48925,
+      "wall_seconds": 57.785,
+      "context": {
+        "coverage": {
+          "incomplete_files": [],
+          "parsed_files": 3,
+          "unresolved_imports": 5
+        },
+        "index": {
+          "error_code": null,
+          "parsed_files": 1,
+          "reused_files": 2,
+          "status": "indexed"
+        },
+        "index_operations": 2,
+        "mode": "repository",
+        "packed_requests": 20,
+        "policy_version": "repository-context-v2",
+        "project_cache_bytes": 38731,
+        "static_facts_only": true,
+        "unique_source_bytes": 10332
+      },
+      "test_runs": [
+        {
+          "passed": false,
+          "case_count": 13
+        }
+      ],
+      "offline_verdict": "valid",
+      "bundle_sha256": "f1c5a19150b19d598980bffa9e730e6b0bb89451491f72824db76ca587d25e34",
+      "confirmed_payloads_with_truncated_host_path_fragments": 0,
+      "budget_source_read_bytes": 582506
+    },
+    {
+      "label": "cachetools-directory",
+      "status": "budget_exhausted",
+      "reason": "RESERVATION_DENIED",
+      "candidate_qualified": false,
+      "counts": {
+        "model": 12,
+        "patch": 0,
+        "read": 9,
+        "search": 2,
+        "tests": 1
+      },
+      "cost_microunits": 25267,
+      "wall_seconds": 32.808,
+      "context": {
+        "coverage": {
+          "incomplete_files": [],
+          "parsed_files": 0,
+          "unresolved_imports": 0
+        },
+        "index": {
+          "parsed_files": 0,
+          "reused_files": 0,
+          "status": "not_started"
+        },
+        "index_operations": 0,
+        "mode": "directory",
+        "packed_requests": 12,
+        "policy_version": "repository-context-v2",
+        "project_cache_bytes": 38731,
+        "static_facts_only": true,
+        "unique_source_bytes": 3421
+      },
+      "test_runs": [
+        {
+          "passed": false,
+          "case_count": 29
+        }
+      ],
+      "offline_verdict": "valid",
+      "bundle_sha256": "732d4af6a21c03176b2c33696f9500177d4e18227964f976b2621e2e064cea67",
+      "confirmed_payloads_with_truncated_host_path_fragments": 0,
+      "budget_source_read_bytes": 2056139
+    },
+    {
+      "label": "cachetools-repository",
+      "status": "budget_exhausted",
+      "reason": "RESERVATION_DENIED",
+      "candidate_qualified": false,
+      "counts": {
+        "model": 11,
+        "patch": 0,
+        "read": 9,
+        "search": 1,
+        "tests": 1
+      },
+      "cost_microunits": 23144,
+      "wall_seconds": 31.181,
+      "context": {
+        "coverage": {
+          "incomplete_files": [],
+          "parsed_files": 7,
+          "unresolved_imports": 25
+        },
+        "index": {
+          "error_code": null,
+          "parsed_files": 7,
+          "reused_files": 0,
+          "status": "indexed"
+        },
+        "index_operations": 1,
+        "mode": "repository",
+        "packed_requests": 11,
+        "policy_version": "repository-context-v2",
+        "project_cache_bytes": 75994,
+        "static_facts_only": true,
+        "unique_source_bytes": 4927
+      },
+      "test_runs": [
+        {
+          "passed": false,
+          "case_count": 29
+        }
+      ],
+      "offline_verdict": "valid",
+      "bundle_sha256": "860eeb717fad5462252ebb38ca55154b6b20e2b44d4b7eb663ffa736439799c2",
+      "confirmed_payloads_with_truncated_host_path_fragments": 0,
+      "budget_source_read_bytes": 2031254
+    },
+    {
+      "label": "xmltodict-directory",
+      "status": "budget_exhausted",
+      "reason": "RESERVATION_DENIED",
+      "candidate_qualified": false,
+      "counts": {
+        "model": 14,
+        "patch": 0,
+        "read": 11,
+        "search": 2,
+        "tests": 1
+      },
+      "cost_microunits": 39235,
+      "wall_seconds": 36.027,
+      "context": {
+        "coverage": {
+          "incomplete_files": [],
+          "parsed_files": 0,
+          "unresolved_imports": 0
+        },
+        "index": {
+          "parsed_files": 0,
+          "reused_files": 0,
+          "status": "not_started"
+        },
+        "index_operations": 0,
+        "mode": "directory",
+        "packed_requests": 14,
+        "policy_version": "repository-context-v2",
+        "project_cache_bytes": 75994,
+        "static_facts_only": true,
+        "unique_source_bytes": 7759
+      },
+      "test_runs": [
+        {
+          "passed": false,
+          "case_count": 86
+        }
+      ],
+      "offline_verdict": "valid",
+      "bundle_sha256": "577edf975ea7dceefa903510bbeab21b64e3f662960b0c14f979d45cd94e5691",
+      "confirmed_payloads_with_truncated_host_path_fragments": 14,
+      "budget_source_read_bytes": 2068639
+    },
+    {
+      "label": "xmltodict-repository",
+      "status": "budget_exhausted",
+      "reason": "RESERVATION_DENIED",
+      "candidate_qualified": false,
+      "counts": {
+        "model": 13,
+        "patch": 0,
+        "read": 11,
+        "search": 1,
+        "tests": 1
+      },
+      "cost_microunits": 38761,
+      "wall_seconds": 35.194,
+      "context": {
+        "coverage": {
+          "incomplete_files": [],
+          "parsed_files": 4,
+          "unresolved_imports": 20
+        },
+        "index": {
+          "error_code": null,
+          "parsed_files": 4,
+          "reused_files": 0,
+          "status": "indexed"
+        },
+        "index_operations": 1,
+        "mode": "repository",
+        "packed_requests": 13,
+        "policy_version": "repository-context-v2",
+        "project_cache_bytes": 95455,
+        "static_facts_only": true,
+        "unique_source_bytes": 8704
+      },
+      "test_runs": [
+        {
+          "passed": false,
+          "case_count": 86
+        }
+      ],
+      "offline_verdict": "valid",
+      "bundle_sha256": "3d19f7435fd16f7fb261484886d525649d4cce52517c4d152bb9a421eb1fe4d1",
+      "confirmed_payloads_with_truncated_host_path_fragments": 13,
+      "budget_source_read_bytes": 2048515
+    }
+  ],
+  "privacy_observation": "Truncated diagnostic tails exposed fragments of private host job paths in xmltodict payloads. Full raw artifacts remain private. No completeness or external-authenticity claim."
+}
