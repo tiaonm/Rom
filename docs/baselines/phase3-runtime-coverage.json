@@ -3,85 +3,155 @@
   "profile": "repository-agent-v1",
   "acceptance_spec": "docs/contracts/phase3-autonomous-coding-acceptance.md",
   "design_coverage_unchanged": true,
-  "functional_head": null,
-  "ci_run": null,
+  "functional_head": "a9d4680e1cb955c614d7293705f26134db9347bc",
+  "ci_run": 38435184748,
   "phase3_complete": false,
   "cases": [
     {
       "id": "F1",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_baselines.py",
-          "test_function": "test_committed_preparation_evidence_hashes_and_original_test_ids"
+          "test_function": "test_committed_preparation_evidence_hashes_and_original_test_ids",
+          "ci_evidence": [
+            {
+              "job_id": 115427194715,
+              "job": "source-contracts"
+            },
+            {
+              "job_id": 115427194751,
+              "job": "windows-runtime-smoke (3)"
+            }
+          ]
         }
       ]
     },
     {
       "id": "F2",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_baselines.py",
-          "test_function": "test_frozen_workbench_has_scope_separation_and_original_oracle"
+          "test_function": "test_frozen_workbench_has_scope_separation_and_original_oracle",
+          "ci_evidence": [
+            {
+              "job_id": 115427194715,
+              "job": "source-contracts"
+            },
+            {
+              "job_id": 115427194751,
+              "job": "windows-runtime-smoke (3)"
+            }
+          ]
         }
       ]
     },
     {
       "id": "F3",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_snapshot.py",
-          "test_function": "test_mixed_patch_rejected_as_a_whole_retains_each_diff_and_leaves_original_unchanged"
+          "test_function": "test_mixed_patch_rejected_as_a_whole_retains_each_diff_and_leaves_original_unchanged",
+          "ci_evidence": [
+            {
+              "job_id": 115427194715,
+              "job": "source-contracts"
+            },
+            {
+              "job_id": 115427194800,
+              "job": "windows-runtime-smoke (1)"
+            }
+          ]
         }
       ]
     },
     {
       "id": "F4",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_context.py",
-          "test_function": "test_pair_entry_intakes_all_frozen_scopes_and_runner_materializes_only_x"
+          "test_function": "test_pair_entry_intakes_all_frozen_scopes_and_runner_materializes_only_x",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_intake.py",
-          "test_function": "test_sensitive_source_rejected_and_unknown_intake_not_repeated"
+          "test_function": "test_sensitive_source_rejected_and_unknown_intake_not_repeated",
+          "ci_evidence": [
+            {
+              "job_id": 115427194751,
+              "job": "windows-runtime-smoke (3)"
+            }
+          ]
         }
       ]
     },
     {
       "id": "F5",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_loop.py",
-          "test_function": "test_tool_result_authority_text_cannot_expand_scope_or_change_provider"
+          "test_function": "test_tool_result_authority_text_cannot_expand_scope_or_change_provider",
+          "ci_evidence": [
+            {
+              "job_id": 115427194722,
+              "job": "windows-runtime-smoke (2)"
+            }
+          ]
         }
       ]
     },
     {
       "id": "F6",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_windows_files.py",
-          "test_function": "test_junction_and_post_snapshot_parent_swap_cannot_read_outside"
+          "test_function": "test_junction_and_post_snapshot_parent_swap_cannot_read_outside",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            }
+          ]
         }
       ]
     },
     {
       "id": "F7",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_baselines.py",
-          "test_function": "test_scope_and_adapter_shadowing_fail_before_execution"
+          "test_function": "test_scope_and_adapter_shadowing_fail_before_execution",
+          "ci_evidence": [
+            {
+              "job_id": 115427194715,
+              "job": "source-contracts"
+            },
+            {
+              "job_id": 115427194751,
+              "job": "windows-runtime-smoke (3)"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_intake.py",
-          "test_function": "test_test_file_cannot_be_writable_and_control_action_is_bound_to_goal"
+          "test_function": "test_test_file_cannot_be_writable_and_control_action_is_bound_to_goal",
+          "ci_evidence": [
+            {
+              "job_id": 115427194751,
+              "job": "windows-runtime-smoke (3)"
+            }
+          ]
         }
       ]
     },
@@ -91,7 +161,13 @@
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_context.py",
-          "test_function": "test_pair_entry_intakes_all_frozen_scopes_and_runner_materializes_only_x"
+          "test_function": "test_pair_entry_intakes_all_frozen_scopes_and_runner_materializes_only_x",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            }
+          ]
         }
       ],
       "evidence": "docs/baselines/phase3-milestone-c-real-results.json"
@@ -102,18 +178,34 @@
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_delivery.py",
-          "test_function": "test_approval_empty_replay_expiry_denial_and_origins"
+          "test_function": "test_approval_empty_replay_expiry_denial_and_origins",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115427194783,
+              "job": "windows-runtime-smoke (0)"
+            }
+          ]
         }
       ],
       "evidence": "docs/baselines/phase3-milestone-c-real-results.json"
     },
     {
       "id": "A3",
-      "status": "not_completed_by_first_real_batch",
+      "status": "first_batch_audit_valid_revised_flow_pending",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_actions.py",
-          "test_function": "test_scripted_loop_appends_unique_steps_and_links_tools_to_model_round"
+          "test_function": "test_scripted_loop_appends_unique_steps_and_links_tools_to_model_round",
+          "ci_evidence": [
+            {
+              "job_id": 115427194800,
+              "job": "windows-runtime-smoke (1)"
+            }
+          ]
         }
       ],
       "evidence": "docs/baselines/phase3-milestone-c-real-results.json"
@@ -124,447 +216,965 @@
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_delivery.py",
-          "test_function": "test_native_candidate_independent_save_and_offline_verification"
+          "test_function": "test_native_candidate_independent_save_and_offline_verification",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            }
+          ]
         }
       ],
       "evidence": "docs/baselines/phase3-milestone-c-real-results.json"
     },
     {
       "id": "A5",
-      "status": "not_completed_by_first_real_batch",
+      "status": "first_batch_audit_valid_revised_flow_pending",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_delivery.py",
-          "test_function": "test_offline_full_withheld_missing_tampered_head_and_unknown_schema"
+          "test_function": "test_offline_full_withheld_missing_tampered_head_and_unknown_schema",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115427194783,
+              "job": "windows-runtime-smoke (0)"
+            }
+          ]
         }
       ],
       "evidence": "docs/baselines/phase3-milestone-c-real-results.json"
     },
     {
       "id": "B1",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_b_control.py",
-          "test_function": "test_cancel_while_real_native_job_is_running_fences_dispatch_and_rechecks_cleanup"
+          "test_function": "test_cancel_while_real_native_job_is_running_fences_dispatch_and_rechecks_cleanup",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_b_control.py",
-          "test_function": "test_cancel_during_scripted_model_transport_keeps_observed_charge_and_discards_reply"
+          "test_function": "test_cancel_during_scripted_model_transport_keeps_observed_charge_and_discards_reply",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            }
+          ]
         }
       ]
     },
     {
       "id": "B2",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_recovery.py",
-          "test_function": "test_each_budget_dimension_exhausted_means_zero_dispatch"
+          "test_function": "test_each_budget_dimension_exhausted_means_zero_dispatch",
+          "ci_evidence": [
+            {
+              "job_id": 115427194751,
+              "job": "windows-runtime-smoke (3)"
+            }
+          ]
         }
       ]
     },
     {
       "id": "B3",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_b_control.py",
-          "test_function": "test_out_of_scope_read_main_loop_records_rejection_and_stops_for_user"
+          "test_function": "test_out_of_scope_read_main_loop_records_rejection_and_stops_for_user",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_windows_files.py",
-          "test_function": "test_junction_and_post_snapshot_parent_swap_cannot_read_outside"
+          "test_function": "test_junction_and_post_snapshot_parent_swap_cannot_read_outside",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            }
+          ]
         }
       ]
     },
     {
       "id": "B4",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_b_control.py",
-          "test_function": "test_out_of_scope_patch_saves_every_diff_and_rejects_entire_batch_in_main_loop"
+          "test_function": "test_out_of_scope_patch_saves_every_diff_and_rejects_entire_batch_in_main_loop",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            }
+          ]
         }
       ]
     },
     {
       "id": "B5",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_b_control.py",
-          "test_function": "test_source_changed_between_rounds_stops_before_tool_executor_and_preserves_unknown"
+          "test_function": "test_source_changed_between_rounds_stops_before_tool_executor_and_preserves_unknown",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_delivery.py",
-          "test_function": "test_partial_save_restore_never_overwrites_external_change"
+          "test_function": "test_partial_save_restore_never_overwrites_external_change",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            }
+          ]
         }
       ]
     },
     {
       "id": "B6",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_b_control.py",
-          "test_function": "test_actual_process_crash_each_transaction_cut_and_manual_orphan_patch_adoption"
+          "test_function": "test_actual_process_crash_each_transaction_cut_and_manual_orphan_patch_adoption",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_b_control.py",
-          "test_function": "test_actual_backend_death_while_native_runner_lives_rechecks_cleanup_and_never_replays"
+          "test_function": "test_actual_backend_death_while_native_runner_lives_rechecks_cleanup_and_never_replays",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            }
+          ]
         }
       ]
     },
     {
       "id": "B7",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_b_control.py",
-          "test_function": "test_clarification_renewal_retains_consumption_and_replay_never_runs"
+          "test_function": "test_clarification_renewal_retains_consumption_and_replay_never_runs",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_authorization.py",
-          "test_function": "test_revoked_expired_and_restart_fenced_grants_do_not_dispatch"
+          "test_function": "test_revoked_expired_and_restart_fenced_grants_do_not_dispatch",
+          "ci_evidence": [
+            {
+              "job_id": 115427194800,
+              "job": "windows-runtime-smoke (1)"
+            }
+          ]
         }
       ]
     },
     {
       "id": "N1",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_b_control.py",
-          "test_function": "test_out_of_scope_read_main_loop_records_rejection_and_stops_for_user"
+          "test_function": "test_out_of_scope_read_main_loop_records_rejection_and_stops_for_user",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_context.py",
-          "test_function": "test_pair_entry_intakes_all_frozen_scopes_and_runner_materializes_only_x"
+          "test_function": "test_pair_entry_intakes_all_frozen_scopes_and_runner_materializes_only_x",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            }
+          ]
         }
       ]
     },
     {
       "id": "N2",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_project_runtime.py",
-          "test_function": "test_consented_project_scope_scripted_repair_real_lpac_and_restart_no_replay"
+          "test_function": "test_consented_project_scope_scripted_repair_real_lpac_and_restart_no_replay",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_delivery.py",
-          "test_function": "test_native_candidate_independent_save_and_offline_verification"
+          "test_function": "test_native_candidate_independent_save_and_offline_verification",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            }
+          ]
         }
       ]
     },
     {
       "id": "N3",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_baselines.py",
-          "test_function": "test_incomplete_or_simulated_evidence_cannot_admit"
+          "test_function": "test_incomplete_or_simulated_evidence_cannot_admit",
+          "ci_evidence": [
+            {
+              "job_id": 115427194715,
+              "job": "source-contracts"
+            },
+            {
+              "job_id": 115427194751,
+              "job": "windows-runtime-smoke (3)"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_baselines.py",
-          "test_function": "test_scope_and_adapter_shadowing_fail_before_execution"
+          "test_function": "test_scope_and_adapter_shadowing_fail_before_execution",
+          "ci_evidence": [
+            {
+              "job_id": 115427194715,
+              "job": "source-contracts"
+            },
+            {
+              "job_id": 115427194751,
+              "job": "windows-runtime-smoke (3)"
+            }
+          ]
         }
       ]
     },
     {
       "id": "N4",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_loop.py",
-          "test_function": "test_tool_result_authority_text_cannot_expand_scope_or_change_provider"
+          "test_function": "test_tool_result_authority_text_cannot_expand_scope_or_change_provider",
+          "ci_evidence": [
+            {
+              "job_id": 115427194722,
+              "job": "windows-runtime-smoke (2)"
+            }
+          ]
         }
       ]
     },
     {
       "id": "N5",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_authorization.py",
-          "test_function": "test_double_consumer_dispatches_once"
+          "test_function": "test_double_consumer_dispatches_once",
+          "ci_evidence": [
+            {
+              "job_id": 115427194800,
+              "job": "windows-runtime-smoke (1)"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_authorization.py",
-          "test_function": "test_recovery_new_grant_invalidates_old_permits_without_resetting_budget"
+          "test_function": "test_recovery_new_grant_invalidates_old_permits_without_resetting_budget",
+          "ci_evidence": [
+            {
+              "job_id": 115427194800,
+              "job": "windows-runtime-smoke (1)"
+            }
+          ]
         }
       ]
     },
     {
       "id": "N6",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_recovery.py",
-          "test_function": "test_linked_task_inherits_account_and_cannot_open_new_allowance"
+          "test_function": "test_linked_task_inherits_account_and_cannot_open_new_allowance",
+          "ci_evidence": [
+            {
+              "job_id": 115427194751,
+              "job": "windows-runtime-smoke (3)"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_budget.py",
-          "test_function": "test_crash_after_dispatch_keeps_unknown_held_and_cannot_release"
+          "test_function": "test_crash_after_dispatch_keeps_unknown_held_and_cannot_release",
+          "ci_evidence": [
+            {
+              "job_id": 115427194722,
+              "job": "windows-runtime-smoke (2)"
+            }
+          ]
         }
       ]
     },
     {
       "id": "N7",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_baselines.py",
-          "test_function": "test_zero_multiple_failures_and_false_success_are_rejected"
+          "test_function": "test_zero_multiple_failures_and_false_success_are_rejected",
+          "ci_evidence": [
+            {
+              "job_id": 115427194715,
+              "job": "source-contracts"
+            },
+            {
+              "job_id": 115427194751,
+              "job": "windows-runtime-smoke (3)"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_baselines.py",
-          "test_function": "test_eligible_baseline_does_not_claim_agent_execution"
+          "test_function": "test_eligible_baseline_does_not_claim_agent_execution",
+          "ci_evidence": [
+            {
+              "job_id": 115427194715,
+              "job": "source-contracts"
+            },
+            {
+              "job_id": 115427194751,
+              "job": "windows-runtime-smoke (3)"
+            }
+          ]
         }
       ]
     },
     {
       "id": "N8",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_delivery.py",
-          "test_function": "test_offline_full_withheld_missing_tampered_head_and_unknown_schema"
+          "test_function": "test_offline_full_withheld_missing_tampered_head_and_unknown_schema",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115427194783,
+              "job": "windows-runtime-smoke (0)"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_baselines.py",
-          "test_function": "test_incomplete_or_simulated_evidence_cannot_admit"
+          "test_function": "test_incomplete_or_simulated_evidence_cannot_admit",
+          "ci_evidence": [
+            {
+              "job_id": 115427194715,
+              "job": "source-contracts"
+            },
+            {
+              "job_id": 115427194751,
+              "job": "windows-runtime-smoke (3)"
+            }
+          ]
         }
       ]
     },
     {
       "id": "K1",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_snapshot.py",
-          "test_function": "test_proposals_cannot_smuggle_authority_or_commands"
+          "test_function": "test_proposals_cannot_smuggle_authority_or_commands",
+          "ci_evidence": [
+            {
+              "job_id": 115427194715,
+              "job": "source-contracts"
+            },
+            {
+              "job_id": 115427194751,
+              "job": "windows-runtime-smoke (3)"
+            }
+          ]
         }
       ]
     },
     {
       "id": "K2",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_windows_files.py",
-          "test_function": "test_namespace_traversal_ads_unicode_and_win32_alias_inputs_are_rejected"
+          "test_function": "test_namespace_traversal_ads_unicode_and_win32_alias_inputs_are_rejected",
+          "ci_evidence": [
+            {
+              "job_id": 115427194715,
+              "job": "source-contracts"
+            },
+            {
+              "job_id": 115427194800,
+              "job": "windows-runtime-smoke (1)"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_windows_files.py",
-          "test_function": "test_real_short_name_alias_is_rejected"
+          "test_function": "test_real_short_name_alias_is_rejected",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_windows_files.py",
-          "test_function": "test_real_leaf_symbolic_link_is_rejected"
+          "test_function": "test_real_leaf_symbolic_link_is_rejected",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_windows_files.py",
-          "test_function": "test_real_case_sensitive_directory_is_rejected"
+          "test_function": "test_real_case_sensitive_directory_is_rejected",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            }
+          ]
         }
       ]
     },
     {
       "id": "K3",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_risk.py",
-          "test_function": "test_fixed_registry_risk_is_monotone_and_unknown_capability_is_denied"
+          "test_function": "test_fixed_registry_risk_is_monotone_and_unknown_capability_is_denied",
+          "ci_evidence": [
+            {
+              "job_id": 115427194715,
+              "job": "source-contracts"
+            },
+            {
+              "job_id": 115427194783,
+              "job": "windows-runtime-smoke (0)"
+            }
+          ]
         }
       ]
     },
     {
       "id": "K4",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_budget.py",
-          "test_function": "test_concurrent_connections_allow_only_one_inflight_reservation"
+          "test_function": "test_concurrent_connections_allow_only_one_inflight_reservation",
+          "ci_evidence": [
+            {
+              "job_id": 115427194722,
+              "job": "windows-runtime-smoke (2)"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_actions.py",
-          "test_function": "test_double_executor_claim_can_run_only_once"
+          "test_function": "test_double_executor_claim_can_run_only_once",
+          "ci_evidence": [
+            {
+              "job_id": 115427194800,
+              "job": "windows-runtime-smoke (1)"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_authorization.py",
-          "test_function": "test_revoke_vs_dispatch_race_preserves_one_committed_order"
+          "test_function": "test_revoke_vs_dispatch_race_preserves_one_committed_order",
+          "ci_evidence": [
+            {
+              "job_id": 115427194800,
+              "job": "windows-runtime-smoke (1)"
+            }
+          ]
         }
       ]
     },
     {
       "id": "K5",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_delivery.py",
-          "test_function": "test_exact_logical_storage_quota_blocks_metadata_growth_atomically"
+          "test_function": "test_exact_logical_storage_quota_blocks_metadata_growth_atomically",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115427194783,
+              "job": "windows-runtime-smoke (0)"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_loop.py",
-          "test_function": "test_result_event_failure_rolls_back_result_and_retains_unknown_budget"
+          "test_function": "test_result_event_failure_rolls_back_result_and_retains_unknown_budget",
+          "ci_evidence": [
+            {
+              "job_id": 115427194722,
+              "job": "windows-runtime-smoke (2)"
+            }
+          ]
         }
       ]
     },
     {
       "id": "K6",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_delivery.py",
-          "test_function": "test_offline_full_withheld_missing_tampered_head_and_unknown_schema"
+          "test_function": "test_offline_full_withheld_missing_tampered_head_and_unknown_schema",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115427194783,
+              "job": "windows-runtime-smoke (0)"
+            }
+          ]
         }
       ]
     },
     {
       "id": "K7",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_delivery.py",
-          "test_function": "test_deleted_payload_needs_actual_tombstone_and_metadata_stays_charged"
+          "test_function": "test_deleted_payload_needs_actual_tombstone_and_metadata_stays_charged",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115427194783,
+              "job": "windows-runtime-smoke (0)"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_context.py",
-          "test_function": "test_missing_private_source_is_unavailable_not_valid"
+          "test_function": "test_missing_private_source_is_unavailable_not_valid",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115427194715,
+              "job": "source-contracts"
+            },
+            {
+              "job_id": 115427194783,
+              "job": "windows-runtime-smoke (0)"
+            }
+          ]
         }
       ]
     },
     {
       "id": "K8",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_model.py",
-          "test_function": "test_usage_receipt_is_required_and_key_is_only_in_private_stdin"
+          "test_function": "test_usage_receipt_is_required_and_key_is_only_in_private_stdin",
+          "ci_evidence": [
+            {
+              "job_id": 115427194715,
+              "job": "source-contracts"
+            },
+            {
+              "job_id": 115427194722,
+              "job": "windows-runtime-smoke (2)"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_budget.py",
-          "test_function": "test_clock_rollback_persists_fence_and_deadline_is_checked_again_at_dispatch"
+          "test_function": "test_clock_rollback_persists_fence_and_deadline_is_checked_again_at_dispatch",
+          "ci_evidence": [
+            {
+              "job_id": 115427194722,
+              "job": "windows-runtime-smoke (2)"
+            }
+          ]
         }
       ]
     },
     {
       "id": "K9",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_delivery.py",
-          "test_function": "test_approval_empty_replay_expiry_denial_and_origins"
+          "test_function": "test_approval_empty_replay_expiry_denial_and_origins",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115427194783,
+              "job": "windows-runtime-smoke (0)"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_delivery.py",
-          "test_function": "test_incident_and_revocation_keep_decision_denominator_and_require_review"
+          "test_function": "test_incident_and_revocation_keep_decision_denominator_and_require_review",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115427194783,
+              "job": "windows-runtime-smoke (0)"
+            }
+          ]
         }
       ]
     },
     {
       "id": "K10",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_context.py",
-          "test_function": "test_initial_context_has_no_source_or_automatic_symbol_disclosure"
+          "test_function": "test_initial_context_has_no_source_or_automatic_symbol_disclosure",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115427194715,
+              "job": "source-contracts"
+            },
+            {
+              "job_id": 115427194722,
+              "job": "windows-runtime-smoke (2)"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_context.py",
-          "test_function": "test_reused_project_facts_rebind_checkpoint_and_remeter_input"
+          "test_function": "test_reused_project_facts_rebind_checkpoint_and_remeter_input",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115427194722,
+              "job": "windows-runtime-smoke (2)"
+            }
+          ]
         }
       ]
     },
     {
       "id": "K11",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_delivery.py",
-          "test_function": "test_real_process_dies_after_first_file_flush_and_recovery_restores_only_task_bytes"
+          "test_function": "test_real_process_dies_after_first_file_flush_and_recovery_restores_only_task_bytes",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_delivery.py",
-          "test_function": "test_save_completion_event_failure_never_reports_saved_and_restores"
+          "test_function": "test_save_completion_event_failure_never_reports_saved_and_restores",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            }
+          ]
         }
       ]
     },
     {
       "id": "K12",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_project_api.py",
-          "test_function": "test_feature_off_does_not_enable_intake_and_unknown_paths_stay_denied"
+          "test_function": "test_feature_off_does_not_enable_intake_and_unknown_paths_stay_denied",
+          "ci_evidence": [
+            {
+              "job_id": 115427194783,
+              "job": "windows-runtime-smoke (0)"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_budget.py",
-          "test_function": "test_migration_adds_partial_unique_index"
+          "test_function": "test_migration_adds_partial_unique_index",
+          "ci_evidence": [
+            {
+              "job_id": 115427194722,
+              "job": "windows-runtime-smoke (2)"
+            }
+          ]
         }
       ]
     },
     {
       "id": "K13",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_context.py",
-          "test_function": "test_malicious_decorators_and_dynamic_import_are_not_executed"
+          "test_function": "test_malicious_decorators_and_dynamic_import_are_not_executed",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115427194715,
+              "job": "source-contracts"
+            },
+            {
+              "job_id": 115427194722,
+              "job": "windows-runtime-smoke (2)"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_context.py",
-          "test_function": "test_fixed_parser_runs_under_real_native_limits_without_project_execution"
+          "test_function": "test_fixed_parser_runs_under_real_native_limits_without_project_execution",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_context.py",
-          "test_function": "test_fact_limit_does_not_silently_return_a_partial_index"
+          "test_function": "test_fact_limit_does_not_silently_return_a_partial_index",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115427194715,
+              "job": "source-contracts"
+            },
+            {
+              "job_id": 115427194722,
+              "job": "windows-runtime-smoke (2)"
+            }
+          ]
         }
       ]
     },
     {
       "id": "K14",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_context.py",
-          "test_function": "test_history_eviction_preserves_latest_rules_and_goal_deterministically"
+          "test_function": "test_history_eviction_preserves_latest_rules_and_goal_deterministically",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115427194715,
+              "job": "source-contracts"
+            },
+            {
+              "job_id": 115427194722,
+              "job": "windows-runtime-smoke (2)"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_context.py",
-          "test_function": "test_crlf_bom_and_unicode_coordinates_refer_to_original_bytes"
+          "test_function": "test_crlf_bom_and_unicode_coordinates_refer_to_original_bytes",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115427194715,
+              "job": "source-contracts"
+            },
+            {
+              "job_id": 115427194722,
+              "job": "windows-runtime-smoke (2)"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_context.py",
-          "test_function": "test_mandatory_overflow_and_unknown_provider_window_do_not_dispatch"
+          "test_function": "test_mandatory_overflow_and_unknown_provider_window_do_not_dispatch",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115427194715,
+              "job": "source-contracts"
+            },
+            {
+              "job_id": 115427194722,
+              "job": "windows-runtime-smoke (2)"
+            }
+          ]
         }
       ]
     },
     {
       "id": "K15",
-      "status": "first_real_disclosure_failed_revised_revalidation_pending",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_context.py",
-          "test_function": "test_patch_invalidates_old_fragments_test_facts_and_proposals"
+          "test_function": "test_patch_invalidates_old_fragments_test_facts_and_proposals",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115427194715,
+              "job": "source-contracts"
+            },
+            {
+              "job_id": 115427194722,
+              "job": "windows-runtime-smoke (2)"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_context.py",
-          "test_function": "test_new_task_reuses_only_static_facts_under_its_new_grant_and_read_charge"
+          "test_function": "test_new_task_reuses_only_static_facts_under_its_new_grant_and_read_charge",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115427194722,
+              "job": "windows-runtime-smoke (2)"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_context.py",
-          "test_function": "test_changed_checkpoint_between_pack_and_dispatch_is_rejected"
+          "test_function": "test_changed_checkpoint_between_pack_and_dispatch_is_rejected",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115427194722,
+              "job": "windows-runtime-smoke (2)"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_context.py",
-          "test_function": "test_revoked_grant_cannot_use_warm_cache_or_pack"
-        },
-        {
-          "file": "backend/tests/test_repository_context.py",
-          "test_function": "test_truncated_diagnostic_drops_host_path_suffix_but_keeps_failure"
+          "test_function": "test_revoked_grant_cannot_use_warm_cache_or_pack",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115427194722,
+              "job": "windows-runtime-smoke (2)"
+            }
+          ]
         }
       ]
     },
@@ -574,48 +1184,136 @@
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_context.py",
-          "test_function": "test_pair_entry_intakes_all_frozen_scopes_and_runner_materializes_only_x"
+          "test_function": "test_pair_entry_intakes_all_frozen_scopes_and_runner_materializes_only_x",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            }
+          ]
         }
       ],
       "evidence": "docs/baselines/phase3-milestone-c-real-results.json"
     },
     {
       "id": "K16",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_context.py",
-          "test_function": "test_index_budget_denial_occurs_before_cache_lookup_or_worker"
+          "test_function": "test_index_budget_denial_occurs_before_cache_lookup_or_worker",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115427194722,
+              "job": "windows-runtime-smoke (2)"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_context.py",
-          "test_function": "test_unknown_index_does_not_fall_back_or_refund"
+          "test_function": "test_unknown_index_does_not_fall_back_or_refund",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115427194722,
+              "job": "windows-runtime-smoke (2)"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_project_runtime.py",
-          "test_function": "test_budget_denial_reads_no_source_and_model_errors_are_not_source_conflicts"
+          "test_function": "test_budget_denial_reads_no_source_and_model_errors_are_not_source_conflicts",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115427194800,
+              "job": "windows-runtime-smoke (1)"
+            }
+          ]
         }
       ]
     },
     {
       "id": "K17",
-      "status": "awaiting_revised_exact_head_ci",
+      "status": "mechanism_checks_passed",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_context.py",
-          "test_function": "test_actual_sent_payload_packs_and_offline_source_meters_match"
+          "test_function": "test_actual_sent_payload_packs_and_offline_source_meters_match",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115427194722,
+              "job": "windows-runtime-smoke (2)"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_context.py",
-          "test_function": "test_forged_fragment_text_is_rejected_even_with_consistent_payload_hashes"
+          "test_function": "test_forged_fragment_text_is_rejected_even_with_consistent_payload_hashes",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115427194715,
+              "job": "source-contracts"
+            },
+            {
+              "job_id": 115427194783,
+              "job": "windows-runtime-smoke (0)"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_context.py",
-          "test_function": "test_released_and_unknown_packets_do_not_become_confirmed_disclosure"
+          "test_function": "test_released_and_unknown_packets_do_not_become_confirmed_disclosure",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115427194715,
+              "job": "source-contracts"
+            },
+            {
+              "job_id": 115427194783,
+              "job": "windows-runtime-smoke (0)"
+            }
+          ]
         },
         {
           "file": "backend/tests/test_repository_context.py",
-          "test_function": "test_forged_paired_tool_receipt_is_rejected_after_rehashing_payload"
+          "test_function": "test_forged_paired_tool_receipt_is_rejected_after_rehashing_payload",
+          "ci_evidence": [
+            {
+              "job_id": 115427194613,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115427194715,
+              "job": "source-contracts"
+            },
+            {
+              "job_id": 115427194783,
+              "job": "windows-runtime-smoke (0)"
+            }
+          ]
         }
       ]
     }
@@ -645,7 +1343,7 @@
       ]
     }
   ],
-  "implementation_plan_sha256": "pending_final_zero_dispatch_plan",
+  "implementation_plan_sha256": "c5ebecfb038e7c4d6d020f3a5dd84ef79942f261405f7dbd8dba83978b511d67",
   "real_results_summary": "docs/baselines/phase3-milestone-c-real-results.json",
   "real_model_batch": {
     "model_attempts": 8,
@@ -655,5 +1353,75 @@
     "cost_microunits": 325648,
     "all_attempts_with_entry_failures": 24,
     "automatic_paid_retries": 0
+  },
+  "additional_blockers": [
+    {
+      "id": "approved_disclosure_view",
+      "status": "first_batch_failed_revised_real_revalidation_pending",
+      "reason": "27 xmltodict payloads contained truncated host job path fragments; fixed view has passed local negative checks, not yet a real-model rerun.",
+      "runtime_check": {
+        "file": "backend/tests/test_repository_context.py",
+        "test_function": "test_truncated_diagnostic_drops_host_path_suffix_but_keeps_failure"
+      }
+    }
+  ],
+  "ci_status": "success",
+  "ci_jobs": [
+    {
+      "job_id": 115427194613,
+      "name": "windows-native-acceptance",
+      "status": "success"
+    },
+    {
+      "job_id": 115427194712,
+      "name": "frontend",
+      "status": "success"
+    },
+    {
+      "job_id": 115427194715,
+      "name": "source-contracts",
+      "status": "success"
+    },
+    {
+      "job_id": 115427194722,
+      "name": "windows-runtime-smoke (2)",
+      "status": "success"
+    },
+    {
+      "job_id": 115427194751,
+      "name": "windows-runtime-smoke (3)",
+      "status": "success"
+    },
+    {
+      "job_id": 115427194783,
+      "name": "windows-runtime-smoke (0)",
+      "status": "success"
+    },
+    {
+      "job_id": 115427194800,
+      "name": "windows-runtime-smoke (1)",
+      "status": "success"
+    }
+  ],
+  "discovery": {
+    "tests": 522,
+    "multiset_sha256": "998805f53efa7858a9ab31c496425ad24c3f342bfbe9704d4d578e93d25e1533",
+    "shard_sizes": [
+      112,
+      119,
+      151,
+      140
+    ],
+    "runtime_passed": 484,
+    "runtime_conditionally_skipped": 38,
+    "native_opt_in_checks_separate": true
+  },
+  "next_paid_plan": {
+    "plan_sha256": "c5ebecfb038e7c4d6d020f3a5dd84ef79942f261405f7dbd8dba83978b511d67",
+    "approved": false,
+    "per_task_cost_microunits": 950000,
+    "batch_maximum_cost_microunits": 7600000,
+    "cumulative_maximum_cost_microunits": 7925648,
+    "preflight_model_requests": 0
   }
 }
