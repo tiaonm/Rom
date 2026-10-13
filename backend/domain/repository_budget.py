@@ -9,6 +9,11 @@ DIMENSIONS = (
 )
 MAX_INTEGER = 2**63 - 1
 
+# L2: each explicit renewal has the same finite increment ceilings as a grant.
+# Currency ceiling is selected by the user; it is never inferred from a model.
+GRANT_CAPS = dict(zip(DIMENSIONS, (20, 20, 40, 2097152, 2097152, 1048576,
+    1048576, 16777216, 600000, 180000, 1800000, MAX_INTEGER)))
+
 
 class BudgetError(ValueError):
     """A budget command cannot safely be applied."""
@@ -44,3 +49,12 @@ def balances(limits: dict, operations: list[dict], elapsed_ms: int) -> dict:
                "overrun": max(0, settled[name] + held[name] - limits[name])}
         for name in DIMENSIONS
     }
+
+
+def increased_limits(limits, increment):
+    limits, increment = vector(limits, complete=True), vector(increment, complete=True)
+    if any(increment[d] > GRANT_CAPS[d] for d in DIMENSIONS):
+        raise BudgetError('renewal exceeds per-grant increment ceiling')
+    if not any(increment.values()):
+        raise BudgetError('renewal must add an explicit budget or deadline increment')
+    return vector({d: limits[d] + increment[d] for d in DIMENSIONS}, complete=True)

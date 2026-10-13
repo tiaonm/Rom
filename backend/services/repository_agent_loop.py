@@ -179,8 +179,12 @@ class RepositoryAgentLoop:
             except Exception:
                 self.status, self.reason = 'needs_verification', 'LEDGER_UNAVAILABLE'
                 return self.summary()
-            if any(row['held'] for row in state['balances'].values()):
+            if state['blocked_reason'] == 'clock_rollback':
+                self.status, self.reason = 'needs_verification', 'CLOCK_ROLLBACK'
+            elif any(row['held'] for row in state['balances'].values()):
                 self.status, self.reason = 'needs_verification', 'OPERATION_OUTCOME_UNKNOWN'
+            elif state['blocked_reason'] == 'actual_overrun':
+                self.status, self.reason = 'execution_failed', 'ACTUAL_BUDGET_OVERRUN'
             elif self.invocations.cancel.is_set():
                 self.status, self.reason = 'cancelled', 'AUTHORIZATION_REVOKED'
             elif isinstance(exc, AuthorizationError):
@@ -188,7 +192,7 @@ class RepositoryAgentLoop:
             elif isinstance(exc, BudgetError):
                 self.status, self.reason = 'budget_exhausted', 'RESERVATION_DENIED'
             else:
-                self.status, self.reason = 'stopped', type(exc).__name__
+                self.status, self.reason = 'execution_failed', type(exc).__name__
         return self.summary()
 
     def summary(self):

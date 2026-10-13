@@ -292,7 +292,7 @@ class RepositoryLoopTests(unittest.TestCase):
                 return {'SCRIPTED_TEST_ONLY': True}
             def __call__(self, original, current, operation, cancel):
                 passed = original.checkpoint_id != current.checkpoint_id
-                return {'verified': True, 'tests_passed': passed, 'truncated': False, 'cases': [
+                return {'checkpoint_id': current.checkpoint_id, 'verified': True, 'tests_passed': passed, 'truncated': False, 'cases': [
                     {'name': 'SCRIPTED_TEST_ONLY', 'status': 'passed' if passed else 'failure'}]}, {}, {'test_time_ms': 1}
         service = RepositoryEvaluationService(store_provider=lambda: self.store,
             workspace_provider=lambda: self.temp.name, settings_provider=lambda: {})

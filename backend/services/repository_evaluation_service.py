@@ -14,12 +14,13 @@ import time
 from sqlalchemy import select
 
 from config import settings
-from domain.repository_budget import vector
+from domain.repository_budget import BudgetError, vector
 from domain.repository_snapshot import RepositorySnapshot, encoded, digest
 from domain.task_kernel import Task, TaskStatus, new_uuid7, transition_task
 from infrastructure.repository_authorization_store import RepositoryAuthorizationStore, TOOL_VERSIONS
 from infrastructure.repository_budget_store import RepositoryBudgetStore
-from infrastructure.task_kernel_schema import repository_budget_accounts as accounts
+from infrastructure.repository_lifecycle_store import RepositoryLifecycleStore
+from infrastructure.task_kernel_schema import repository_budget_accounts as accounts, repository_task_projections as profiles
 from integrations.repository_model import RepositoryDeepSeekClient
 from runtime.appcontainer_backend import AppContainerPythonBackend
 from services.repository_agent_loop import RepositoryAgentLoop
@@ -53,6 +54,7 @@ class RepositoryEvaluationService:
         self._init_lock = threading.Lock()
         self._runs = {}
         self._budget, self._authorization = None, None
+        self._lifecycle = None
 
     def _initialize(self):
         with self._init_lock:
@@ -65,11 +67,34 @@ class RepositoryEvaluationService:
         if store is None:
             raise ValueError('TASK_LEDGER_UNAVAILABLE')
         budget = RepositoryBudgetStore(store)
+        lifecycle = RepositoryLifecycleStore(budget)
         with store.engine.connect() as connection:
             roots = connection.execute(select(accounts.c.root_task_id)).scalars().all()
         for root in roots:
-            budget.freeze_for_recovery(root, now_ms=self.now())
+            try:
+                budget.freeze_for_recovery(root, now_ms=self.now())
+            except BudgetError:
+                if budget.snapshot(root, now_ms=self.now())['blocked_reason'] != 'clock_rollback':
+                    raise
+                # The durable clock fence was recorded. Keep recovery readable;
+                # no further writes may use this untrusted earlier timestamp.
+                continue
+            with store.engine.connect() as connection:
+                profile = connection.execute(select(profiles).where(profiles.c.task_id == root)).mappings().one_or_none()
+            if profile and profile['state'] not in ('saved', 'cancelled', 'execution_failed', 'source_conflict', 'publish_interrupted'):
+                view = budget.recovery_view(root, now_ms=self.now())
+                unknown = any(op['state'] == 'unknown' for op in view['operations']) or view['blocked_reason'] == 'clock_rollback'
+                if profile['state'] == 'publishing':
+                    target = 'publish_interrupted'
+                elif profile['state'] == 'cancelling' and not unknown:
+                    target = 'cancelled'
+                else:
+                    target = 'needs_verification' if unknown or profile['state'] in ('preparing', 'cancelling') else 'needs_authorization'
+                if target != profile['state']:
+                    lifecycle.transition(root, target, expected_version=profile['version'],
+                        reason_code='PROCESS_RESTART_NO_AUTOMATIC_RESUME', now_ms=self.now())
         self._authorization = RepositoryAuthorizationStore(budget, secrets.token_bytes(32))
+        self._lifecycle = lifecycle
         self._budget = budget
 
     @staticmethod
@@ -141,7 +166,9 @@ class RepositoryEvaluationService:
                 idempotency_key='repository-evaluation:' + user_action_id, request_hash=preview_sha256)
             self._transition(root, TaskStatus.PLANNING)
             self._budget.open_account(root, preview['limits'], currency='USD', now_ms=now)
-            with self._budget._transaction(root, now) as connection:
+            self._lifecycle.attach(root, snapshot.checkpoint_id, now_ms=now)
+            self._profile_transition(root, 'awaiting_scope')
+            with self._budget._transaction(root, self.now()) as connection:
                 policy = self._authorization.budget_policy(self._budget._account(connection, root))
                 self._budget._record(connection, root, 'agent.evaluation.confirmed',
                     {'user_action_id': user_action_id, 'issuer': issuer, 'preview': preview})
@@ -151,7 +178,7 @@ class RepositoryEvaluationService:
                 'provider_id': 'deepseek', 'model_id': model.model, 'endpoint_config_digest': model.endpoint_digest,
                 'disclosure_policy': {'mode': 'cloud', 'allow_external': True, 'file_ids': [f.file_id for f in snapshot.files]},
                 'acceptance_manifest_sha256': acceptance, 'budget_policy_sha256': policy, 'expires_at': now + 1800000,
-                'issuer': issuer, 'user_action_id': user_action_id}, now_ms=now)
+                'issuer': issuer, 'user_action_id': user_action_id}, now_ms=self.now())
             tester = RepositoryEvaluationTester(AppContainerPythonBackend.from_environment(),
                 Path(self.workspace_provider()) / root, root)
             loop = None
@@ -166,15 +193,22 @@ class RepositoryEvaluationService:
             invocations = RepositoryInvocations(root=root, budget=self._budget, authorization=self._authorization,
                                                 grant=grant, facts_provider=facts)
             loop = RepositoryAgentLoop(snapshot=snapshot, invocations=invocations, model=model, tester=tester, goal=GOAL)
-            self._transition(root, TaskStatus.RUNNING)
+            self._profile_transition(root, 'running')
             finished = threading.Event()
 
             def run():
                 result = loop.run()
                 try:
-                    with self._budget._transaction(root, self.now()) as connection:
-                        self._budget._record(connection, root, 'agent.evaluation.finished', result)
-                    self._transition(root, TaskStatus.VERIFYING if result['status'] == 'awaiting_review' else TaskStatus.PAUSED)
+                    if invocations.cancel.is_set():
+                        view = self._budget.recovery_view(root, now_ms=self.now())
+                        loop.status = 'needs_verification' if any(op['state'] == 'unknown' for op in view['operations']) else 'cancelled'
+                        result = loop.summary()
+                    evidence_ref = None
+                    if result['status'] == 'awaiting_review':
+                        evidence_ref = next(item['receipt']['payload_ref'] for item in reversed(result['trace'])
+                            if item.get('tool') == 'tests.run')
+                    self._profile_transition(root, result['status'], evidence_ref=evidence_ref,
+                        reason_code='LOOP_FINISHED', details=result, completion_event='agent.evaluation.finished')
                 except Exception:
                     loop.status, loop.reason = 'needs_verification', 'FINAL_LEDGER_WRITE_FAILED'
                 finally:
@@ -186,6 +220,10 @@ class RepositoryEvaluationService:
             thread.start()
             return self.get(root)
 
+    def _profile_transition(self, root, target, **kwargs):
+        profile = self._lifecycle.get(root)
+        return self._lifecycle.transition(root, target, expected_version=profile['version'], now_ms=self.now(), **kwargs)
+
     def get(self, root):
         self._initialize()
         entry = self._runs.get(root)
@@ -195,15 +233,39 @@ class RepositoryEvaluationService:
                 result['status'], result['reason'] = 'finalizing', None
         else:
             self._budget.store.get_task(root)
-            result = {'status': 'needs_verification', 'reason': 'PROCESS_RESTART_NO_AUTOMATIC_RESUME',
+            with self._budget.store.engine.connect() as connection:
+                profile = connection.execute(select(profiles).where(profiles.c.task_id == root)).mappings().one_or_none()
+            result = {'status': profile['state'] if profile else 'needs_verification',
+                      'reason': profile['reason_code'] if profile else 'LEGACY_EVALUATION_REQUIRES_VERIFICATION',
+                      'checkpoint_id': profile['checkpoint_id'] if profile else None,
+                      'cancel_requested': bool(profile['cancel_requested']) if profile else False,
                       'phase3_complete': False, 'published': False}
-        return {'task_id': root, **result, 'budget': self._budget.snapshot(root, now_ms=self.now())}
+        recovery = self._budget.recovery_view(root, now_ms=self.now())
+        if recovery['blocked_reason'] == 'clock_rollback' and result['status'] not in ('cancelled', 'saved'):
+            result.update(status='needs_verification', reason='CLOCK_ROLLBACK')
+        return {'task_id': root, **result, 'budget': self._budget.snapshot(root, now_ms=self.now()), 'recovery': recovery}
 
     def cancel(self, root, *, user_action_id):
         entry = self._runs.get(root)
         if entry is None:
             raise ValueError('NO_ACTIVE_EVALUATION_IN_THIS_PROCESS')
+        if entry['finished'].is_set():
+            raise ValueError('EVALUATION_ALREADY_FINISHED')
         entry['invocations'].revoke(user_action_id=user_action_id)
+        # Dispatch is already durably fenced before this presentation transition.
+        profile = self._lifecycle.get(root)
+        if profile['state'] == 'running':
+            from infrastructure.task_event_store import ProjectionVersionConflict
+            try:
+                self._lifecycle.transition(root, 'cancelling', expected_version=profile['version'],
+                    reason_code='USER_CANCELLED', now_ms=self.now())
+            except ProjectionVersionConflict:
+                # The result transaction may have advanced the checkpoint while
+                # cancellation was being committed. The grant is already fenced.
+                profile = self._lifecycle.get(root)
+                if profile['state'] == 'running':
+                    self._lifecycle.transition(root, 'cancelling', expected_version=profile['version'],
+                        reason_code='USER_CANCELLED', now_ms=self.now())
         return self.get(root)
 
     def evidence(self, root):

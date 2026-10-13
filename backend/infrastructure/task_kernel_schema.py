@@ -554,6 +554,53 @@ repository_invocation_permits = Table(
 )
 
 
+# Host control commands survive HTTP replay/restart; source/receipt bodies remain
+# deletable payloads. These rows never confer authority on a model or Worker.
+repository_control_commands = Table(
+    "repository_control_commands", metadata,
+    Column("root_task_id", String(64), ForeignKey("repository_budget_accounts.root_task_id", ondelete="RESTRICT"), primary_key=True),
+    Column("user_action_id", String(128), primary_key=True),
+    Column("kind", String(32), nullable=False),
+    Column("request_hash", String(64), nullable=False),
+    Column("payload_ref", String(64), ForeignKey("task_payloads.payload_ref", ondelete="RESTRICT"), nullable=False),
+    Column("result_json", Text, nullable=False),
+    Column("observed_at_ms", Integer, nullable=False),
+)
+
+repository_task_links = Table(
+    "repository_task_links", metadata,
+    Column("task_id", String(64), ForeignKey("tasks.task_id", ondelete="RESTRICT"), primary_key=True),
+    Column("root_task_id", String(64), ForeignKey("repository_budget_accounts.root_task_id", ondelete="RESTRICT"), nullable=False),
+    Column("user_action_id", String(128), nullable=False),
+    Column("created_at_ms", Integer, nullable=False),
+    UniqueConstraint("root_task_id", "user_action_id", name="uq_repository_task_link_action"),
+)
+
+repository_task_projections = Table(
+    'repository_task_projections', metadata,
+    Column('task_id', String(64), ForeignKey('tasks.task_id', ondelete='RESTRICT'), primary_key=True),
+    Column('root_account_id', String(64), ForeignKey('repository_budget_accounts.root_task_id', ondelete='RESTRICT'), nullable=False),
+    Column('state', String(32), nullable=False),
+    Column('version', Integer, nullable=False),
+    Column('checkpoint_id', String(64), nullable=False),
+    Column('cancel_requested', Integer, nullable=False, server_default='0'),
+    Column('reason_code', String(96), nullable=True),
+    Column('updated_at_ms', Integer, nullable=False),
+    CheckConstraint('version >= 1', name='repository_projection_version'),
+    CheckConstraint('cancel_requested IN (0, 1)', name='repository_projection_cancel'),
+)
+
+repository_actions = Table(
+    'repository_actions', metadata,
+    Column('root_task_id', String(64), ForeignKey('repository_budget_accounts.root_task_id', ondelete='RESTRICT'), primary_key=True),
+    Column('request_id', String(128), primary_key=True),
+    Column('step_id', String(64), ForeignKey('steps.step_id', ondelete='RESTRICT'), nullable=False, unique=True),
+    Column('tool_call_id', String(64), ForeignKey('tool_calls.tool_call_id', ondelete='RESTRICT'), nullable=True, unique=True),
+    Column('kind', String(32), nullable=False),
+    Column('executor_claimed_at_ms', Integer, nullable=True),
+)
+
+
 # 每次被编译进模型上下文都单独登记，回答“哪条记忆在何时被什么任务使用”。
 memory_usage = Table(
     "memory_usage",

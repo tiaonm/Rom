@@ -9,13 +9,15 @@ import json
 
 from sqlalchemy import func, insert, select, update
 
-from domain.repository_budget import BudgetError
+from domain.repository_budget import BudgetError, MAX_INTEGER, increased_limits, vector
 from domain.task_kernel import new_uuid7
 from infrastructure.repository_budget_store import RepositoryBudgetStore, canonical, digest, identifier
 from infrastructure.task_event_store import IdempotencyConflict
+from infrastructure.repository_action_store import find_action, start_action
 from infrastructure.task_kernel_schema import (
     repository_budget_accounts as accounts, repository_budget_operations as operations,
     repository_scope_grants as grants, repository_invocation_permits as permits,
+    repository_actions as actions,
 )
 
 TOOL_VERSIONS = {"repo.search": "1", "repo.read": "1", "repo.patch": "1", "tests.run": "1"}
@@ -45,7 +47,7 @@ class RepositoryAuthorizationStore:
         return digest({"limits": json.loads(account["limits_json"]), "currency": account["currency"],
                        "deadline_ms": account["deadline_ms"]})
 
-    def issue_grant(self, root, body, *, now_ms):
+    def issue_grant(self, root, body, *, now_ms, budget_increment=None):
         """Called only after a trusted UI action; changing any bound fact needs a new action."""
         required = {"profile", "resource_manifest_sha256", "tool_versions", "provider_id", "model_id",
                     "endpoint_config_digest", "disclosure_policy", "acceptance_manifest_sha256",
@@ -74,16 +76,32 @@ class RepositoryAuthorizationStore:
         if type(expires) is not int or not now_ms < expires <= now_ms + 1800000:
             raise AuthorizationError("scope grant TTL exceeds thirty minutes")
         encoded, body_hash = canonical(body), digest(body)
+        renewal = None if budget_increment is None else vector(budget_increment, complete=True)
+        command = {'grant': body, 'budget_increment': renewal}
         with self.budget._transaction(root, now_ms) as connection:
             account = self.budget._account(connection, root)
+            replay = self.budget.replay_command(connection, root, body['user_action_id'], 'grant', command)
+            if replay is not None:
+                return {**replay, 'replayed': True}
             previous = connection.execute(select(grants).where(grants.c.root_task_id == root,
                 grants.c.user_action_id == body["user_action_id"])).mappings().one_or_none()
             if previous:
-                if previous["body_hash"] != body_hash:
+                if previous["body_hash"] != body_hash or renewal is not None:
                     raise IdempotencyConflict("approval action reused for a different grant")
                 return {"grant_id": previous["grant_id"], "version": previous["version"], "epoch": previous["epoch"], "replayed": True}
             if account["blocked_reason"] not in (None, "recovery_requires_authorization", "grant_revoked"):
                 raise AuthorizationError("account needs independent reconciliation")
+            if renewal is not None:
+                limits = increased_limits(json.loads(account['limits_json']), renewal)
+                deadline = account['deadline_ms'] + renewal['elapsed_ms']
+                if deadline > MAX_INTEGER:
+                    raise AuthorizationError('renewed deadline overflow')
+                connection.execute(update(accounts).where(accounts.c.root_task_id == root).values(
+                    limits_json=canonical(limits), deadline_ms=deadline))
+                self.budget._record(connection, root, 'agent.budget.increased', {
+                    'increment': renewal, 'limits': limits, 'deadline_ms': deadline,
+                    'user_action_id': body['user_action_id'], 'observed_at': now_ms})
+                account = self.budget._account(connection, root)
             if self.budget_policy(account) != body["budget_policy_sha256"] or expires > account["deadline_ms"]:
                 raise AuthorizationError("grant does not match persistent budget policy")
             active = connection.execute(select(operations.c.request_id).where(operations.c.root_task_id == root,
@@ -105,7 +123,9 @@ class RepositoryAuthorizationStore:
             self.budget._record(connection, root, "agent.grant.issued", {
                 "grant": body, "grant_sha256": body_hash, "observed_at": now_ms},
                 {**body, "grant_id": grant_id, "grant_version": version})
-            return {"grant_id": grant_id, "version": version, "epoch": epoch, "replayed": False}
+            result = {"grant_id": grant_id, "version": version, "epoch": epoch, "replayed": False}
+            self.budget.record_command(connection, root, body['user_action_id'], 'grant', command, result, now_ms)
+            return result
 
     def _valid_grant(self, connection, root, grant_id, now):
         account = self.budget._account(connection, root)
@@ -176,6 +196,11 @@ class RepositoryAuthorizationStore:
                     "kind": kind, "tool_version": "1", "input_schema_version": 1,
                     "parameter_hash": binding["parameter_hash"], "reservation_id": request_id,
                     "host_facts": host_facts, "issued_at": now_ms, "expires_at": expires}
+            action = find_action(connection, root, request_id)
+            if action:
+                if action['kind'] != kind:
+                    raise AuthorizationError('permit kind differs from immutable action')
+                body.update(step_id=action['step_id'], tool_call_id=action['tool_call_id'])
             connection.execute(insert(permits).values(nonce=nonce, root_task_id=root, grant_id=grant["grant_id"],
                 request_id=request_id, body_json=canonical(body), body_hash=digest(body),
                 issued_at_ms=now_ms, expires_at_ms=expires))
@@ -210,8 +235,42 @@ class RepositoryAuthorizationStore:
                 permits.c.consumed_at_ms.is_(None)).values(consumed_at_ms=now_ms))
             if result.rowcount != 1:
                 raise AuthorizationError("nonce already consumed")
+            start_action(self.budget, connection, root, request, body, grant_body, now_ms)
             return self.budget._mark_dispatched(connection, root, request, epoch=body["epoch"],
                                                 now_ms=now_ms, permit_hash=digest(body))
+
+    def claim_execution(self, token, *, host_facts, parameter_hash, now_ms):
+        """Broker/Worker independently rechecks and claims an already dispatched
+        action once. Committed claim + lost response is unknown, never a retry.
+        """
+        if not isinstance(token, dict) or set(token) != {'body', 'signature'} or not isinstance(token['signature'], str):
+            raise AuthorizationError('invalid executor token')
+        body = token['body']
+        if not isinstance(body, dict) or not hmac.compare_digest(self._sign(body)['signature'], token['signature']):
+            raise AuthorizationError('invalid executor signature')
+        root, request = body['root_task_id'], body['request_id']
+        with self.budget._transaction(root, now_ms) as connection:
+            permit = connection.execute(select(permits).where(permits.c.nonce == body['nonce'], permits.c.root_task_id == root)).mappings().one_or_none()
+            action = find_action(connection, root, request)
+            if (permit is None or action is None or permit['body_hash'] != digest(body)
+                    or permit['consumed_at_ms'] is None or now_ms >= permit['expires_at_ms']
+                    or body.get('step_id') != action['step_id'] or body.get('tool_call_id') != action['tool_call_id']):
+                raise AuthorizationError('executor action or permit is invalid')
+            grant, grant_body = self._valid_grant(connection, root, body['grant_id'], now_ms)
+            op = self.budget._operation(connection, root, request)
+            if op['state'] != 'dispatched' or body['epoch'] != grant['epoch'] or op['epoch'] != grant['epoch']:
+                raise AuthorizationError('executor operation is fenced')
+            self._validate_dispatch_facts(body, grant_body, op, host_facts)
+            if parameter_hash != body['parameter_hash']:
+                raise AuthorizationError('executor parameters differ from permit')
+            changed = connection.execute(update(actions).where(actions.c.root_task_id == root,
+                actions.c.request_id == request, actions.c.executor_claimed_at_ms.is_(None)).values(executor_claimed_at_ms=now_ms))
+            if changed.rowcount != 1:
+                raise AuthorizationError('executor action was already claimed')
+            self.budget._record(connection, root, 'agent.execution.claimed', {
+                'request_id': request, 'step_id': action['step_id'], 'tool_call_id': action['tool_call_id'],
+                'permit_sha256': digest(body), 'observed_at': now_ms}, json.loads(op['binding_json']))
+            return {'execute': True, 'step_id': action['step_id'], 'tool_call_id': action['tool_call_id']}
 
     def revoke(self, root, *, grant_id, user_action_id, now_ms):
         identifier(user_action_id)
@@ -221,9 +280,10 @@ class RepositoryAuthorizationStore:
                 raise AuthorizationError("grant missing")
             if row["revoked_at_ms"] is not None:
                 return
+            account = self.budget._account(connection, root)
             connection.execute(update(grants).where(grants.c.grant_id == grant_id).values(revoked_at_ms=now_ms))
             connection.execute(update(accounts).where(accounts.c.root_task_id == root).values(
-                epoch=accounts.c.epoch + 1, blocked_reason="grant_revoked"))
+                epoch=accounts.c.epoch + 1, blocked_reason=account['blocked_reason'] or "grant_revoked"))
             self.budget._record(connection, root, "agent.grant.revoked", {
                 "user_action_id": user_action_id, "reason_code": "user_revoked", "observed_at": now_ms},
                 {"grant_id": grant_id, "grant_version": row["version"]})

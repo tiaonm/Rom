@@ -10,6 +10,7 @@ import time
 from domain.repository_budget import BudgetError, vector
 from domain.task_kernel import new_uuid7
 from infrastructure.repository_budget_store import canonical, digest
+from infrastructure.repository_action_store import prepare_action
 
 
 class InvocationStopped(RuntimeError):
@@ -22,6 +23,7 @@ class RepositoryInvocations:
         self.grant, self.facts_provider = dict(grant), facts_provider
         self.cancel = cancel if cancel is not None else threading.Event()
         self._gate = threading.Lock()
+        self._round_id = None
 
     @staticmethod
     def now():
@@ -38,14 +40,15 @@ class RepositoryInvocations:
             facts = self.facts_provider()
             binding = {'grant_id': self.grant['grant_id'], 'grant_version': self.grant['version'],
                        'resource_manifest_sha256': facts['resource_manifest_sha256'],
-                       'checkpoint_id': facts['checkpoint_id'], 'round_id': request_id,
+                       'checkpoint_id': facts['checkpoint_id'], 'round_id': request_id if kind == 'model.request' else self._round_id,
                        'parameter_hash': digest(parameters)}
             self.budget.reserve(self.root, request_id, amounts, binding=binding,
                 timeout_ms=timeout_ms, epoch=self.grant['epoch'], now_ms=self.now())
             # Store exact proposed input before I/O. No model/runner key is included.
-            if len(canonical(parameters).encode()) + 4096 > amounts.get('evidence_bytes', 0):
+            if 2 * len(canonical(parameters).encode()) + 8192 > amounts.get('evidence_bytes', 0):
                 raise BudgetError('REQUEST_EVIDENCE_LIMIT')
             with self.budget._transaction(self.root, self.now()) as connection:
+                prepare_action(self.budget, connection, self.root, request_id, kind, parameters)
                 self.budget._record(connection, self.root, 'agent.operation.input',
                     {'request_id': request_id, 'parameters': parameters}, binding)
             token = self.authorization.issue_permit(self.root, request_id, kind=kind,
@@ -56,6 +59,8 @@ class RepositoryInvocations:
             if not dispatch['dispatch_recorded']:
                 raise InvocationStopped('NONCE_ALREADY_CONSUMED')
             dispatched = True
+            self.authorization.claim_execution(token, host_facts=self.facts_provider(),
+                parameter_hash=digest(parameters), now_ms=self.now())
             start = time.monotonic()
             output, private_evidence, actual = execute(request_id)
             elapsed = max(1, int((time.monotonic() - start) * 1000))
@@ -69,13 +74,15 @@ class RepositoryInvocations:
                 actual['tool_time_ms'] = elapsed
             result = {'request_id': request_id, 'kind': kind, 'output': output,
                       'private_evidence': private_evidence, 'late_discarded': self.cancel.is_set()}
-            actual['evidence_bytes'] = len(canonical(result).encode()) + len(canonical(parameters).encode()) + 4096
+            actual['evidence_bytes'] = len(canonical(result).encode()) + 2 * len(canonical(parameters).encode()) + 8192
             receipt = self.budget.complete_operation(self.root, request_id, result=result, actual=actual, now_ms=self.now())
             dispatched = False
-            if self.cancel.is_set():
+            if self.cancel.is_set() or receipt.get('late_discarded'):
                 raise InvocationStopped('LATE_RESULT_ARCHIVED')
             if self.budget.snapshot(self.root, now_ms=self.now())['blocked_reason']:
                 raise InvocationStopped('METER_OVERRUN_OR_ACCOUNT_BLOCKED')
+            if kind == 'model.request':
+                self._round_id = request_id
             return output, receipt
         except BaseException:
             if dispatched:

@@ -1,7 +1,7 @@
 {
   "format_version": 1,
   "source": "backend/infrastructure/task_kernel_schema.py",
-  "table_count": 22,
+  "table_count": 26,
   "tables": [
     {
       "symbol": "approvals",
@@ -1289,6 +1289,57 @@
       ]
     },
     {
+      "symbol": "repository_actions",
+      "name": "repository_actions",
+      "columns": [
+        {
+          "name": "root_task_id",
+          "type": "String(64)",
+          "options": {
+            "primary_key": "True"
+          }
+        },
+        {
+          "name": "request_id",
+          "type": "String(128)",
+          "options": {
+            "primary_key": "True"
+          }
+        },
+        {
+          "name": "step_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False",
+            "unique": "True"
+          }
+        },
+        {
+          "name": "tool_call_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "True",
+            "unique": "True"
+          }
+        },
+        {
+          "name": "kind",
+          "type": "String(32)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "executor_claimed_at_ms",
+          "type": "Integer",
+          "options": {
+            "nullable": "True"
+          }
+        }
+      ],
+      "constraints": []
+    },
+    {
       "symbol": "repository_budget_accounts",
       "name": "repository_budget_accounts",
       "columns": [
@@ -1458,6 +1509,62 @@
       ]
     },
     {
+      "symbol": "repository_control_commands",
+      "name": "repository_control_commands",
+      "columns": [
+        {
+          "name": "root_task_id",
+          "type": "String(64)",
+          "options": {
+            "primary_key": "True"
+          }
+        },
+        {
+          "name": "user_action_id",
+          "type": "String(128)",
+          "options": {
+            "primary_key": "True"
+          }
+        },
+        {
+          "name": "kind",
+          "type": "String(32)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "request_hash",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "payload_ref",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "result_json",
+          "type": "Text",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "observed_at_ms",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        }
+      ],
+      "constraints": []
+    },
+    {
       "symbol": "repository_invocation_permits",
       "name": "repository_invocation_permits",
       "columns": [
@@ -1610,6 +1717,110 @@
         "UniqueConstraint('root_task_id', 'user_action_id', name='uq_repository_scope_grants_action')",
         "CheckConstraint('version >= 1 AND epoch >= 1', name='repository_scope_grant_versions')",
         "CheckConstraint('expires_at_ms > issued_at_ms', name='repository_scope_grant_expiry')"
+      ]
+    },
+    {
+      "symbol": "repository_task_links",
+      "name": "repository_task_links",
+      "columns": [
+        {
+          "name": "task_id",
+          "type": "String(64)",
+          "options": {
+            "primary_key": "True"
+          }
+        },
+        {
+          "name": "root_task_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "user_action_id",
+          "type": "String(128)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "created_at_ms",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        }
+      ],
+      "constraints": [
+        "UniqueConstraint('root_task_id', 'user_action_id', name='uq_repository_task_link_action')"
+      ]
+    },
+    {
+      "symbol": "repository_task_projections",
+      "name": "repository_task_projections",
+      "columns": [
+        {
+          "name": "task_id",
+          "type": "String(64)",
+          "options": {
+            "primary_key": "True"
+          }
+        },
+        {
+          "name": "root_account_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "state",
+          "type": "String(32)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "version",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "checkpoint_id",
+          "type": "String(64)",
+          "options": {
+            "nullable": "False"
+          }
+        },
+        {
+          "name": "cancel_requested",
+          "type": "Integer",
+          "options": {
+            "nullable": "False",
+            "server_default": "'0'"
+          }
+        },
+        {
+          "name": "reason_code",
+          "type": "String(96)",
+          "options": {
+            "nullable": "True"
+          }
+        },
+        {
+          "name": "updated_at_ms",
+          "type": "Integer",
+          "options": {
+            "nullable": "False"
+          }
+        }
+      ],
+      "constraints": [
+        "CheckConstraint('version >= 1', name='repository_projection_version')",
+        "CheckConstraint('cancel_requested IN (0, 1)', name='repository_projection_cancel')"
       ]
     },
     {

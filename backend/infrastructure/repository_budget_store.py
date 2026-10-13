@@ -1,10 +1,4 @@
-"""Root-ledger budget transactions, internal infrastructure only.
-
-No model/worker is called here. A reservation or dispatch record is NOT a ScopeGrant
-or execution permit. The future host dispatcher must validate/consume authorization
-in the same transaction before making this primitive reachable from a runtime API.
-Until then this module is deliberately not wired into an endpoint or scheduler.
-"""
+"""Root-ledger budget transactions; never a substitute for a ScopeGrant/permit."""
 from __future__ import annotations
 
 from contextlib import contextmanager
@@ -16,9 +10,11 @@ from sqlalchemy import insert, select, update
 from domain.repository_budget import BudgetError, MAX_INTEGER, balances, vector
 from domain.task_kernel import new_uuid7, utc_now
 from infrastructure.task_event_store import IdempotencyConflict, ProjectionVersionConflict, TaskEventStore
+from infrastructure.repository_action_store import find_action, finish_action
 from infrastructure.task_kernel_schema import (
     repository_budget_accounts as accounts, repository_budget_operations as operations,
-    task_payloads, tasks,
+    repository_control_commands as commands, repository_task_links as links,
+    repository_task_projections as profiles, task_payloads, tasks,
 )
 
 
@@ -51,7 +47,10 @@ class RepositoryBudgetStore:
     def _record(self, connection, root, event_type, details, binding=None):
         projection = self.store._projection_row(connection, root)
         binding = binding or {}
+        action = find_action(connection, root, details['request_id']) if details.get('request_id') else None
         payload = {"root_task_id": root, "operation_id": details.get("request_id"),
+                   "step_id": action['step_id'] if action else None,
+                   "tool_call_id": action['tool_call_id'] if action else None,
                    "round_id": binding.get("round_id"), "grant_id": binding.get("grant_id"),
                    "grant_version": binding.get("grant_version"),
                    "resource_manifest_sha256": binding.get("resource_manifest_sha256"),
@@ -69,6 +68,7 @@ class RepositoryBudgetStore:
             connection, task_id=root, sequence=projection["last_event_sequence"] + 1,
             event_type=event_type, actor_type="system", actor_id="repository-budget",
             correlation_id=root, previous_hash=projection["last_event_hash"],
+            causation_id=(action['tool_call_id'] or action['step_id']) if action else None,
             payload_ref=payload_ref, payload_hash=payload_hash, schema_version=2)
         result = connection.execute(update(tasks).where(
             tasks.c.task_id == root, tasks.c.version == projection["version"]).values(
@@ -77,6 +77,25 @@ class RepositoryBudgetStore:
         if result.rowcount != 1:
             raise ProjectionVersionConflict("root task changed")
         connection.execute(update(accounts).where(accounts.c.root_task_id == root).values(version=accounts.c.version + 1))
+        return {'payload_ref': payload_ref, 'payload_sha256': payload_hash}
+
+    @staticmethod
+    def replay_command(connection, root, action, kind, body):
+        identifier(action)
+        previous = connection.execute(select(commands).where(
+            commands.c.root_task_id == root, commands.c.user_action_id == action)).mappings().one_or_none()
+        if previous:
+            if previous['kind'] != kind or previous['request_hash'] != digest(body):
+                raise IdempotencyConflict('user action reused for a different control command')
+            return json.loads(previous['result_json'])
+        return None
+
+    def record_command(self, connection, root, action, kind, body, result, now_ms):
+        ref = self._record(connection, root, 'agent.control.' + kind,
+            {'user_action_id': action, 'command': body, 'result': result, 'observed_at': now_ms})
+        connection.execute(insert(commands).values(root_task_id=root, user_action_id=action,
+            kind=kind, request_hash=digest(body), payload_ref=ref['payload_ref'],
+            result_json=canonical(result), observed_at_ms=now_ms))
 
     @contextmanager
     def _transaction(self, root, now):
@@ -131,6 +150,9 @@ class RepositoryBudgetStore:
             raise BudgetError("invalid deadline")
         request_hash = digest({"limits": limits, "currency": currency, "started_at_ms": now_ms})
         with self._transaction(root, now_ms) as connection:
+            linked = connection.execute(select(links.c.root_task_id).where(links.c.task_id == root)).scalar_one_or_none()
+            if linked is not None:
+                raise BudgetError('linked tasks must reuse their existing root account')
             existing = connection.execute(select(accounts).where(accounts.c.root_task_id == root)).mappings().one_or_none()
             if existing:
                 if existing["created_request_hash"] != request_hash:
@@ -239,7 +261,7 @@ class RepositoryBudgetStore:
         with self._transaction(root, now_ms) as connection:
             return self._resolve(connection, root, request_id, state=state, actual=actual, refs=refs, resolution_hash=resolution_hash, now_ms=now_ms)
 
-    def _resolve(self, connection, root, request_id, *, state, actual, refs, resolution_hash, now_ms):
+    def _resolve(self, connection, root, request_id, *, state, actual, refs, resolution_hash, now_ms, result=None, result_ref=None):
         operation = self._operation(connection, root, request_id)
         if operation["resolution_hash"] == resolution_hash:
             return {"state": operation["state"], "replayed": True}
@@ -260,6 +282,7 @@ class RepositoryBudgetStore:
             resolution_hash=resolution_hash, actual_unknown=int(state == "abandoned")))
         if overrun:
             connection.execute(update(accounts).where(accounts.c.root_task_id == root).values(blocked_reason="actual_overrun", epoch=accounts.c.epoch + 1))
+        finish_action(self, connection, root, request_id, state, result=result, result_ref=result_ref)
         self._record(connection, root, "agent.operation." + state, {
             "request_id": request_id, "actual": actual, "actual_unknown": state == "abandoned",
             "overrun": overrun, "evidence_refs": refs, "observed_at": now_ms}, json.loads(operation["binding_json"]))
@@ -272,20 +295,30 @@ class RepositoryBudgetStore:
         candidate checkpoint becomes current only AFTER this method commits.
         """
         actual = vector(actual, complete=True)
-        content = canonical(result).encode('utf-8')
-        if actual['elapsed_ms'] or actual['evidence_bytes'] < len(content):
-            raise BudgetError('complete result must be included in evidence metering')
-        result_hash = hashlib.sha256(content).hexdigest()
         result_ref = 'result:' + digest({'root': root, 'request': request_id})[:56]
         refs = [result_ref]
         resolution_hash = digest({'state': 'settled', 'actual': actual, 'evidence_refs': refs})
         with self._transaction(root, now_ms) as connection:
             operation = self._operation(connection, root, request_id)
             existing = connection.execute(select(task_payloads).where(task_payloads.c.payload_ref == result_ref)).mappings().one_or_none()
+            account = self._account(connection, root)
+            if existing and existing['content']:
+                # The durable gate, not a caller's thread flag, decides whether
+                # this response was late. Preserve that decision on replay.
+                stored = json.loads(existing['content'])
+                if stored.get('late_discarded'):
+                    result = {**result, 'late_discarded': True}
+            elif not existing and (account['epoch'] != operation['epoch'] or account['blocked_reason']):
+                result = {**result, 'late_discarded': True}
+            content = canonical(result).encode('utf-8')
+            if actual['elapsed_ms'] or actual['evidence_bytes'] < len(content):
+                raise BudgetError('complete result must be included in evidence metering')
+            result_hash = hashlib.sha256(content).hexdigest()
             if existing:
                 if existing['payload_hash'] != result_hash or operation['resolution_hash'] != resolution_hash:
                     raise IdempotencyConflict('operation result or meter changed')
-                return {'payload_ref': result_ref, 'payload_sha256': result_hash, 'replayed': True}
+                return {'payload_ref': result_ref, 'payload_sha256': result_hash, 'replayed': True,
+                        'late_discarded': bool(result.get('late_discarded'))}
             if operation['state'] != 'dispatched':
                 raise BudgetError('only a dispatched operation may complete')
             reserved = json.loads(operation['reserved_json'])
@@ -297,20 +330,35 @@ class RepositoryBudgetStore:
                 'request_id': request_id, 'result_sha256': result_hash, 'evidence_refs': refs,
                 'observed_at': now_ms}, json.loads(operation['binding_json']))
             self._resolve(connection, root, request_id, state='settled', actual=actual, refs=refs,
-                          resolution_hash=resolution_hash, now_ms=now_ms)
-            return {'payload_ref': result_ref, 'payload_sha256': result_hash, 'replayed': False}
+                          resolution_hash=resolution_hash, now_ms=now_ms, result=result, result_ref=result_ref)
+            if (result.get('kind') == 'repo.patch' and result.get('output', {}).get('status') == 'succeeded'
+                    and not result.get('late_discarded') and not self._account(connection, root)['blocked_reason']):
+                profile = connection.execute(select(profiles).where(profiles.c.task_id == root)).mappings().one_or_none()
+                if profile:
+                    binding = json.loads(operation['binding_json'])
+                    if profile['checkpoint_id'] != binding['checkpoint_id'] or profile['state'] != 'running':
+                        raise BudgetError('checkpoint projection changed before result commit')
+                    checkpoint = identifier(result['output']['checkpoint_id'], 64)
+                    connection.execute(update(profiles).where(profiles.c.task_id == root).values(
+                        checkpoint_id=checkpoint, version=profiles.c.version + 1, updated_at_ms=now_ms))
+            return {'payload_ref': result_ref, 'payload_sha256': result_hash, 'replayed': False,
+                    'late_discarded': bool(result.get('late_discarded'))}
 
     def freeze_for_recovery(self, root, *, now_ms):
         with self._transaction(root, now_ms) as connection:
-            self._account(connection, root)
+            account = self._account(connection, root)
+            # A restart must not turn an integrity/overrun fence into an ordinary
+            # renewable grant. Recovery may only preserve or strengthen a fence.
+            reason = account['blocked_reason'] or 'recovery_requires_authorization'
             connection.execute(update(accounts).where(accounts.c.root_task_id == root).values(
-                blocked_reason="recovery_requires_authorization", epoch=accounts.c.epoch + 1))
+                blocked_reason=reason, epoch=accounts.c.epoch + 1))
             rows = connection.execute(select(operations).where(operations.c.root_task_id == root,
                 operations.c.state.in_(("reserved", "dispatched")))).mappings().all()
             for row in rows:
                 state = "released" if row["state"] == "reserved" else "unknown"
                 connection.execute(update(operations).where(operations.c.root_task_id == root,
                     operations.c.request_id == row["request_id"]).values(state=state))
+                finish_action(self, connection, root, row['request_id'], state)
                 self._record(connection, root, "agent.operation." + state, {
                     "request_id": row["request_id"], "reason_code": "process_recovery", "observed_at": now_ms}, json.loads(row["binding_json"]))
             self._record(connection, root, "agent.budget.frozen", {"reason_code": "process_recovery", "observed_at": now_ms})
@@ -323,3 +371,74 @@ class RepositoryBudgetStore:
             return {"epoch": account["epoch"], "blocked_reason": account["blocked_reason"],
                     "deadline_ms": account["deadline_ms"], "currency": account["currency"],
                     "balances": self._balances(connection, account, max(now_ms, account["last_observed_ms"]))}
+
+    def link_task(self, root, task_id, *, user_action_id, issuer, now_ms):
+        """Trusted control plane only. A linked task has no independent allowance."""
+        identifier(task_id, 64)
+        identifier(issuer)
+        body = {'task_id': task_id, 'issuer': issuer}
+        with self._transaction(root, now_ms) as connection:
+            replay = self.replay_command(connection, root, user_action_id, 'link', body)
+            if replay is not None:
+                return replay
+            self._account(connection, root)
+            source = self.store._projection_row(connection, root)
+            target = self.store._projection_row(connection, task_id)
+            if source['status'] not in ('paused', 'cancelled') or target['status'] != 'created' or root == task_id:
+                raise BudgetError('only a new task may link to a stopped root')
+            if connection.execute(select(accounts.c.root_task_id).where(accounts.c.root_task_id == task_id)).first():
+                raise BudgetError('existing account cannot be rebased')
+            if connection.execute(select(links.c.task_id).where(links.c.task_id == task_id)).first():
+                raise BudgetError('linked task cannot change its root account')
+            connection.execute(insert(links).values(task_id=task_id, root_task_id=root,
+                user_action_id=user_action_id, created_at_ms=now_ms))
+            result = {'task_id': task_id, 'root_account_id': root}
+            self.record_command(connection, root, user_action_id, 'link', body, result, now_ms)
+            return result
+
+    def account_for_task(self, task_id):
+        with self.store.engine.connect() as connection:
+            root = connection.execute(select(links.c.root_task_id).where(links.c.task_id == task_id)).scalar_one_or_none()
+            return root or self._account(connection, task_id)['root_task_id']
+
+    def abandon_unknown(self, root, request_id, *, user_action_id, issuer, now_ms):
+        """Explicit conservative accounting, NOT proof of cleanup or actual usage.
+
+        This never clears a fence, issues a grant, resumes a task or adopts a
+        checkpoint. The recovery coordinator must separately verify execution
+        cleanup before any subsequent authorization.
+        """
+        identifier(issuer)
+        body = {'request_id': request_id, 'issuer': issuer, 'mode': 'charge_full_reservation'}
+        with self._transaction(root, now_ms) as connection:
+            replay = self.replay_command(connection, root, user_action_id, 'abandon', body)
+            if replay is not None:
+                return replay
+            operation = self._operation(connection, root, request_id)
+            if operation['state'] != 'unknown':
+                raise BudgetError('only unknown operations can be conservatively settled')
+            proof = self._record(connection, root, 'agent.recovery.accounting_confirmed',
+                {**body, 'user_action_id': user_action_id, 'observed_at': now_ms}, json.loads(operation['binding_json']))
+            refs = [proof['payload_ref']]
+            self._resolve(connection, root, request_id, state='abandoned', actual=None, refs=refs,
+                resolution_hash=digest({'state': 'abandoned', 'actual': None, 'evidence_refs': refs}), now_ms=now_ms)
+            result = {'request_id': request_id, 'state': 'abandoned', 'actual_unknown': True,
+                      'cleanup_verified': False, 'resume_authorized': False}
+            self.record_command(connection, root, user_action_id, 'abandon', body, result, now_ms)
+            return result
+
+    def recovery_view(self, root, *, now_ms):
+        """One consistent read, retaining all crash facts without side effects."""
+        with self.store.engine.connect() as connection:
+            connection.exec_driver_sql('BEGIN')
+            account = self._account(connection, root)
+            rows = connection.execute(select(operations).where(operations.c.root_task_id == root)).mappings().all()
+            return {'root_account_id': root, 'epoch': account['epoch'],
+                'blocked_reason': account['blocked_reason'], 'deadline_ms': account['deadline_ms'],
+                'currency': account['currency'],
+                'balances': self._balances(connection, account, max(now_ms, account['last_observed_ms'])),
+                'operations': [{'request_id': r['request_id'], 'state': r['state'],
+                    'reserved': json.loads(r['reserved_json']),
+                    'actual': json.loads(r['actual_json']) if r['actual_json'] else None,
+                    'actual_unknown': bool(r['actual_unknown'])} for r in rows],
+                'automatic_replay': False}

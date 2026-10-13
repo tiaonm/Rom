@@ -3,10 +3,11 @@ import { Alert, Button, Checkbox } from 'antd';
 
 const BASE = 'http://127.0.0.1:32684/api/v2/repository-evaluations';
 const STORAGE = 'rom.repository-evaluation.task';
-const active = task => ['ready', 'running', 'finalizing'].includes(task?.status);
+const active = task => ['ready', 'running', 'cancelling', 'finalizing'].includes(task?.status);
 const labels = { ready: '准备中', running: '运行中', finalizing: '正在保存最终证据', awaiting_review: '候选修复待审阅',
   needs_verification: '结果待核实，已停止', needs_clarification: '需要澄清',
-  needs_authorization: '需要重新授权', budget_exhausted: '预算不足，已停止', cancelled: '已取消', stopped: '已停止' };
+  needs_authorization: '需要重新授权', budget_exhausted: '预算不足，已停止', cancelling: '正在取消并核实在途操作',
+  cancelled: '已取消', execution_failed: '执行失败，已停止', source_conflict: '原项目已变化，已停止', stopped: '已停止' };
 async function request(path, body) {
   const response = await fetch(BASE + path, body ? { method: 'POST',
     headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
@@ -75,6 +76,7 @@ export default function RepositoryEvaluationPanel({ isConnected }) {
       <p>任务：{task.task_id} · {labels[task.status] || task.status}{task.reason ? ' · ' + task.reason : ''}</p>
       {task.counts && <p>模型 {task.counts.model} 次 · 读取 {task.counts.read} 次 · 补丁 {task.counts.patch} 次 · 测试 {task.counts.tests} 次</p>}
       {balance && <p>按用量上限计费口径已结算 USD {(balance.settled / 1000000).toFixed(6)}；仍预留 USD {(balance.held / 1000000).toFixed(6)}。这不是供应商账单。</p>}
+      {task.recovery?.operations?.some(op => op.state === 'unknown' || op.actual_unknown) && <Alert type="warning" message="存在待核实的执行或费用，重启不会自动重试。" description={<ul>{task.recovery.operations.filter(op => op.state === 'unknown' || op.actual_unknown).map(op => <li key={op.request_id}>{op.request_id}：{op.state === 'unknown' ? '预留仍占用，是否执行待核实' : '已按预留上限结算，实际用量仍未知'}</li>)}</ul>} />}
       <Button danger disabled={!isConnected || busy || !active(task)} onClick={() => perform(async () => setTask(await request('/' + task.task_id + '/cancel', { user_action_id: crypto.randomUUID() })))}>取消并撤销授权</Button>
       <Button disabled={!isConnected || busy} onClick={() => perform(async () => setTask(await request('/' + task.task_id)))}>刷新验收状态</Button>
       <Button disabled={!isConnected || busy || active(task)} onClick={() => perform(async () => {
