@@ -2191,6 +2191,10 @@
   "next_paid_plan": {
     "plan_sha256": "82d42604f0433f759c5fba654643ce933a6611bcf894e65200e2ee93963064c0",
     "approved": false,
+    "authorization_decision": "not_authorized_for_now",
+    "authorization_decision_date": "2026-10-14",
+    "user_response": "暂不授权新的收费复验",
+    "execution_started": false,
     "per_task_cost_microunits": 850000,
     "batch_maximum_cost_microunits": 6800000,
     "cumulative_maximum_cost_microunits": 7841647,
