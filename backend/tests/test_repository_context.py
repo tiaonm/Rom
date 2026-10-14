@@ -50,6 +50,21 @@ class RepositoryContextTests(unittest.TestCase):
     def manager(self,s=None):
         return RepositoryContextManager(snapshot=s or snapshot(),invocations=Bridge(),rules='FIXED HOST RULES',goal='repair')
 
+    def test_host_initial_read_allocation_and_completion_minimums_remain_finite(self):
+        from services.repository_evaluation_service import RepositoryEvaluationService
+        def create(**values):
+            return RepositoryEvaluationService(store_provider=lambda:None,
+                workspace_provider=lambda:None, settings_provider=lambda:{}, **values)
+        self.assertEqual(2097152, create().source_read_limit_bytes)
+        explicit=create(source_read_limit_bytes=8388608,completion_minimums={'read':2,'search':1})
+        self.assertEqual(8388608, explicit.source_read_limit_bytes)
+        for amount in (0, -1, True, 1.5, 8388609):
+            with self.subTest(amount=amount), self.assertRaisesRegex(ValueError,'INITIAL_SOURCE_READ_LIMIT_INVALID'):
+                create(source_read_limit_bytes=amount)
+        for minimums in ({'read':0},{'read':True},{'read':21},{'invented':1}):
+            with self.subTest(minimums=minimums), self.assertRaisesRegex(ValueError,'INVALID_HOST_COMPLETION_MINIMUMS'):
+                create(completion_minimums=minimums)
+
     def test_pair_driver_rejects_missing_confirmation_before_creating_directory(self):
         from tools.run_repository_context_pairs import run
         from argparse import Namespace
@@ -627,7 +642,7 @@ class RepositoryContextNativeTests(unittest.TestCase):
             # synthetic plan comes from the same explicit test model preview.
             with patch('integrations.repository_model.RepositoryDeepSeekClient.preview',
                        return_value=ScriptedModel().preview()):
-                plan=make_plan(cost_limit_microunits=950000)
+                plan=make_plan(cost_limit_microunits=950000,source_read_limit_bytes=8*1024*1024)
             args=Namespace(output=batch,confirmed_plan=plan['plan_sha256'],allow_cloud=True,confirmed_budget_usd=8)
             with patch.object(RepositoryEvaluationService,'_model',side_effect=lambda:ScriptedModel()),\
                  patch('integrations.repository_model.RepositoryDeepSeekClient.send',side_effect=AssertionError('cloud forbidden')):

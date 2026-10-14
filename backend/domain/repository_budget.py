@@ -14,6 +14,10 @@ MAX_INTEGER = 2**63 - 1
 GRANT_CAPS = dict(zip(DIMENSIONS, (20, 20, 40, 2097152, 2097152, 1048576,
     1048576, 16777216, 600000, 180000, 1800000, MAX_INTEGER)))
 
+# Only a separately previewed initial allocation may cover more H monitoring.
+# Defaults and each later L2 increment stay unchanged; no automatic increase.
+INITIAL_RUNTIME_CAPS = {**GRANT_CAPS, 'source_read_bytes': 8 * 1024 * 1024}
+
 
 class BudgetError(ValueError):
     """A budget command cannot safely be applied."""

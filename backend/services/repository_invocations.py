@@ -42,6 +42,7 @@ class RepositoryInvocations:
         if self.cancel.is_set(): raise AuthorizationError('CONTEXT_AUTHORIZATION_REVOKED')
         now=self.now()
         with self.budget._transaction(self.root,now) as connection:
+            now = self.budget.transaction_now(connection, now)
             row,body=self.authorization._valid_grant(connection,self.root,self.grant['grant_id'],now)
             if (row['version']!=self.grant['version'] or row['epoch']!=self.grant['epoch'] or
                 body['resource_manifest_sha256']!=snapshot.manifest_sha256 or

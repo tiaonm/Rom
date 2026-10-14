@@ -25,6 +25,7 @@ class RepositoryApprovalMetrics:
 
     def expire(self, root, *, now_ms):
         with self.budget._transaction(root, now_ms) as connection:
+            now_ms = self.budget.transaction_now(connection, now_ms)
             self._expire(connection, root, now_ms)
 
     def _expire(self, connection, root, now_ms):
@@ -41,6 +42,7 @@ class RepositoryApprovalMetrics:
     def incident(self, root, *, approval_id, incident_id, reason, now_ms):
         body = {'approval_id': approval_id, 'incident_id': incident_id, 'reason': reason}
         with self.budget._transaction(root, now_ms) as connection:
+            now_ms = self.budget.transaction_now(connection, now_ms)
             replay = self.budget.replay_command(connection, root, incident_id, 'incident', body)
             if replay is not None: return replay
             facts = self._facts(connection, root)
@@ -55,6 +57,7 @@ class RepositoryApprovalMetrics:
     def revoke(self, root, *, approval_id, user_action_id, now_ms):
         body = {'approval_id': approval_id, 'reason': 'host_authority_revoked'}
         with self.budget._transaction(root, now_ms) as connection:
+            now_ms = self.budget.transaction_now(connection, now_ms)
             replay = self.budget.replay_command(connection, root, user_action_id, 'revoke_card', body)
             if replay is not None: return replay
             card = next((d for k,d in self._facts(connection, root) if k=='approval.presented' and d['approval_id']==approval_id), None)
@@ -72,9 +75,12 @@ class RepositoryApprovalMetrics:
             'expires_at_ms': expires_at_ms}
         approval_id = 'card:' + digest(body)[:48]
         with self.budget._transaction(root, now_ms) as connection:
+            now_ms = self.budget.transaction_now(connection, now_ms)
             replay = self.budget.replay_command(connection, root, approval_id, 'present', body)
             if replay is not None:
                 return replay
+            if expires_at_ms <= now_ms:
+                raise ValueError('INVALID_APPROVAL_PRESENTATION')
             self._expire(connection, root, now_ms)
             facts = self._facts(connection, root)
             closed = {d['approval_id'] for k,d in facts if k in ('approval.decided','approval.expired','approval.revoked')}
@@ -92,6 +98,7 @@ class RepositoryApprovalMetrics:
         if decision not in ('approved', 'denied', 'revoked') or issuer != card['issuer']:
             raise ValueError('INVALID_APPROVAL_DECISION')
         with self.budget._transaction(root, now_ms) as connection:
+            now_ms = self.budget.transaction_now(connection, now_ms)
             body = {'approval_id': card['approval_id'], 'decision': decision, 'issuer': issuer}
             replay = self.budget.replay_command(connection, root, user_action_id, 'decide', body)
             if replay is not None:

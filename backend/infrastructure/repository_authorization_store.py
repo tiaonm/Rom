@@ -9,7 +9,7 @@ import json
 
 from sqlalchemy import func, insert, select, update
 
-from domain.repository_budget import BudgetError, MAX_INTEGER, GRANT_CAPS, increased_limits, vector
+from domain.repository_budget import BudgetError, MAX_INTEGER, INITIAL_RUNTIME_CAPS, increased_limits, vector
 from domain.task_kernel import new_uuid7
 from infrastructure.repository_budget_store import RepositoryBudgetStore, canonical, digest, identifier
 from infrastructure.task_event_store import IdempotencyConflict
@@ -80,7 +80,7 @@ class RepositoryAuthorizationStore:
         renewal = None if budget_increment is None else vector(budget_increment, complete=True)
         initial = None if initial_limits is None else vector(initial_limits, complete=True)
         if initial is not None and (renewal is not None or not initial['elapsed_ms']
-                or any(initial[d] > GRANT_CAPS[d] for d in initial)):
+                or any(initial[d] > INITIAL_RUNTIME_CAPS[d] for d in initial)):
             raise AuthorizationError('invalid initial runtime limits')
         command = {'grant': body, 'budget_increment': renewal}
         if initial is not None:
@@ -89,7 +89,11 @@ class RepositoryAuthorizationStore:
                 command['initial_preview_sha256'] = sha256(initial_preview_sha256)
         elif initial_preview_sha256 is not None:
             raise AuthorizationError('initial preview without activation limits')
+        activation_started_at_ms = now_ms
         with self.budget._transaction(root, now_ms) as connection:
+            now_ms = self.budget.transaction_now(connection, now_ms)
+            if not now_ms < expires <= now_ms + 1800000:
+                raise AuthorizationError('scope grant TTL exceeds thirty minutes')
             account = self.budget._account(connection, root)
             replay = self.budget.replay_command(connection, root, body['user_action_id'], 'grant', command)
             if replay is not None:
@@ -117,11 +121,13 @@ class RepositoryAuthorizationStore:
                 spent = self.budget._balances(connection, account, now_ms)
                 if any(initial[d] < spent[d]['settled'] for d in initial if d != 'elapsed_ms'):
                     raise AuthorizationError('initial runtime limits cannot refund preparation usage')
-                deadline = now_ms + initial['elapsed_ms']
+                # The caller already bound this deadline in the approved policy.
+                # Writer-lock wait consumes time; it must never extend approval.
+                deadline = activation_started_at_ms + initial['elapsed_ms']
                 if deadline > MAX_INTEGER:
                     raise AuthorizationError('initial runtime deadline overflow')
                 connection.execute(update(accounts).where(accounts.c.root_task_id == root).values(
-                    limits_json=canonical(initial), started_at_ms=now_ms, deadline_ms=deadline))
+                    limits_json=canonical(initial), started_at_ms=activation_started_at_ms, deadline_ms=deadline))
                 self.budget._record(connection, root, 'agent.budget.runtime_activated', {
                     'limits': initial, 'preparation_started_at_ms': account['started_at_ms'],
                     'preparation_elapsed_ms': max(0, now_ms - account['started_at_ms']),
@@ -215,6 +221,7 @@ class RepositoryAuthorizationStore:
         if kind not in TOOL_VERSIONS and kind not in INTERNAL_KINDS:
             raise AuthorizationError("unregistered invocation kind")
         with self.budget._transaction(root, now_ms) as connection:
+            now_ms = self.budget.transaction_now(connection, now_ms)
             operation = self.budget._operation(connection, root, request_id)
             binding = json.loads(operation["binding_json"])
             grant, grant_body = self._valid_grant(connection, root, binding["grant_id"], now_ms)
@@ -274,6 +281,7 @@ class RepositoryAuthorizationStore:
             raise AuthorizationError("invalid host signature")
         root, request = body["root_task_id"], body["request_id"]
         with self.budget._transaction(root, now_ms) as connection:
+            now_ms = self.budget.transaction_now(connection, now_ms)
             permit = connection.execute(select(permits).where(permits.c.nonce == body["nonce"], permits.c.root_task_id == root)).mappings().one_or_none()
             if permit is None or permit["body_hash"] != digest(body) or permit["body_json"] != canonical(body):
                 raise AuthorizationError("permit record does not match signed body")
@@ -308,6 +316,7 @@ class RepositoryAuthorizationStore:
             raise AuthorizationError('invalid executor signature')
         root, request = body['root_task_id'], body['request_id']
         with self.budget._transaction(root, now_ms) as connection:
+            now_ms = self.budget.transaction_now(connection, now_ms)
             permit = connection.execute(select(permits).where(permits.c.nonce == body['nonce'], permits.c.root_task_id == root)).mappings().one_or_none()
             action = find_action(connection, root, request)
             if (permit is None or action is None or permit['body_hash'] != digest(body)
@@ -334,6 +343,7 @@ class RepositoryAuthorizationStore:
     def revoke(self, root, *, grant_id, user_action_id, now_ms):
         identifier(user_action_id)
         with self.budget._transaction(root, now_ms) as connection:
+            now_ms = self.budget.transaction_now(connection, now_ms)
             row = connection.execute(select(grants).where(grants.c.root_task_id == root, grants.c.grant_id == grant_id)).mappings().one_or_none()
             if row is None:
                 raise AuthorizationError("grant missing")

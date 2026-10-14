@@ -243,6 +243,7 @@ class RepositoryPublicationService:
                     'expires_at_ms': now + 30000, 'files': [{**change, 'before_content': source['original'][change['path']],
                         'after_content': candidate.file(change['file_id']).raw.decode()} for change in review['changes']]}
                 with self.budget._transaction(root, now) as connection:
+                    now = self.budget.transaction_now(connection, now)
                     account = self.budget._account(connection, root)
                     if account['blocked_reason'] not in (None, 'recovery_requires_authorization'):
                         raise ValueError('PUBLICATION_ACCOUNT_REQUIRES_RECONCILIATION')

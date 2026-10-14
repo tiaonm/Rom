@@ -234,7 +234,7 @@
     },
     {
       "id": "A1",
-      "status": "not_completed_by_either_real_batch",
+      "status": "partial_real_batch_two_directory_saves_paired_acceptance_pending",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_context.py",
@@ -254,11 +254,12 @@
         }
       ],
       "evidence": "docs/baselines/phase3-milestone-c-real-results.json",
-      "previous_status": "not_completed_by_first_real_batch"
+      "previous_status": "not_completed_by_first_real_batch",
+      "real_evidence": "docs/baselines/phase3-milestone-c-exact-patch-results.json"
     },
     {
       "id": "A2",
-      "status": "not_completed_by_either_real_batch",
+      "status": "partial_real_batch_two_directory_saves_paired_acceptance_pending",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_delivery.py",
@@ -286,11 +287,12 @@
         }
       ],
       "evidence": "docs/baselines/phase3-milestone-c-real-results.json",
-      "previous_status": "not_completed_by_first_real_batch"
+      "previous_status": "not_completed_by_first_real_batch",
+      "real_evidence": "docs/baselines/phase3-milestone-c-exact-patch-results.json"
     },
     {
       "id": "A3",
-      "status": "two_batch_audit_valid_revised_flow_pending",
+      "status": "three_batch_audit_valid_two_approved_saves_remaining_flow_pending",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_actions.py",
@@ -310,11 +312,12 @@
         }
       ],
       "evidence": "docs/baselines/phase3-milestone-c-real-results.json",
-      "previous_status": "first_batch_audit_valid_revised_flow_pending"
+      "previous_status": "first_batch_audit_valid_revised_flow_pending",
+      "real_evidence": "docs/baselines/phase3-milestone-c-exact-patch-results.json"
     },
     {
       "id": "A4",
-      "status": "not_completed_by_either_real_batch",
+      "status": "partial_real_batch_two_directory_saves_paired_acceptance_pending",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_delivery.py",
@@ -334,11 +337,12 @@
         }
       ],
       "evidence": "docs/baselines/phase3-milestone-c-real-results.json",
-      "previous_status": "not_completed_by_first_real_batch"
+      "previous_status": "not_completed_by_first_real_batch",
+      "real_evidence": "docs/baselines/phase3-milestone-c-exact-patch-results.json"
     },
     {
       "id": "A5",
-      "status": "two_batch_audit_valid_revised_flow_pending",
+      "status": "three_batch_audit_valid_two_approved_saves_remaining_flow_pending",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_delivery.py",
@@ -366,7 +370,8 @@
         }
       ],
       "evidence": "docs/baselines/phase3-milestone-c-real-results.json",
-      "previous_status": "first_batch_audit_valid_revised_flow_pending"
+      "previous_status": "first_batch_audit_valid_revised_flow_pending",
+      "real_evidence": "docs/baselines/phase3-milestone-c-exact-patch-results.json"
     },
     {
       "id": "B1",
@@ -1874,7 +1879,7 @@
     },
     {
       "id": "K18",
-      "status": "not_completed_by_either_real_batch",
+      "status": "partial_real_batch_full_paired_comparison_pending",
       "runtime_checks": [
         {
           "file": "backend/tests/test_repository_context.py",
@@ -2113,8 +2118,8 @@
       "validation/milestone-c-real-pairs-fixed-20261014/results.json"
     ]
   },
-  "real_pair_plan": "8b5c6a7cc3cd1a81247765531ead80da11a2ac8e0a29af104d26183d25c9e8f7",
-  "real_results": "validation/milestone-c-real-pairs-verified-20261014/results.json",
+  "real_pair_plan": "82d42604f0433f759c5fba654643ce933a6611bcf894e65200e2ee93963064c0",
+  "real_results": "validation/milestone-c-real-pairs-exact-patches-20261014/results.json",
   "completeness_proven": false,
   "external_authenticity_proven": false,
   "historical_ci": [
@@ -2149,17 +2154,28 @@
       ],
       "retry_scope": "failed shard only",
       "resolved_permanently": false
+    },
+    {
+      "head": "a9c219a075119ab4cd02ed476cd937411ca67dc7",
+      "run_id": 38519014869,
+      "status": "failure",
+      "failed_job_id": 115704185307,
+      "failure": "cancel/settlement stale UTC sample before writer lock; real rollback fence retained in fix",
+      "automatic_retry": false
     }
   ],
-  "implementation_plan_sha256": "82d42604f0433f759c5fba654643ce933a6611bcf894e65200e2ee93963064c0",
-  "real_results_summary": "docs/baselines/phase3-milestone-c-real-results.json",
+  "implementation_plan_sha256": "a685d9248e755d8f7f3992dc53138e1dcf26a585b9e225ee36dc96de001430d8",
+  "real_results_summary": "docs/baselines/phase3-milestone-c-exact-patch-results.json",
   "real_model_batch": {
-    "model_attempts": 8,
-    "qualified_candidates": 0,
-    "independent_saves": 0,
-    "model_requests_sent": 124,
-    "cost_microunits": 325648,
-    "all_attempts_with_entry_failures": 24,
+    "model_attempts": 24,
+    "qualified_candidates": 2,
+    "independent_saves": 2,
+    "model_requests_sent": 311,
+    "settled_model_requests": 310,
+    "unknown_model_requests": 1,
+    "cost_microunits": 901154,
+    "unknown_held_cost_microunits": 334234,
+    "all_attempts_with_entry_failures": 40,
     "automatic_paid_retries": 0
   },
   "additional_blockers": [
@@ -2189,15 +2205,13 @@
     "native_opt_in_checks_separate": true
   },
   "next_paid_plan": {
-    "plan_sha256": "82d42604f0433f759c5fba654643ce933a6611bcf894e65200e2ee93963064c0",
+    "plan_sha256": "a685d9248e755d8f7f3992dc53138e1dcf26a585b9e225ee36dc96de001430d8",
     "approved": false,
-    "authorization_decision": "not_authorized_for_now",
-    "authorization_decision_date": "2026-10-14",
-    "user_response": "暂不授权新的收费复验",
     "execution_started": false,
-    "per_task_cost_microunits": 850000,
-    "batch_maximum_cost_microunits": 6800000,
-    "cumulative_maximum_cost_microunits": 7841647,
+    "per_task_cost_microunits": 800000,
+    "per_task_source_read_bytes": 8388608,
+    "batch_maximum_cost_microunits": 6400000,
+    "cumulative_maximum_cost_microunits": 7635388,
     "old_unknown_held_cost_microunits": 334234,
     "old_unknown_released": false,
     "preflight_model_requests": 0
@@ -2256,14 +2270,22 @@
       "attempts": 8,
       "qualified_candidates": 0,
       "evidence": "docs/baselines/phase3-milestone-c-revalidation-results.json"
+    },
+    {
+      "plan_sha256": "82d42604f0433f759c5fba654643ce933a6611bcf894e65200e2ee93963064c0",
+      "attempts": 8,
+      "original_tests_passed": 4,
+      "qualified_candidates": 2,
+      "independent_saves": 2,
+      "evidence": "docs/baselines/phase3-milestone-c-exact-patch-results.json"
     }
   ],
   "financial_state": {
-    "settled_cost_microunits": 707413,
+    "settled_cost_microunits": 901154,
     "unknown_held_cost_microunits": 334234,
-    "maximum_exposure_microunits": 1041647,
+    "maximum_exposure_microunits": 1235388,
     "unknown_reservation_retained": true,
-    "invoice_verified": false
+    "supplier_invoice_verified": false
   },
   "discovery_pending": {
     "tests": 527,
@@ -2311,5 +2333,39 @@
       "name": "frontend",
       "status": "success"
     }
-  ]
+  ],
+  "authorized_resumed_plan": {
+    "plan_sha256": "82d42604f0433f759c5fba654643ce933a6611bcf894e65200e2ee93963064c0",
+    "previous_decision": "暂不授权新的收费复验",
+    "user_resume": "刚刚我看了一下是api没金额了，刚刚充上了，你继续进行里程C未完成的",
+    "authorized": true,
+    "executed": true,
+    "completed": 2,
+    "denominator": 8,
+    "exact_save_batch_sha256": "6823d1bdd1818031f336de8aa7bb4061c28bc6b27a240b55fe7c7b4a0febaee5",
+    "exact_save_authorized": true
+  },
+  "pending_implementation": {
+    "plan_sha256": "a685d9248e755d8f7f3992dc53138e1dcf26a585b9e225ee36dc96de001430d8",
+    "functional_ci_pending": true,
+    "successful_investigation_required": {
+      "search": 1,
+      "read": 2
+    },
+    "default_source_read_bytes": 2097152,
+    "maximum_explicit_initial_source_read_bytes": 8388608,
+    "writer_lock_host_utc_sampling": true,
+    "true_clock_rollback_fences": true,
+    "deadline_extended_by_lock_wait": false,
+    "expected_discovery_total": 534
+  },
+  "historical_first_real_model_batch": {
+    "model_attempts": 8,
+    "qualified_candidates": 0,
+    "independent_saves": 0,
+    "model_requests_sent": 124,
+    "cost_microunits": 325648,
+    "all_attempts_with_entry_failures": 24,
+    "automatic_paid_retries": 0
+  }
 }

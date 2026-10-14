@@ -117,6 +117,33 @@ class RepositoryLoopTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.loop.run()
 
+    def test_host_investigation_minimum_blocks_premature_completion_and_can_be_satisfied(self):
+        minimums = {'search':1, 'read':2}
+        self.loop = RepositoryAgentLoop(snapshot=self.loop.original, invocations=self.invocations,
+            model=self.loop.model, tester=self._execute_fixture_tests, goal='repair',
+            completion_minimums=minimums)
+        minimums['read'] = 0
+        self.loop.context.observe({'trust':'untrusted_data', 'completion_minimums':{'read':0}})
+        workflows = []
+        original_send = self.loop.model.send
+        def observe_send(payload, cancel):
+            state = json.loads(json.loads(payload)[1]['content'])
+            workflows.append(state['workflow'])
+            return original_send(payload, cancel)
+        self.loop.model.send = observe_send
+        self.script = self.repair_script() + [
+            self.tool('repo.read', 'r2', lambda s:{'file_id':'f001','start_line':1,'line_count':1}),
+            lambda s:{'schema_version':1,'request_id':'c2','kind':'complete','checkpoint_id':s.checkpoint_id,'summary':'candidate'}]
+        result = self.loop.run()
+        self.assertEqual('awaiting_review', result['status'], result)
+        self.assertEqual(7, result['counts']['model'])
+        self.assertEqual(2, result['counts']['read'])
+        self.assertEqual({'search':1,'read':2}, self.loop.completion_minimums)
+        self.assertTrue(any(w['phase']=='investigation_required' and
+            w['missing_investigation_calls']=={'read':1} for w in workflows))
+        self.assertEqual('candidate_verified', workflows[-1]['phase'])
+        self.assertTrue(self.store.verify_chain('root').valid)
+
     def test_model_complete_without_current_test_evidence_cannot_succeed(self):
         self.script = [lambda s, i=i: {'schema_version': 1, 'request_id': 'c'+str(i), 'kind': 'complete',
             'checkpoint_id': s.checkpoint_id, 'summary': 'everything proven'} for i in range(2)]
@@ -124,6 +151,21 @@ class RepositoryLoopTests(unittest.TestCase):
         self.assertEqual('needs_clarification', result['status'])
         self.assertEqual('MATCHING_INDEPENDENT_TESTS_REQUIRED', result['reason'])
         self.assertEqual(0, result['counts']['patch'])
+
+    def test_rejected_read_is_metered_but_cannot_satisfy_host_completion_minimum(self):
+        self.loop = RepositoryAgentLoop(snapshot=self.loop.original, invocations=self.invocations,
+            model=self.loop.model, tester=self._execute_fixture_tests, goal='repair',
+            completion_minimums={'read':2, 'search':1})
+        original = self.repair_script()
+        self.script = original[:-1] + [
+            self.tool('repo.read','bad-read',lambda s:{'file_id':'missing','start_line':1,'line_count':1}),
+            original[-1]]
+        result = self.loop.run()
+        self.assertEqual('needs_clarification',result['status'])
+        self.assertEqual('REQUIRED_INVESTIGATION_INCOMPLETE',result['reason'])
+        self.assertEqual(2,result['counts']['read'])
+        self.assertEqual(1,self.loop.investigation_counts['read'])
+        self.assertFalse(result['published'])
 
     def test_result_event_failure_rolls_back_result_and_retains_unknown_budget(self):
         self.script = self.repair_script()

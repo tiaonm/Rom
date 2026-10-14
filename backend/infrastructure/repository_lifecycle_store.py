@@ -32,6 +32,7 @@ class RepositoryLifecycleStore:
         identifier(checkpoint_id, 64)
         root = self.budget.account_for_task(task_id)
         with self.budget._transaction(root, now_ms) as connection:
+            now_ms = self.budget.transaction_now(connection, now_ms)
             existing = connection.execute(select(profiles).where(profiles.c.task_id == task_id)).mappings().one_or_none()
             if existing:
                 if existing['checkpoint_id'] != checkpoint_id:
@@ -71,6 +72,7 @@ class RepositoryLifecycleStore:
             identifier(reason_code, 96)
         root = self.budget.account_for_task(task_id)
         with (nullcontext(_connection) if _connection is not None else self.budget._transaction(root, now_ms)) as connection:
+            now_ms = self.budget.transaction_now(connection, now_ms)
             row = self._profile(connection, task_id)
             if row['version'] != expected_version:
                 raise ProjectionVersionConflict('repository profile changed')

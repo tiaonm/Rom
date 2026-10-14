@@ -40,10 +40,18 @@ def clock_value(value):
 
 
 class RepositoryBudgetStore:
-    def __init__(self, event_store: TaskEventStore):
+    def __init__(self, event_store: TaskEventStore, *, clock=None):
         if event_store.engine.dialect.name != "sqlite":
             raise BudgetError("repository budget supports SQLite only")
         self.store = event_store
+        if clock is not None and not callable(clock):
+            raise BudgetError('host clock must be callable')
+        self.clock = clock
+
+    @staticmethod
+    def transaction_now(connection, fallback):
+        """The host observation made under this transaction's SQLite writer lock."""
+        return connection.info.get('repository_transaction_now_ms', fallback)
 
     def _record(self, connection, root, event_type, details, binding=None):
         projection = self.store._projection_row(connection, root)
@@ -111,6 +119,11 @@ class RepositoryBudgetStore:
             # Acquire the writer lock before reading balances. Also protects against
             # different processes; the partial unique index is an additional guard.
             connection.exec_driver_sql("BEGIN IMMEDIATE")
+            # A timestamp sampled before BEGIN IMMEDIATE can arrive after a
+            # newer transaction. Live services resample under the writer lock;
+            # actual UTC rollback still freezes the account, without clamping.
+            if self.clock is not None:
+                now = clock_value(self.clock())
             row = connection.execute(select(accounts).where(accounts.c.root_task_id == root)).mappings().one_or_none()
             if row and now < row["last_observed_ms"]:
                 connection.execute(update(accounts).where(accounts.c.root_task_id == root).values(
@@ -118,7 +131,11 @@ class RepositoryBudgetStore:
                 self._record(connection, root, "agent.budget.frozen", {"reason_code": "clock_rollback"})
                 rollback = True
             else:
-                yield connection
+                connection.info['repository_transaction_now_ms'] = now
+                try:
+                    yield connection
+                finally:
+                    connection.info.pop('repository_transaction_now_ms', None)
                 if row:
                     connection.execute(update(accounts).where(accounts.c.root_task_id == root).values(last_observed_ms=now))
                     current = self._account(connection, root)
@@ -183,8 +200,11 @@ class RepositoryBudgetStore:
         clock_value(now_ms)
         if limits["elapsed_ms"] <= 0 or now_ms + limits["elapsed_ms"] > MAX_INTEGER:
             raise BudgetError("invalid deadline")
-        request_hash = digest({"limits": limits, "currency": currency, "started_at_ms": now_ms})
+        started_at_ms = now_ms
+        deadline_ms = started_at_ms + limits['elapsed_ms']
+        request_hash = digest({"limits": limits, "currency": currency, "started_at_ms": started_at_ms})
         with self._transaction(root, now_ms) as connection:
+            now_ms = self.transaction_now(connection, now_ms)
             linked = connection.execute(select(links.c.root_task_id).where(links.c.task_id == root)).scalar_one_or_none()
             if linked is not None:
                 raise BudgetError('linked tasks must reuse their existing root account')
@@ -193,11 +213,13 @@ class RepositoryBudgetStore:
                 if existing["created_request_hash"] != request_hash:
                     raise IdempotencyConflict("root account cannot be reset")
                 return
+            if now_ms >= deadline_ms:
+                raise BudgetError('invalid deadline')
             self.store._projection_row(connection, root)
             connection.execute(insert(accounts).values(
                 root_task_id=root, limits_json=canonical(limits), currency=currency,
-                created_request_hash=request_hash, started_at_ms=now_ms,
-                deadline_ms=now_ms + limits["elapsed_ms"], last_observed_ms=now_ms, epoch=1, version=1))
+                created_request_hash=request_hash, started_at_ms=started_at_ms,
+                deadline_ms=deadline_ms, last_observed_ms=now_ms, epoch=1, version=1))
             self._record(connection, root, "agent.budget.opened", {"limits": limits, "currency": currency, "observed_at": now_ms})
 
     def reserve(self, root, request_id, amounts, *, binding, timeout_ms, epoch, now_ms):
@@ -230,6 +252,7 @@ class RepositoryBudgetStore:
             raise BudgetError("a model request requires its own round and cannot also be a tool action")
         request_hash = digest({"amounts": amounts, "binding": binding, "timeout_ms": timeout_ms, "epoch": epoch})
         with self._transaction(root, now_ms) as connection:
+            now_ms = self.transaction_now(connection, now_ms)
             account = self._account(connection, root)
             existing = connection.execute(select(operations).where(
                 operations.c.root_task_id == root, operations.c.request_id == request_id)).mappings().one_or_none()
@@ -272,6 +295,7 @@ class RepositoryBudgetStore:
         A caller must NEVER execute merely because the stored state is dispatched.
         """
         with self._transaction(root, now_ms) as connection:
+            now_ms = self.transaction_now(connection, now_ms)
             return self._mark_dispatched(connection, root, request_id, epoch=epoch, now_ms=now_ms)
 
     def _mark_dispatched(self, connection, root, request_id, *, epoch, now_ms, permit_hash=None):
@@ -303,6 +327,7 @@ class RepositoryBudgetStore:
             raise BudgetError("elapsed is derived from the persistent deadline")
         resolution_hash = digest({"state": state, "actual": actual, "evidence_refs": refs})
         with self._transaction(root, now_ms) as connection:
+            now_ms = self.transaction_now(connection, now_ms)
             return self._resolve(connection, root, request_id, state=state, actual=actual, refs=refs, resolution_hash=resolution_hash, now_ms=now_ms)
 
     def _resolve(self, connection, root, request_id, *, state, actual, refs, resolution_hash, now_ms, result=None, result_ref=None):
@@ -343,6 +368,7 @@ class RepositoryBudgetStore:
         refs = [result_ref]
         resolution_hash = digest({'state': 'settled', 'actual': actual, 'evidence_refs': refs})
         with self._transaction(root, now_ms) as connection:
+            now_ms = self.transaction_now(connection, now_ms)
             operation = self._operation(connection, root, request_id)
             existing = connection.execute(select(task_payloads).where(task_payloads.c.payload_ref == result_ref)).mappings().one_or_none()
             account = self._account(connection, root)
@@ -404,6 +430,7 @@ class RepositoryBudgetStore:
 
     def freeze_for_recovery(self, root, *, now_ms):
         with self._transaction(root, now_ms) as connection:
+            now_ms = self.transaction_now(connection, now_ms)
             account = self._account(connection, root)
             # A restart must not turn an integrity/overrun fence into an ordinary
             # renewable grant. Recovery may only preserve or strengthen a fence.
@@ -439,6 +466,7 @@ class RepositoryBudgetStore:
         identifier(issuer)
         body = {'task_id': task_id, 'issuer': issuer}
         with self._transaction(root, now_ms) as connection:
+            now_ms = self.transaction_now(connection, now_ms)
             replay = self.replay_command(connection, root, user_action_id, 'link', body)
             if replay is not None:
                 return replay
@@ -479,6 +507,7 @@ class RepositoryBudgetStore:
         identifier(issuer)
         body = {'request_id': request_id, 'issuer': issuer, 'mode': 'charge_full_reservation'}
         with self._transaction(root, now_ms) as connection:
+            now_ms = self.transaction_now(connection, now_ms)
             replay = self.replay_command(connection, root, user_action_id, 'abandon', body)
             if replay is not None:
                 return replay

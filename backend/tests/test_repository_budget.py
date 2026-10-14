@@ -145,6 +145,69 @@ class RepositoryBudgetTests(TestCase):
             self.ledger.mark_dispatched("root", "request-1", epoch=1, now_ms=1799)
         self.assertEqual("clock_rollback", self.ledger.snapshot("root", now_ms=1800)["blocked_reason"])
 
+    def test_live_clock_is_sampled_after_writer_lock_and_stale_call_does_not_freeze(self):
+        import threading
+        from sqlalchemy import event
+        entered = threading.Event()
+        clock_reads = []
+        other = TaskEventStore(self.url)
+        live = RepositoryBudgetStore(other, clock=lambda: clock_reads.append(1500) or 1500)
+        def observe_begin(connection, cursor, statement, parameters, context, executemany):
+            if statement == 'BEGIN IMMEDIATE':
+                entered.set()
+        event.listen(other.engine, 'before_cursor_execute', observe_begin)
+        try:
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                with self.ledger._transaction('root', 1200):
+                    future = pool.submit(live.reserve, 'root', 'delayed-clock-request',
+                        {'model_requests':1, 'rounds':1, 'cost_microunits':60},
+                        binding=self.binding, timeout_ms=100, epoch=1, now_ms=1100)
+                    self.assertTrue(entered.wait(2))
+                    self.assertFalse(future.done())
+                    self.assertEqual([], clock_reads)
+                self.assertFalse(future.result(timeout=3)['replayed'])
+            self.assertEqual([1500], clock_reads)
+            state = live.snapshot('root', now_ms=1500)
+            self.assertIsNone(state['blocked_reason'])
+            self.assertEqual(60, state['balances']['cost_microunits']['held'])
+            self.assertTrue(self.store.verify_chain('root').valid)
+            with other.engine.connect() as connection:
+                self.assertNotIn('repository_transaction_now_ms', connection.info)
+        finally:
+            event.remove(other.engine, 'before_cursor_execute', observe_begin)
+            other.close()
+
+    def test_live_clock_rollback_fences_even_with_a_newer_caller_timestamp(self):
+        self.reserve(now_ms=1500)
+        live = RepositoryBudgetStore(self.store, clock=lambda:1499)
+        with self.assertRaisesRegex(BudgetError, 'clock rollback'):
+            live.mark_dispatched('root', 'request-1', epoch=1, now_ms=1800)
+        state = live.recovery_view('root', now_ms=1800)
+        self.assertEqual('clock_rollback', state['blocked_reason'])
+        self.assertEqual('reserved', state['operations'][0]['state'])
+        self.assertEqual(60, state['balances']['cost_microunits']['held'])
+        self.assertFalse(any(e.event.event_type=='agent.operation.dispatched' for e in self.store.list_events('root')))
+
+    def test_live_account_replay_keeps_original_deadline_and_uses_fresh_observation(self):
+        live=RepositoryBudgetStore(self.store,clock=lambda:1500)
+        live.open_account('root',self.limits,currency='USD',now_ms=1000)
+        state=live.snapshot('root',now_ms=1500)
+        self.assertIsNone(state['blocked_reason'])
+        self.assertEqual(2000,state['deadline_ms'])
+        self.assertEqual(500,state['balances']['elapsed_ms']['available'])
+        self.assertTrue(self.store.verify_chain('root').valid)
+
+    def test_live_dispatch_uses_post_lock_time_for_unchanged_deadline(self):
+        self.reserve(now_ms=1800)
+        live = RepositoryBudgetStore(self.store, clock=lambda:1901)
+        with self.assertRaises(BudgetError):
+            live.mark_dispatched('root', 'request-1', epoch=1, now_ms=1850)
+        state = live.recovery_view('root', now_ms=1901)
+        self.assertIsNone(state['blocked_reason'])
+        self.assertEqual(2000, state['deadline_ms'])
+        self.assertEqual('reserved', state['operations'][0]['state'])
+        self.assertFalse(any(e.event.event_type=='agent.operation.dispatched' for e in self.store.list_events('root')))
+
     def test_event_write_failure_rolls_back_reservation_and_balances(self):
         before = len(self.store.list_events("root"))
         with patch.object(self.store, "_append_event", side_effect=OSError("disk failure")):

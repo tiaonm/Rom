@@ -94,17 +94,23 @@ def prior_cost_evidence(path,*,include_unknown_bound=False):
         if held!=balance['held'] or balance['overrun'] or cost!=balance['settled'] or cost!=row['model_cost_microunits']:
             raise ValueError('PRIOR_MODEL_COST_MISMATCH')
         total+=cost+held; unknown_cost+=held
+    prior=plan.get('prior_cost_evidence',{})
     return {'cost_microunits':total,'inherited_cost_microunits':inherited,
+        'inherited_unknown_held_cost_microunits':prior.get('unknown_held_cost_microunits',0)+prior.get('inherited_unknown_held_cost_microunits',0),
+        'inherited_unknown_requests':prior.get('unknown_requests',[])+prior.get('inherited_unknown_requests',[]),
         'current_batch_cost_microunits':total-inherited-unknown_cost,'unknown_held_cost_microunits':unknown_cost,
         'unknown_requests':unknown,'unknown_bounds_included':include_unknown_bound,
         'results_sha256':digest(raw),'plan_sha256':results['plan_sha256']}
 
 
-def make_plan(*,cost_limit_microunits=1000000,prior_results=None,include_unknown_bound=False):
+def make_plan(*,cost_limit_microunits=1000000,prior_results=None,include_unknown_bound=False,
+              source_read_limit_bytes=2097152):
     prior=prior_cost_evidence(prior_results,include_unknown_bound=include_unknown_bound)
     if (type(cost_limit_microunits) is not int or not 0<cost_limit_microunits<=1000000 or
         prior['cost_microunits']+8*cost_limit_microunits>8000000):
         raise ValueError('CUMULATIVE_EIGHT_USD_LIMIT')
+    if type(source_read_limit_bytes) is not int or not 0<source_read_limit_bytes<=8*1024*1024:
+        raise ValueError('INITIAL_SOURCE_READ_LIMIT_INVALID')
     model=client(); provider=model.preview()
     source_code={p.relative_to(BACKEND).as_posix():digest(p.read_bytes())
         for p in sorted(BACKEND.rglob('*.py')) if 'tests' not in p.relative_to(BACKEND).parts}
@@ -116,6 +122,8 @@ def make_plan(*,cost_limit_microunits=1000000,prior_results=None,include_unknown
                 'file_hashes':{n:digest(s.encode()) for n,s in files.items()},
                 'catalog_sha256':digest(encoded(catalog)),'cost_limit_usd':cost_limit_microunits/1000000,
                 'cost_limit_microunits':cost_limit_microunits,'model_request_limit':20,
+                'source_read_limit_bytes':source_read_limit_bytes,
+                'completion_minimums':{'search':1,'read':2},
                 'tool_call_limit':40,'elapsed_limit_minutes':30,
                 'source_bytes':sum(len(files[name].encode()) for name in scope['readable']),
                 'readable_file_count':len(scope['readable']),
@@ -143,7 +151,9 @@ def preflight(args,plan):
     store=TaskEventStore(url)
     runtime=RepositoryEvaluationService(store_provider=lambda:store,workspace_provider=lambda:internal/'runs',
         settings_provider=lambda:{'provider':'deepseek','model':settings.deepseek.model},
-        cost_limit_microunits=plan['tasks'][0]['cost_limit_microunits'])
+        cost_limit_microunits=plan['tasks'][0]['cost_limit_microunits'],
+        source_read_limit_bytes=plan['tasks'][0]['source_read_limit_bytes'],
+        completion_minimums=plan['tasks'][0]['completion_minimums'])
     runtime._initialize()
     intake=RepositoryIntakeService(store,internal_roots=[str(internal)])
     records=[]
@@ -162,7 +172,9 @@ def preflight(args,plan):
             limits=preview['limits']
             if (limits['model_requests']!=task['model_request_limit'] or limits['tool_calls']!=task['tool_call_limit'] or
                 limits['cost_microunits']!=task['cost_limit_microunits'] or
-                limits['elapsed_ms']!=task['elapsed_limit_minutes']*60000):
+                limits['elapsed_ms']!=task['elapsed_limit_minutes']*60000 or
+                limits['source_read_bytes']!=task['source_read_limit_bytes'] or
+                preview['completion_minimums']!=task['completion_minimums']):
                 raise ValueError('PLAN_RUNTIME_LIMIT_MISMATCH')
             if preview['backend']['status']!='candidate': raise ValueError('ISOLATION_UNAVAILABLE')
             balance=runtime._budget.snapshot(pending['task_id'],now_ms=runtime.now())['balances']
@@ -188,7 +200,9 @@ def run(args,plan,*,approval_origin='real'):
     store=TaskEventStore(url)
     runtime=RepositoryEvaluationService(store_provider=lambda:store,workspace_provider=lambda:internal/'runs',
         settings_provider=lambda:{'provider':'deepseek','model':settings.deepseek.model},
-        cost_limit_microunits=plan['tasks'][0]['cost_limit_microunits'])
+        cost_limit_microunits=plan['tasks'][0]['cost_limit_microunits'],
+        source_read_limit_bytes=plan['tasks'][0]['source_read_limit_bytes'],
+        completion_minimums=plan['tasks'][0]['completion_minimums'])
     runtime._initialize()
     intake=RepositoryIntakeService(store,internal_roots=[str(internal)])
     records=[]; issuer='user:confirmed-C-plan:'+plan['plan_sha256'][:24]
@@ -229,6 +243,7 @@ def run(args,plan,*,approval_origin='real'):
                     if not entry['finished'].wait(180): raise ValueError('EXPERIMENT_FINALIZATION_UNKNOWN')
                 result=runtime.get(root); write(folder/'status.json',result)
                 record.update(status=result['status'],counts=result.get('counts'),context=result.get('context'),
+                    completed_investigation_counts=result.get('completed_investigation_counts'),
                     budget=result['budget'],reason=result.get('reason'))
                 if result['status']=='awaiting_review':
                     publisher=RepositoryPublicationService(runtime._budget,intake,task_id=root)
@@ -236,7 +251,8 @@ def run(args,plan,*,approval_origin='real'):
                     record['published']=False
                     record['review_sha256']=review['review_sha256']
                     record['protected_unchanged']=all(digest((project/n).read_bytes())==task['file_hashes'][n] for n in scope['protected'])
-                    count=result['counts']; record['main_flow_counts_passed']=count['search']>=1 and count['read']>=2 and count['patch']>=1
+                    count=result['counts']; acquired=result.get('completed_investigation_counts') or {}
+                    record['main_flow_counts_passed']=acquired.get('search',0)>=1 and acquired.get('read',0)>=2 and count['patch']>=1
                     # Independent acceptance observations, separate from the
                     # agent's budgeted source guards and later save checks.
                     record['monitored_source_unchanged_at_review']=all(
@@ -296,7 +312,7 @@ def publish(args,*,approval_origin='real'):
         digest(encoded(body))!=args.confirmed_review or body['plan_sha256']!=plan['plan_sha256']):
         raise ValueError('EXACT_DIFF_REVIEW_CONFIRMATION_REQUIRED')
     internal=output/'internal'; store=TaskEventStore('sqlite:///'+(internal/'tasks.db').as_posix())
-    budget=RepositoryBudgetStore(store); intake=RepositoryIntakeService(store,internal_roots=[str(internal)])
+    budget=RepositoryBudgetStore(store,clock=lambda:int(time.time()*1000)); intake=RepositoryIntakeService(store,internal_roots=[str(internal)])
     results=json.loads((output/'results.json').read_bytes()); issuer='user:confirmed-C-diffs:'+args.confirmed_review[:24]
     try:
         for row in batch['reviews']:
@@ -338,13 +354,15 @@ def main():
     parser.add_argument('--allow-cloud',action='store_true')
     parser.add_argument('--confirmed-budget-usd',type=int)
     parser.add_argument('--task-cost-limit-microunits',type=int,default=1000000)
+    parser.add_argument('--task-source-read-limit-bytes',type=int,default=2097152)
     parser.add_argument('--prior-results',type=Path)
     parser.add_argument('--include-prior-unknown-cost-bound',action='store_true')
     args=parser.parse_args()
     if sum((args.run,args.preflight,args.publish))>1: parser.error('select one execution mode')
     if args.publish: return publish(args)
     plan=make_plan(cost_limit_microunits=args.task_cost_limit_microunits,prior_results=args.prior_results,
-                   include_unknown_bound=args.include_prior_unknown_cost_bound)
+                   include_unknown_bound=args.include_prior_unknown_cost_bound,
+                   source_read_limit_bytes=args.task_source_read_limit_bytes)
     if args.preflight: return preflight(args,plan)
     if not args.run:
         args.output.parent.mkdir(parents=True,exist_ok=True)

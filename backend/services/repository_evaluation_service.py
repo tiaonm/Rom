@@ -24,7 +24,7 @@ from infrastructure.task_kernel_schema import (repository_budget_accounts as acc
     repository_control_commands as commands)
 from integrations.repository_model import RepositoryDeepSeekClient
 from runtime.appcontainer_backend import AppContainerPythonBackend
-from services.repository_agent_loop import RepositoryAgentLoop
+from services.repository_agent_loop import RepositoryAgentLoop, validate_completion_minimums
 from services.repository_evaluation_tester import RepositoryEvaluationTester
 from services.repository_invocations import RepositoryInvocations
 from services.repository_index_service import ProjectFactCache, RepositoryIndexRunner, POLICY_VERSION
@@ -50,10 +50,15 @@ def evaluation_snapshot():
 
 
 class RepositoryEvaluationService:
-    def __init__(self, *, store_provider, workspace_provider, settings_provider, cost_limit_microunits=1000000):
+    def __init__(self, *, store_provider, workspace_provider, settings_provider, cost_limit_microunits=1000000,
+                 source_read_limit_bytes=2097152, completion_minimums=None):
         if type(cost_limit_microunits) is not int or not 0 < cost_limit_microunits <= 1000000:
             raise ValueError('INITIAL_COST_LIMIT_MUST_NARROW_DEFAULT')
         self.cost_limit_microunits = cost_limit_microunits
+        if type(source_read_limit_bytes) is not int or not 0 < source_read_limit_bytes <= 8 * 1024 * 1024:
+            raise ValueError('INITIAL_SOURCE_READ_LIMIT_INVALID')
+        self.source_read_limit_bytes = source_read_limit_bytes
+        self.completion_minimums = validate_completion_minimums(completion_minimums)
         self.store_provider, self.workspace_provider, self.settings_provider = store_provider, workspace_provider, settings_provider
         self._lock = threading.Lock()
         self._init_lock = threading.Lock()
@@ -72,7 +77,7 @@ class RepositoryEvaluationService:
         store = self.store_provider()
         if store is None:
             raise ValueError('TASK_LEDGER_UNAVAILABLE')
-        budget = RepositoryBudgetStore(store)
+        budget = RepositoryBudgetStore(store, clock=lambda: self.now())
         lifecycle = RepositoryLifecycleStore(budget)
         with store.engine.connect() as connection:
             roots = connection.execute(select(accounts.c.root_task_id)).scalars().all()
@@ -125,6 +130,7 @@ class RepositoryEvaluationService:
         backend = AppContainerPythonBackend.from_environment()
         ready = backend.readiness()
         value = {'evaluation': evaluation, 'goal': goal, 'context_mode': context_mode,
+            'completion_minimums':self.completion_minimums,
             'context_policy':{'version':POLICY_VERSION,'static_index':context_mode=='repository',
                 'index_timeout_seconds':5,'index_memory_mb':128,'project_cache_limit_bytes':2097152,
                 'project_cache_content':'revalidated_static_facts_only','initial_source_bytes':0,
@@ -136,7 +142,7 @@ class RepositoryEvaluationService:
                         'network': False, 'child_processes': False, 'per_job_preflight_required': True,
                         'test_timeout_seconds': 30, 'memory_mb': 512},
             'limits': vector({'model_requests': 20, 'rounds': 20, 'tool_calls': 40,
-                'source_read_bytes': 2097152, 'context_bytes': 2097152, 'model_output_bytes': 1048576,
+                'source_read_bytes': self.source_read_limit_bytes, 'context_bytes': 2097152, 'model_output_bytes': 1048576,
                 'tool_output_bytes': 1048576, 'evidence_bytes': 16777216, 'tool_time_ms': 600000,
                 'test_time_ms': 180000, 'elapsed_ms': 1800000, 'cost_microunits': self.cost_limit_microunits}),
             'disclosure': 'Only the selected public catalog, stated goal, host rules and bounded test results may be sent to DeepSeek.',
@@ -387,7 +393,7 @@ class RepositoryEvaluationService:
                                             grant=grant, facts_provider=facts, source_guard=source_guard, source_read_bound=source_read_bound)
         loop = RepositoryAgentLoop(snapshot=snapshot, invocations=invocations, model=model, tester=tester, goal=goal,
             context_mode=context_mode,index_runner=RepositoryIndexRunner(tester),project_cache=self._project_facts,
-            project_identity=project_identity)
+            project_identity=project_identity,completion_minimums=self.completion_minimums)
         if resume_state:
             loop.original = resume_state['original']
             loop.context.original_snapshot = loop.original

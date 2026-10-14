@@ -21,12 +21,22 @@ def interval_union(intervals):
     return result
 
 
+def validate_completion_minimums(value):
+    if value is None:
+        return {}
+    if (type(value) is not dict or set(value) - {'read', 'search'} or
+            any(type(n) is not int or not 1 <= n <= 20 for n in value.values())):
+        raise ValueError('INVALID_HOST_COMPLETION_MINIMUMS')
+    return dict(value)
+
+
 class RepositoryContextManager:
     def __init__(self, *, snapshot, invocations, rules, goal, mode='directory', index_runner=None,
-                 project_cache=None, project_identity=None):
+                 project_cache=None, project_identity=None, completion_minimums=None):
         if mode not in ('directory', 'repository'): raise ValueError('CONTEXT_MODE_INVALID')
         self.snapshot, self.invocations, self.rules, self.goal = snapshot, invocations, rules, goal
         self.original_snapshot = snapshot
+        self.completion_minimums = validate_completion_minimums(completion_minimums)
         self.requested_mode, self.mode = mode, mode
         self.runner, self.cache, self.project = index_runner, project_cache, project_identity
         self.index, self.index_receipt = None, None
@@ -192,7 +202,7 @@ class RepositoryContextManager:
             for item in value: records.extend(RepositoryContextManager.source_records(item))
         return records
 
-    def pack(self, model, *, counts, seen):
+    def pack(self, model, *, counts, seen, completed_investigation_counts=None):
         self.require_authority()
         self.build_index()
         grant = self.invocations.grant
@@ -212,11 +222,20 @@ class RepositoryContextManager:
         changed = bool(mandatory['candidate_changes'])
         current_test = self.verification if self.verification and self.verification.get('checkpoint_id')==self.snapshot.checkpoint_id else None
         tested = self.test_attempted_checkpoint==self.snapshot.checkpoint_id
+        investigation = counts if completed_investigation_counts is None else completed_investigation_counts
+        missing = {k: minimum - investigation.get(k, 0) for k, minimum in self.completion_minimums.items()
+                   if investigation.get(k, 0) < minimum}
+        candidate_verified = changed and current_test and current_test.get('tests_passed')
         mandatory['workflow'] = {'origin':'host_state','trust':'untrusted_data',
             'phase':'tests_required' if changed and not tested else
-                    'candidate_verified' if changed and current_test and current_test.get('tests_passed') else 'investigate',
+                    'investigation_required' if candidate_verified and missing else
+                    'candidate_verified' if candidate_verified else 'investigate',
             'next_step':'tests.run' if changed and not tested else
-                        'complete' if changed and current_test and current_test.get('tests_passed') else 'investigate_then_patch',
+                        'repo.'+sorted(missing)[0] if candidate_verified and missing else
+                        'complete' if candidate_verified else 'investigate_then_patch',
+            'completion_minimums':self.completion_minimums,
+            'completed_investigation_counts':{k:investigation.get(k,0) for k in ('search','read')},
+            'missing_investigation_calls':missing,
             'test_attempted_current':tested,
             'suggested_request_id':'r'+str(counts.get('model',0)+1),
             'baseline':self.baseline, 'baseline_is_current_acceptance':False}

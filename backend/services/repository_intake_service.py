@@ -23,7 +23,7 @@ from services.repository_invocations import SourceConflict
 class RepositoryIntakeService:
     def __init__(self, store, *, internal_roots):
         self.store, self.internal_roots = store, tuple(internal_roots)
-        self.budget = RepositoryBudgetStore(store)
+        self.budget = RepositoryBudgetStore(store, clock=lambda: self.now())
         self.lifecycle = RepositoryLifecycleStore(self.budget)
 
     @staticmethod
