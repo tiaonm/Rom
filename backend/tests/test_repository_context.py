@@ -75,6 +75,27 @@ class RepositoryContextTests(unittest.TestCase):
                 run(args,{'plan_sha256':'expected'})
             self.assertFalse(output.exists())
 
+    def test_selected_pair_plan_is_closed_and_does_not_rewrite_previous_evidence(self):
+        from tools.run_repository_context_pairs import make_plan,selected_projects
+        for invalid in ([],['outside'],['xmltodict','xmltodict'],'xmltodict',[{}],[True]):
+            with self.subTest(invalid=invalid),self.assertRaisesRegex(ValueError,'FIXED_PROJECT_SELECTION_REQUIRED'):
+                selected_projects(invalid)
+        self.assertEqual(('stringcase','xmltodict'),selected_projects(['xmltodict','stringcase']))
+        prior={'cost_microunits':1820013,'results_sha256':'retained','inherited_unknown_held_cost_microunits':334234}
+        with patch('tools.run_repository_context_pairs.prior_cost_evidence',return_value=prior),\
+             patch('tools.run_repository_context_pairs.client') as model:
+            model.return_value.preview.return_value={'thinking_mode':'enabled','reasoning_effort':'high'}
+            plan=make_plan(projects=['xmltodict'],reasoning_effort='high',cost_limit_microunits=800000,
+                           source_read_limit_bytes=8388608,prior_results='old')
+            self.assertEqual([('xmltodict','directory'),('xmltodict','repository')],
+                             [(t['project'],t['context_mode']) for t in plan['tasks']])
+            self.assertEqual(1600000,plan['batch_cost_limit_microunits'])
+            self.assertEqual(3420013,plan['cumulative_maximum_cost_microunits'])
+            self.assertEqual(prior,plan['prior_cost_evidence'])
+            model.assert_called_once_with(reasoning_effort='high')
+            with self.assertRaisesRegex(ValueError,'CUMULATIVE_EIGHT_USD_LIMIT'):
+                make_plan(cost_limit_microunits=800000,prior_results='old')
+
     def test_failure_focus_finds_original_test_and_inherited_helper_only_in_r(self):
         s=snapshot({'api.py':b'import logic\n','logic.py':b'def normalize(x): return x\n',
                     'test_api.py':b'import unittest\n','tests/test_other.py':b'import unittest\n'})
@@ -138,7 +159,8 @@ class RepositoryContextTests(unittest.TestCase):
                     (folder/'bundle.json').write_bytes(encoded(bundle))
                     rows.append({'project':project,'context_mode':mode,'model_cost_microunits':1000,
                         'budget':{'balances':{'cost_microunits':{'held':0,'overrun':0,'settled':1000}}}})
-            historical={'prior_cost_evidence':{'cost_microunits':500}}
+            historical={'prior_cost_evidence':{'cost_microunits':500},
+                        'tasks':[{'project':r['project'],'context_mode':r['context_mode']} for r in rows]}
             plan_hash=digest(encoded(historical))
             (root/'plan.json').write_bytes(encoded({**historical,'plan_sha256':plan_hash}))
             path=root/'results.json'; path.write_bytes(encoded({'denominator':8,'attempts':rows,'plan_sha256':plan_hash}))

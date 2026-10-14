@@ -31,13 +31,17 @@ class ModelOutcomeUnknown(RuntimeError):
 
 class RepositoryDeepSeekClient:
     context_window_tokens = CONTEXT_TOKENS
-    def __init__(self, *, api_key, model, base_url):
+    def __init__(self, *, api_key, model, base_url, reasoning_effort=None):
         if model not in MODELS or base_url.rstrip('/') not in {'https://api.deepseek.com', 'https://api.deepseek.com/v1'}:
             raise ValueError('PROVIDER_CONFIGURATION_NOT_SUPPORTED')
-        self._api_key, self.model = api_key, model
-        self.endpoint_digest = hashlib.sha256(encoded({'endpoint': ENDPOINT, 'model': model,
-            'pricing_version': PRICING_VERSION, 'thinking': 'disabled', 'max_tokens': OUTPUT_TOKENS,
-            'redirects': False, 'retries': 0})).hexdigest()
+        if reasoning_effort is not None and (type(reasoning_effort) is not str or reasoning_effort != 'high'):
+            raise ValueError('REASONING_CONFIGURATION_NOT_SUPPORTED')
+        self._api_key, self.model, self.reasoning_effort = api_key, model, reasoning_effort
+        configuration = {'endpoint': ENDPOINT, 'model': model,
+            'pricing_version': PRICING_VERSION, 'thinking': 'enabled' if reasoning_effort else 'disabled',
+            'max_tokens': OUTPUT_TOKENS, 'redirects': False, 'retries': 0}
+        if reasoning_effort: configuration['reasoning_effort'] = reasoning_effort
+        self.endpoint_digest = hashlib.sha256(encoded(configuration)).hexdigest()
 
     @staticmethod
     def check_pricing(now=None):
@@ -61,7 +65,9 @@ class RepositoryDeepSeekClient:
                 'price_valid_until': PRICING_VALID_UNTIL, 'input_reservation_basis': 'entire_provider_context_window',
                 'maximum_request_cost_microunits': self.cost_bound(CONTEXT_TOKENS, OUTPUT_TOKENS),
                 'max_output_tokens': OUTPUT_TOKENS, 'max_response_bytes': MAX_RESPONSE_BYTES,
-                'timeout_seconds': 120, 'automatic_retries': 0}
+                'timeout_seconds': 120, 'automatic_retries': 0,
+                'thinking_mode': 'enabled' if self.reasoning_effort else 'disabled',
+                'reasoning_effort': self.reasoning_effort}
 
     def prepare(self, messages):
         self.check_pricing()
@@ -74,9 +80,13 @@ class RepositoryDeepSeekClient:
                     or message['role'] not in ({'system'} if i == 0 else {'user', 'assistant'})
                     or not isinstance(message['content'], str)):
                 raise ValueError('CONTEXT_INVALID')
-        payload = encoded({'model': self.model, 'messages': messages, 'thinking': {'type': 'disabled'},
-                           'temperature': 0, 'max_tokens': OUTPUT_TOKENS, 'stream': False,
-                           'response_format': {'type': 'json_object'}})
+        request = {'model': self.model, 'messages': messages,
+                   'thinking': {'type': 'enabled' if self.reasoning_effort else 'disabled'},
+                   'max_tokens': OUTPUT_TOKENS, 'stream': False,
+                   'response_format': {'type': 'json_object'}}
+        if self.reasoning_effort: request['reasoning_effort'] = self.reasoning_effort
+        else: request['temperature'] = 0
+        payload = encoded(request)
         if len(payload) > 128 * 1024:
             raise ValueError('CONTEXT_LIMIT')
         return payload
@@ -118,6 +128,13 @@ class RepositoryDeepSeekClient:
             value = json.loads(output)
             usage = value['usage']
             cost = self.cost_bound(usage['prompt_tokens'], usage['completion_tokens'])
+            if usage.get('completion_tokens_details') is not None:
+                details = usage['completion_tokens_details']
+                if not isinstance(details, dict): raise ValueError('INVALID_USAGE_RECEIPT')
+                if 'reasoning_tokens' in details:
+                    reasoning = details['reasoning_tokens']
+                    if type(reasoning) is not int or not 0 <= reasoning <= usage['completion_tokens']:
+                        raise ValueError('INVALID_USAGE_RECEIPT')
             if value['model'] not in MODELS or value['choices'][0]['finish_reason'] != 'stop':
                 raise ModelOutcomeUnknown('MODEL_INCOMPLETE_OR_CHANGED')
             content = value['choices'][0]['message']['content']

@@ -118,7 +118,8 @@ class RepositoryEvaluationService:
         if configured.get('provider') != 'deepseek':
             raise ValueError('CONFIGURED_PROVIDER_NOT_SUPPORTED_BY_EVALUATION')
         return RepositoryDeepSeekClient(api_key=settings.deepseek.api_key, model=configured['model'],
-                                        base_url=settings.deepseek.base_url)
+                                        base_url=settings.deepseek.base_url,
+                                        reasoning_effort=configured.get('repository_reasoning_effort'))
 
     def preview(self):
         snapshot, acceptance = evaluation_snapshot()

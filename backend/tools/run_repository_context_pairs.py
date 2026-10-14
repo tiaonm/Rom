@@ -45,9 +45,17 @@ def inputs(project):
     return catalog,files,{'readable':r,'writable':w,'protected':v,'executable':x,'monitored':r}
 
 
-def client():
+def client(*,reasoning_effort=None):
     return RepositoryDeepSeekClient(api_key=settings.deepseek.api_key,model=settings.deepseek.model,
-                                    base_url=settings.deepseek.base_url)
+                                    base_url=settings.deepseek.base_url,reasoning_effort=reasoning_effort)
+
+
+def selected_projects(value):
+    if value is None:return PROJECTS
+    if (type(value) not in (tuple,list) or not value or
+        any(type(p) is not str or p not in PROJECTS for p in value) or len(set(value))!=len(value)):
+        raise ValueError('FIXED_PROJECT_SELECTION_REQUIRED')
+    return tuple(p for p in PROJECTS if p in value)
 
 
 def prior_cost_evidence(path,*,include_unknown_bound=False):
@@ -60,9 +68,14 @@ def prior_cost_evidence(path,*,include_unknown_bound=False):
     inherited=plan.get('prior_cost_evidence',{}).get('cost_microunits',0)
     if type(inherited) is not int or not 0<=inherited<=8000000: raise ValueError('PRIOR_MODEL_COST_INVALID')
     total=inherited
-    if results.get('denominator')!=8 or len(results.get('attempts',[]))!=8:
+    tasks=plan.get('tasks',[])
+    expected={(t['project'],t['context_mode']) for t in tasks}
+    selected=selected_projects(list(dict.fromkeys(t['project'] for t in tasks)))
+    if (len(tasks)!=len(expected) or expected!={(p,m) for p in selected for m in ('directory','repository')}):
+        raise ValueError('PRIOR_BATCH_LABELS_INVALID')
+    if results.get('denominator')!=len(tasks) or len(results.get('attempts',[]))!=len(tasks):
         raise ValueError('PRIOR_BATCH_INCOMPLETE')
-    if {(r['project'],r['context_mode']) for r in results['attempts']}!={(p,m) for p in PROJECTS for m in ('directory','repository')}:
+    if {(r['project'],r['context_mode']) for r in results['attempts']}!=expected:
         raise ValueError('PRIOR_BATCH_LABELS_INVALID')
     unknown_cost=0; unknown=[]
     for row in results['attempts']:
@@ -104,18 +117,23 @@ def prior_cost_evidence(path,*,include_unknown_bound=False):
 
 
 def make_plan(*,cost_limit_microunits=1000000,prior_results=None,include_unknown_bound=False,
-              source_read_limit_bytes=2097152):
+              source_read_limit_bytes=2097152,projects=None,reasoning_effort=None):
+    selected=selected_projects(projects)
+    if reasoning_effort is not None and (type(reasoning_effort) is not str or reasoning_effort!='high'):
+        raise ValueError('REASONING_CONFIGURATION_NOT_SUPPORTED')
+    task_count=2*len(selected)
     prior=prior_cost_evidence(prior_results,include_unknown_bound=include_unknown_bound)
     if (type(cost_limit_microunits) is not int or not 0<cost_limit_microunits<=1000000 or
-        prior['cost_microunits']+8*cost_limit_microunits>8000000):
+        prior['cost_microunits']+task_count*cost_limit_microunits>8000000):
         raise ValueError('CUMULATIVE_EIGHT_USD_LIMIT')
     if type(source_read_limit_bytes) is not int or not 0<source_read_limit_bytes<=8*1024*1024:
         raise ValueError('INITIAL_SOURCE_READ_LIMIT_INVALID')
-    model=client(); provider=model.preview()
+    model=client(reasoning_effort=reasoning_effort) if reasoning_effort is not None else client()
+    provider=model.preview()
     source_code={p.relative_to(BACKEND).as_posix():digest(p.read_bytes())
         for p in sorted(BACKEND.rglob('*.py')) if 'tests' not in p.relative_to(BACKEND).parts}
     tasks=[]
-    for project in PROJECTS:
+    for project in selected:
         catalog,files,scope=inputs(project)
         for mode in ('directory','repository'):
             tasks.append({'project':project,'context_mode':mode,'goal':GOAL,'scope':scope,
@@ -130,8 +148,8 @@ def make_plan(*,cost_limit_microunits=1000000,prior_results=None,include_unknown
                 'fixture_total_bytes':sum(len(s.encode()) for s in files.values())})
     plan={'schema_version':1,'provider':provider,'pricing_version':PRICING_VERSION,'output_tokens':OUTPUT_TOKENS,
         'tasks':tasks,'total_cost_limit_usd':8,'source_code_hashes':source_code,'automatic_task_retries':0,
-        'prior_cost_evidence':prior,'batch_cost_limit_microunits':8*cost_limit_microunits,
-        'cumulative_maximum_cost_microunits':prior['cost_microunits']+8*cost_limit_microunits,
+        'prior_cost_evidence':prior,'batch_cost_limit_microunits':task_count*cost_limit_microunits,
+        'cumulative_maximum_cost_microunits':prior['cost_microunits']+task_count*cost_limit_microunits,
         'external_disclosure':'Only selected public R, fixed rules, goal, bounded results and derived navigation. '
             'No credentials, absolute paths, H-only content, reference repairs or arbitrary local project content.',
         'publication':'Stop at candidate review. Saving disposable copies needs a second, exact review-batch confirmation; never user originals.',
@@ -150,7 +168,8 @@ def preflight(args,plan):
     url='sqlite:///'+(internal/'tasks.db').as_posix(); upgrade_database(url)
     store=TaskEventStore(url)
     runtime=RepositoryEvaluationService(store_provider=lambda:store,workspace_provider=lambda:internal/'runs',
-        settings_provider=lambda:{'provider':'deepseek','model':settings.deepseek.model},
+        settings_provider=lambda:{'provider':'deepseek','model':settings.deepseek.model,
+                                  'repository_reasoning_effort':plan['provider'].get('reasoning_effort')},
         cost_limit_microunits=plan['tasks'][0]['cost_limit_microunits'],
         source_read_limit_bytes=plan['tasks'][0]['source_read_limit_bytes'],
         completion_minimums=plan['tasks'][0]['completion_minimums'])
@@ -169,6 +188,9 @@ def preflight(args,plan):
             intake.intake(goal=GOAL,preview_sha256=pending['preview_sha256'],confirmed=True,tests_confirmed=True,
                 user_action_id=prefix+'-intake',issuer='acceptance:local-only',prepared_task_id=pending['task_id'],**selection)
             preview=runtime.project_preview(pending['task_id'],intake,context_mode=task['context_mode'])
+            if any(preview['provider'].get(k)!=plan['provider'].get(k) for k in
+                   ('provider_id','model_id','endpoint_config_digest','reasoning_effort')):
+                raise ValueError('PLAN_PROVIDER_CONFIGURATION_MISMATCH')
             limits=preview['limits']
             if (limits['model_requests']!=task['model_request_limit'] or limits['tool_calls']!=task['tool_call_limit'] or
                 limits['cost_microunits']!=task['cost_limit_microunits'] or
@@ -199,7 +221,8 @@ def run(args,plan,*,approval_origin='real'):
     url='sqlite:///'+(internal/'tasks.db').as_posix(); upgrade_database(url)
     store=TaskEventStore(url)
     runtime=RepositoryEvaluationService(store_provider=lambda:store,workspace_provider=lambda:internal/'runs',
-        settings_provider=lambda:{'provider':'deepseek','model':settings.deepseek.model},
+        settings_provider=lambda:{'provider':'deepseek','model':settings.deepseek.model,
+                                  'repository_reasoning_effort':plan['provider'].get('reasoning_effort')},
         cost_limit_microunits=plan['tasks'][0]['cost_limit_microunits'],
         source_read_limit_bytes=plan['tasks'][0]['source_read_limit_bytes'],
         completion_minimums=plan['tasks'][0]['completion_minimums'])
@@ -231,6 +254,9 @@ def run(args,plan,*,approval_origin='real'):
                 intake.intake(goal=GOAL,preview_sha256=prepared['preview_sha256'],confirmed=True,tests_confirmed=True,
                     user_action_id=prefix+'-intake',issuer=issuer,prepared_task_id=root,**selection)
                 preview=runtime.project_preview(root,intake,context_mode=task['context_mode']); write(folder/'preview.json',preview)
+                if any(preview['provider'].get(k)!=plan['provider'].get(k) for k in
+                       ('provider_id','model_id','endpoint_config_digest','reasoning_effort')):
+                    raise ValueError('PLAN_PROVIDER_CONFIGURATION_MISMATCH')
                 card=metrics.present(root,kind='scope',summary_sha256=preview['preview_sha256'],issuer=issuer,
                     expires_at_ms=runtime.now()+1800000,origin=approval_origin,now_ms=runtime.now())
                 metrics.decide(root,card,decision='approved',issuer=issuer,
@@ -289,7 +315,7 @@ def run(args,plan,*,approval_origin='real'):
                     except Exception: pass
             record['wall_seconds']=round(time.time()-started,3); records.append(record)
             write(folder/'record.json',record); write(output/'results.json',{'plan_sha256':plan['plan_sha256'],'attempts':records,
-                'completed':sum(r.get('completed',False) for r in records),'denominator':len(records),'planned_tasks':8})
+                'completed':sum(r.get('completed',False) for r in records),'denominator':len(records),'planned_tasks':len(plan['tasks'])})
             print(json.dumps({'task':label,'completed':record.get('completed',False),'status':record.get('status'),
                 'error_code':record.get('error_code')},ensure_ascii=False),flush=True)
     finally:
@@ -300,7 +326,7 @@ def run(args,plan,*,approval_origin='real'):
         if path.exists(): reviews.append({'label':label,'task_id':record['task_id'],'review':json.loads(path.read_bytes())})
     batch={'plan_sha256':plan['plan_sha256'],'reviews':reviews,'scope':'disposable_experiment_copies_only'}
     write(output/'reviews.json',{**batch,'review_batch_sha256':digest(encoded(batch))})
-    return 0 if len(records)==8 and all(r.get('candidate_qualified') for r in records) else 1
+    return 0 if len(records)==len(plan['tasks']) and all(r.get('candidate_qualified') for r in records) else 1
 
 
 def publish(args,*,approval_origin='real'):
@@ -340,7 +366,7 @@ def publish(args,*,approval_origin='real'):
         results['completed']=sum(r.get('completed',False) for r in results['attempts'])
         write(output/'results.json',results)
     finally: store.close()
-    return 0 if len(results['attempts'])==8 and all(r.get('completed') for r in results['attempts']) else 1
+    return 0 if len(results['attempts'])==len(plan['tasks']) and all(r.get('completed') for r in results['attempts']) else 1
 
 
 def main():
@@ -357,12 +383,15 @@ def main():
     parser.add_argument('--task-source-read-limit-bytes',type=int,default=2097152)
     parser.add_argument('--prior-results',type=Path)
     parser.add_argument('--include-prior-unknown-cost-bound',action='store_true')
+    parser.add_argument('--projects',nargs='+',choices=PROJECTS)
+    parser.add_argument('--reasoning-effort',choices=('high',))
     args=parser.parse_args()
     if sum((args.run,args.preflight,args.publish))>1: parser.error('select one execution mode')
     if args.publish: return publish(args)
     plan=make_plan(cost_limit_microunits=args.task_cost_limit_microunits,prior_results=args.prior_results,
                    include_unknown_bound=args.include_prior_unknown_cost_bound,
-                   source_read_limit_bytes=args.task_source_read_limit_bytes)
+                   source_read_limit_bytes=args.task_source_read_limit_bytes,
+                   projects=args.projects,reasoning_effort=args.reasoning_effort)
     if args.preflight: return preflight(args,plan)
     if not args.run:
         args.output.parent.mkdir(parents=True,exist_ok=True)
