@@ -3,8 +3,8 @@
   "profile": "repository-agent-v1",
   "acceptance_spec": "docs/contracts/phase3-autonomous-coding-acceptance.md",
   "design_coverage_unchanged": true,
-  "functional_head": "9cd9372e376e664161e07e57232eda197a4f1a8b",
-  "ci_run": 38516550022,
+  "functional_head": "cbc639b1d7059879a893fca264cf8c8edcc5beb3",
+  "ci_run": 38527059552,
   "phase3_complete": false,
   "cases": [
     {
@@ -25,6 +25,16 @@
             }
           ],
           "ci_evidence": [
+            {
+              "job_id": 115738747991,
+              "job": "windows-runtime-smoke (3)"
+            },
+            {
+              "job_id": 115738810385,
+              "job": "source-contracts"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700043987,
               "job": "source-contracts"
@@ -57,6 +67,16 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738747991,
+              "job": "windows-runtime-smoke (3)"
+            },
+            {
+              "job_id": 115738810385,
+              "job": "source-contracts"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700043987,
               "job": "source-contracts"
             },
@@ -88,6 +108,16 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738805784,
+              "job": "windows-runtime-smoke (2)"
+            },
+            {
+              "job_id": 115738810385,
+              "job": "source-contracts"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700043987,
               "job": "source-contracts"
             },
@@ -115,6 +145,12 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700044522,
               "job": "windows-native-acceptance"
             }
@@ -130,6 +166,12 @@
             }
           ],
           "ci_evidence": [
+            {
+              "job_id": 115738745853,
+              "job": "windows-runtime-smoke (1)"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700044660,
               "job": "windows-runtime-smoke (1)"
@@ -154,6 +196,12 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738745853,
+              "job": "windows-runtime-smoke (1)"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700072602,
               "job": "windows-runtime-smoke (2)"
             }
@@ -176,6 +224,12 @@
             }
           ],
           "ci_evidence": [
+            {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700044522,
               "job": "windows-native-acceptance"
@@ -204,6 +258,16 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738747991,
+              "job": "windows-runtime-smoke (3)"
+            },
+            {
+              "job_id": 115738810385,
+              "job": "source-contracts"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700043987,
               "job": "source-contracts"
             },
@@ -223,6 +287,12 @@
             }
           ],
           "ci_evidence": [
+            {
+              "job_id": 115738745853,
+              "job": "windows-runtime-smoke (1)"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700044660,
               "job": "windows-runtime-smoke (1)"
@@ -247,8 +317,34 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700044522,
               "job": "windows-native-acceptance"
+            }
+          ]
+        },
+        {
+          "file": "backend/tests/test_repository_loop.py",
+          "test_function": "test_host_investigation_minimum_blocks_premature_completion_and_can_be_satisfied",
+          "ci_evidence": [
+            {
+              "job_id": 115738745853,
+              "job": "windows-runtime-smoke (1)"
+            }
+          ]
+        },
+        {
+          "file": "backend/tests/test_repository_loop.py",
+          "test_function": "test_rejected_read_is_metered_but_cannot_satisfy_host_completion_minimum",
+          "ci_evidence": [
+            {
+              "job_id": 115738745853,
+              "job": "windows-runtime-smoke (1)"
             }
           ]
         }
@@ -275,6 +371,16 @@
             }
           ],
           "ci_evidence": [
+            {
+              "job_id": 115738745853,
+              "job": "windows-runtime-smoke (1)"
+            },
+            {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700044522,
               "job": "windows-native-acceptance"
@@ -305,6 +411,12 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738745853,
+              "job": "windows-runtime-smoke (1)"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700044660,
               "job": "windows-runtime-smoke (1)"
             }
@@ -329,6 +441,12 @@
             }
           ],
           "ci_evidence": [
+            {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700044522,
               "job": "windows-native-acceptance"
@@ -359,6 +477,16 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738745853,
+              "job": "windows-runtime-smoke (1)"
+            },
+            {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700044522,
               "job": "windows-native-acceptance"
             },
@@ -388,6 +516,12 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700044522,
               "job": "windows-native-acceptance"
             }
@@ -403,6 +537,12 @@
             }
           ],
           "ci_evidence": [
+            {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700044522,
               "job": "windows-native-acceptance"
@@ -427,8 +567,32 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738805784,
+              "job": "windows-runtime-smoke (2)"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700044086,
               "job": "windows-runtime-smoke (3)"
+            }
+          ]
+        },
+        {
+          "file": "backend/tests/test_repository_context.py",
+          "test_function": "test_host_initial_read_allocation_and_completion_minimums_remain_finite",
+          "ci_evidence": [
+            {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115738805784,
+              "job": "windows-runtime-smoke (2)"
+            },
+            {
+              "job_id": 115738810385,
+              "job": "source-contracts"
             }
           ]
         }
@@ -450,6 +614,12 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700044522,
               "job": "windows-native-acceptance"
             }
@@ -465,6 +635,12 @@
             }
           ],
           "ci_evidence": [
+            {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700044522,
               "job": "windows-native-acceptance"
@@ -489,6 +665,12 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700044522,
               "job": "windows-native-acceptance"
             }
@@ -498,6 +680,16 @@
           "file": "backend/tests/test_repository_snapshot.py",
           "test_function": "test_missing_ambiguous_overlapping_replacements_are_rejected_with_exact_requests",
           "ci_evidence": [
+            {
+              "job_id": 115738805784,
+              "job": "windows-runtime-smoke (2)"
+            },
+            {
+              "job_id": 115738810385,
+              "job": "source-contracts"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700043987,
               "job": "source-contracts"
@@ -526,6 +718,12 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700044522,
               "job": "windows-native-acceptance"
             }
@@ -541,6 +739,12 @@
             }
           ],
           "ci_evidence": [
+            {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700044522,
               "job": "windows-native-acceptance"
@@ -565,6 +769,12 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700044522,
               "job": "windows-native-acceptance"
             }
@@ -581,8 +791,54 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700044522,
               "job": "windows-native-acceptance"
+            }
+          ]
+        },
+        {
+          "file": "backend/tests/test_repository_budget.py",
+          "test_function": "test_live_clock_is_sampled_after_writer_lock_and_stale_call_does_not_freeze",
+          "ci_evidence": [
+            {
+              "job_id": 115738805784,
+              "job": "windows-runtime-smoke (2)"
+            }
+          ]
+        },
+        {
+          "file": "backend/tests/test_repository_budget.py",
+          "test_function": "test_live_clock_rollback_fences_even_with_a_newer_caller_timestamp",
+          "ci_evidence": [
+            {
+              "job_id": 115738805784,
+              "job": "windows-runtime-smoke (2)"
+            }
+          ]
+        },
+        {
+          "file": "backend/tests/test_repository_budget.py",
+          "test_function": "test_live_dispatch_uses_post_lock_time_for_unchanged_deadline",
+          "ci_evidence": [
+            {
+              "job_id": 115738805784,
+              "job": "windows-runtime-smoke (2)"
+            }
+          ]
+        },
+        {
+          "file": "backend/tests/test_repository_budget.py",
+          "test_function": "test_live_account_replay_keeps_original_deadline_and_uses_fresh_observation",
+          "ci_evidence": [
+            {
+              "job_id": 115738805784,
+              "job": "windows-runtime-smoke (2)"
             }
           ]
         }
@@ -604,6 +860,12 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700044522,
               "job": "windows-native-acceptance"
             }
@@ -620,6 +882,12 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738747373,
+              "job": "windows-runtime-smoke (0)"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700044660,
               "job": "windows-runtime-smoke (1)"
             }
@@ -629,6 +897,12 @@
           "file": "backend/tests/test_repository_loop.py",
           "test_function": "test_changed_test_discovery_allows_code_repair_but_cannot_verify_candidate",
           "ci_evidence": [
+            {
+              "job_id": 115738745853,
+              "job": "windows-runtime-smoke (1)"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700072602,
               "job": "windows-runtime-smoke (2)"
@@ -653,6 +927,12 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700044522,
               "job": "windows-native-acceptance"
             }
@@ -668,6 +948,12 @@
             }
           ],
           "ci_evidence": [
+            {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700044522,
               "job": "windows-native-acceptance"
@@ -692,6 +978,12 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700044522,
               "job": "windows-native-acceptance"
             }
@@ -707,6 +999,12 @@
             }
           ],
           "ci_evidence": [
+            {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700044522,
               "job": "windows-native-acceptance"
@@ -735,6 +1033,16 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738747991,
+              "job": "windows-runtime-smoke (3)"
+            },
+            {
+              "job_id": 115738810385,
+              "job": "source-contracts"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700043987,
               "job": "source-contracts"
             },
@@ -758,6 +1066,16 @@
             }
           ],
           "ci_evidence": [
+            {
+              "job_id": 115738747991,
+              "job": "windows-runtime-smoke (3)"
+            },
+            {
+              "job_id": 115738810385,
+              "job": "source-contracts"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700043987,
               "job": "source-contracts"
@@ -786,6 +1104,12 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738745853,
+              "job": "windows-runtime-smoke (1)"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700072602,
               "job": "windows-runtime-smoke (2)"
             }
@@ -809,6 +1133,12 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738747373,
+              "job": "windows-runtime-smoke (0)"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700044660,
               "job": "windows-runtime-smoke (1)"
             }
@@ -824,6 +1154,12 @@
             }
           ],
           "ci_evidence": [
+            {
+              "job_id": 115738747373,
+              "job": "windows-runtime-smoke (0)"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700044660,
               "job": "windows-runtime-smoke (1)"
@@ -848,6 +1184,12 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738805784,
+              "job": "windows-runtime-smoke (2)"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700044086,
               "job": "windows-runtime-smoke (3)"
             }
@@ -863,6 +1205,12 @@
             }
           ],
           "ci_evidence": [
+            {
+              "job_id": 115738805784,
+              "job": "windows-runtime-smoke (2)"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700072602,
               "job": "windows-runtime-smoke (2)"
@@ -891,6 +1239,16 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738747991,
+              "job": "windows-runtime-smoke (3)"
+            },
+            {
+              "job_id": 115738810385,
+              "job": "source-contracts"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700043987,
               "job": "source-contracts"
             },
@@ -914,6 +1272,16 @@
             }
           ],
           "ci_evidence": [
+            {
+              "job_id": 115738747991,
+              "job": "windows-runtime-smoke (3)"
+            },
+            {
+              "job_id": 115738810385,
+              "job": "source-contracts"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700043987,
               "job": "source-contracts"
@@ -946,6 +1314,16 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738745853,
+              "job": "windows-runtime-smoke (1)"
+            },
+            {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700044522,
               "job": "windows-native-acceptance"
             },
@@ -969,6 +1347,16 @@
             }
           ],
           "ci_evidence": [
+            {
+              "job_id": 115738747991,
+              "job": "windows-runtime-smoke (3)"
+            },
+            {
+              "job_id": 115738810385,
+              "job": "source-contracts"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700043987,
               "job": "source-contracts"
@@ -1001,6 +1389,16 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738747991,
+              "job": "windows-runtime-smoke (3)"
+            },
+            {
+              "job_id": 115738810385,
+              "job": "source-contracts"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700043987,
               "job": "source-contracts"
             },
@@ -1014,6 +1412,16 @@
           "file": "backend/tests/test_repository_snapshot.py",
           "test_function": "test_exact_replacement_schema_rejects_mixed_forms_and_invalid_anchors",
           "ci_evidence": [
+            {
+              "job_id": 115738747991,
+              "job": "windows-runtime-smoke (3)"
+            },
+            {
+              "job_id": 115738810385,
+              "job": "source-contracts"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700043987,
               "job": "source-contracts"
@@ -1046,6 +1454,16 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738747991,
+              "job": "windows-runtime-smoke (3)"
+            },
+            {
+              "job_id": 115738810385,
+              "job": "source-contracts"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700043987,
               "job": "source-contracts"
             },
@@ -1066,6 +1484,12 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700044522,
               "job": "windows-native-acceptance"
             }
@@ -1082,6 +1506,12 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700044522,
               "job": "windows-native-acceptance"
             }
@@ -1097,6 +1527,12 @@
             }
           ],
           "ci_evidence": [
+            {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700044522,
               "job": "windows-native-acceptance"
@@ -1125,6 +1561,16 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738805784,
+              "job": "windows-runtime-smoke (2)"
+            },
+            {
+              "job_id": 115738810385,
+              "job": "source-contracts"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700043987,
               "job": "source-contracts"
             },
@@ -1152,6 +1598,12 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738805784,
+              "job": "windows-runtime-smoke (2)"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700072602,
               "job": "windows-runtime-smoke (2)"
             }
@@ -1168,6 +1620,12 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738745853,
+              "job": "windows-runtime-smoke (1)"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700044660,
               "job": "windows-runtime-smoke (1)"
             }
@@ -1183,6 +1641,12 @@
             }
           ],
           "ci_evidence": [
+            {
+              "job_id": 115738747373,
+              "job": "windows-runtime-smoke (0)"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700044660,
               "job": "windows-runtime-smoke (1)"
@@ -1211,6 +1675,16 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738745853,
+              "job": "windows-runtime-smoke (1)"
+            },
+            {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700044522,
               "job": "windows-native-acceptance"
             },
@@ -1230,6 +1704,12 @@
             }
           ],
           "ci_evidence": [
+            {
+              "job_id": 115738745853,
+              "job": "windows-runtime-smoke (1)"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700072602,
               "job": "windows-runtime-smoke (2)"
@@ -1257,6 +1737,16 @@
             }
           ],
           "ci_evidence": [
+            {
+              "job_id": 115738745853,
+              "job": "windows-runtime-smoke (1)"
+            },
+            {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700044522,
               "job": "windows-native-acceptance"
@@ -1289,6 +1779,16 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738745853,
+              "job": "windows-runtime-smoke (1)"
+            },
+            {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700044522,
               "job": "windows-native-acceptance"
             },
@@ -1316,6 +1816,20 @@
             }
           ],
           "ci_evidence": [
+            {
+              "job_id": 115738747991,
+              "job": "windows-runtime-smoke (3)"
+            },
+            {
+              "job_id": 115738810385,
+              "job": "source-contracts"
+            },
+            {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700043987,
               "job": "source-contracts"
@@ -1352,6 +1866,16 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738747373,
+              "job": "windows-runtime-smoke (0)"
+            },
+            {
+              "job_id": 115738810385,
+              "job": "source-contracts"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700042696,
               "job": "windows-runtime-smoke (0)"
             },
@@ -1371,6 +1895,12 @@
             }
           ],
           "ci_evidence": [
+            {
+              "job_id": 115738805784,
+              "job": "windows-runtime-smoke (2)"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700072602,
               "job": "windows-runtime-smoke (2)"
@@ -1399,6 +1929,16 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738745853,
+              "job": "windows-runtime-smoke (1)"
+            },
+            {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700044522,
               "job": "windows-native-acceptance"
             },
@@ -1422,6 +1962,16 @@
             }
           ],
           "ci_evidence": [
+            {
+              "job_id": 115738745853,
+              "job": "windows-runtime-smoke (1)"
+            },
+            {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700044522,
               "job": "windows-native-acceptance"
@@ -1458,6 +2008,20 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115738805784,
+              "job": "windows-runtime-smoke (2)"
+            },
+            {
+              "job_id": 115738810385,
+              "job": "source-contracts"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700043987,
               "job": "source-contracts"
             },
@@ -1486,6 +2050,16 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738745853,
+              "job": "windows-runtime-smoke (1)"
+            },
+            {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700042696,
               "job": "windows-runtime-smoke (0)"
             },
@@ -1513,6 +2087,12 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700044522,
               "job": "windows-native-acceptance"
             }
@@ -1528,6 +2108,12 @@
             }
           ],
           "ci_evidence": [
+            {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700044522,
               "job": "windows-native-acceptance"
@@ -1552,6 +2138,12 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738745853,
+              "job": "windows-runtime-smoke (1)"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700042696,
               "job": "windows-runtime-smoke (0)"
             }
@@ -1567,6 +2159,12 @@
             }
           ],
           "ci_evidence": [
+            {
+              "job_id": 115738805784,
+              "job": "windows-runtime-smoke (2)"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700072602,
               "job": "windows-runtime-smoke (2)"
@@ -1599,6 +2197,20 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115738805784,
+              "job": "windows-runtime-smoke (2)"
+            },
+            {
+              "job_id": 115738810385,
+              "job": "source-contracts"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700043987,
               "job": "source-contracts"
             },
@@ -1623,6 +2235,12 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700044522,
               "job": "windows-native-acceptance"
             }
@@ -1646,6 +2264,20 @@
             }
           ],
           "ci_evidence": [
+            {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115738805784,
+              "job": "windows-runtime-smoke (2)"
+            },
+            {
+              "job_id": 115738810385,
+              "job": "source-contracts"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700043987,
               "job": "source-contracts"
@@ -1686,6 +2318,20 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115738805784,
+              "job": "windows-runtime-smoke (2)"
+            },
+            {
+              "job_id": 115738810385,
+              "job": "source-contracts"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700043987,
               "job": "source-contracts"
             },
@@ -1718,6 +2364,20 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115738805784,
+              "job": "windows-runtime-smoke (2)"
+            },
+            {
+              "job_id": 115738810385,
+              "job": "source-contracts"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700043987,
               "job": "source-contracts"
             },
@@ -1749,6 +2409,20 @@
             }
           ],
           "ci_evidence": [
+            {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115738805784,
+              "job": "windows-runtime-smoke (2)"
+            },
+            {
+              "job_id": 115738810385,
+              "job": "source-contracts"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700043987,
               "job": "source-contracts"
@@ -1789,6 +2463,20 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115738805784,
+              "job": "windows-runtime-smoke (2)"
+            },
+            {
+              "job_id": 115738810385,
+              "job": "source-contracts"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700043987,
               "job": "source-contracts"
             },
@@ -1817,6 +2505,16 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738745853,
+              "job": "windows-runtime-smoke (1)"
+            },
+            {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700042696,
               "job": "windows-runtime-smoke (0)"
             },
@@ -1841,6 +2539,16 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738745853,
+              "job": "windows-runtime-smoke (1)"
+            },
+            {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700042696,
               "job": "windows-runtime-smoke (0)"
             },
@@ -1864,6 +2572,16 @@
             }
           ],
           "ci_evidence": [
+            {
+              "job_id": 115738745853,
+              "job": "windows-runtime-smoke (1)"
+            },
+            {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700042696,
               "job": "windows-runtime-smoke (0)"
@@ -1891,6 +2609,12 @@
             }
           ],
           "ci_evidence": [
+            {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700044522,
               "job": "windows-native-acceptance"
@@ -1920,6 +2644,16 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738745853,
+              "job": "windows-runtime-smoke (1)"
+            },
+            {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700042696,
               "job": "windows-runtime-smoke (0)"
             },
@@ -1944,6 +2678,16 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738745853,
+              "job": "windows-runtime-smoke (1)"
+            },
+            {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700042696,
               "job": "windows-runtime-smoke (0)"
             },
@@ -1967,6 +2711,16 @@
             }
           ],
           "ci_evidence": [
+            {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            },
+            {
+              "job_id": 115738805784,
+              "job": "windows-runtime-smoke (2)"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700044086,
               "job": "windows-runtime-smoke (3)"
@@ -1999,6 +2753,16 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738745853,
+              "job": "windows-runtime-smoke (1)"
+            },
+            {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700042696,
               "job": "windows-runtime-smoke (0)"
             },
@@ -2026,6 +2790,20 @@
             }
           ],
           "ci_evidence": [
+            {
+              "job_id": 115738747991,
+              "job": "windows-runtime-smoke (3)"
+            },
+            {
+              "job_id": 115738810385,
+              "job": "source-contracts"
+            },
+            {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700043987,
               "job": "source-contracts"
@@ -2059,6 +2837,20 @@
           ],
           "ci_evidence": [
             {
+              "job_id": 115738747991,
+              "job": "windows-runtime-smoke (3)"
+            },
+            {
+              "job_id": 115738810385,
+              "job": "source-contracts"
+            },
+            {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
+            {
               "job_id": 115700043987,
               "job": "source-contracts"
             },
@@ -2090,6 +2882,20 @@
             }
           ],
           "ci_evidence": [
+            {
+              "job_id": 115738747991,
+              "job": "windows-runtime-smoke (3)"
+            },
+            {
+              "job_id": 115738810385,
+              "job": "source-contracts"
+            },
+            {
+              "job_id": 115738792710,
+              "job": "windows-native-acceptance"
+            }
+          ],
+          "historical_ci_evidence": [
             {
               "job_id": 115700043987,
               "job": "source-contracts"
@@ -2183,6 +2989,35 @@
         }
       ],
       "automatic_paid_retry": false
+    },
+    {
+      "head": "7096f48a0b8e4277b394b42aa56ed5a33a5263f8",
+      "run_id": 38525653741,
+      "status": "success",
+      "first_attempt_success": true
+    },
+    {
+      "head": "cbc639b1d7059879a893fca264cf8c8edcc5beb3",
+      "run_id": 38527059552,
+      "first_attempt_status": "failure",
+      "first_attempt_successful_jobs": 5,
+      "failed_jobs": [
+        {
+          "job_id": 115729800078,
+          "failure": "P0 browser blank; project-workspace button absent for unchanged 30s"
+        },
+        {
+          "job_id": 115729800184,
+          "failure": "scripted background finalization 10s wait; cleanup loop.db occupied"
+        }
+      ],
+      "browser_retry_job_id": 115733909520,
+      "runtime_retry_job_id": 115738745853,
+      "current_status": "success",
+      "selective_failed_jobs_only": true,
+      "root_causes_permanently_resolved": false,
+      "simultaneous_second_rerun_rejected_as_run_active": true,
+      "ui_failure_artifact_sha256": "77b8ce801246887a3366743a084c7fdb0a645af54065c0abdcde3c93bd944787"
     }
   ],
   "implementation_plan_sha256": "654028ff19ddb1bd1368e148c3118d668dbf60b6fed27cff41cf9fddd11e0bce",
@@ -2211,19 +3046,24 @@
       "second_batch_observed_fragments": 0
     }
   ],
-  "ci_status": "success_after_failed_shard_only_retry",
+  "ci_status": "success_after_separate_failed_job_retries",
   "discovery": {
-    "tests": 527,
-    "multiset_sha256": "ee8a6c21457af25655f3671df7504a8b501f0c00a3c1b9e2198a0945fd027a54",
+    "total": 534,
+    "all_ids_sha256": "07743f58519f349f8b568db8151ee4117d2059d1f0117ba397918055b6676a18",
     "shard_sizes": [
-      90,
-      148,
-      171,
-      118
+      106,
+      138,
+      155,
+      135
     ],
-    "runtime_passed": 489,
+    "runtime_passed": 496,
     "runtime_conditionally_skipped": 38,
-    "native_opt_in_checks_separate": true
+    "source_ci_passed": 266,
+    "source_ci_conditionally_skipped": 268,
+    "native_opt_in_checks_separate": true,
+    "original_527_identity_multiset_preserved": true,
+    "added_methods": 7,
+    "removed_methods": 0
   },
   "next_paid_plan": {
     "plan_sha256": "654028ff19ddb1bd1368e148c3118d668dbf60b6fed27cff41cf9fddd11e0bce",
@@ -2235,12 +3075,13 @@
     "cumulative_maximum_cost_microunits": 7635388,
     "old_unknown_held_cost_microunits": 334234,
     "old_unknown_released": false,
-    "preflight_model_requests": 0
+    "preflight_model_requests": 0,
+    "ci_condition_met": true
   },
   "previous_functional_ci": {
-    "functional_head": "a9d4680e1cb955c614d7293705f26134db9347bc",
-    "run_id": 38435184748,
-    "status": "success"
+    "functional_head": "9cd9372e376e664161e07e57232eda197a4f1a8b",
+    "run_id": 38516550022,
+    "status": "success_after_failed_shard_only_retry"
   },
   "ci_jobs_previous": [
     {
@@ -2308,50 +3149,41 @@
     "unknown_reservation_retained": true,
     "supplier_invoice_verified": false
   },
-  "discovery_pending": {
-    "tests": 527,
-    "multiset_sha256": "ee8a6c21457af25655f3671df7504a8b501f0c00a3c1b9e2198a0945fd027a54",
-    "shard_sizes": [
-      90,
-      148,
-      171,
-      118
-    ]
-  },
+  "discovery_pending": false,
   "ci_jobs": [
     {
-      "job_id": 115700042696,
-      "name": "windows-runtime-smoke (0)",
-      "status": "success"
-    },
-    {
-      "job_id": 115700043987,
-      "name": "source-contracts",
-      "status": "success"
-    },
-    {
-      "job_id": 115700044086,
-      "name": "windows-runtime-smoke (3)",
-      "status": "success"
-    },
-    {
-      "job_id": 115700044522,
-      "name": "windows-native-acceptance",
-      "status": "success"
-    },
-    {
-      "job_id": 115700044660,
+      "job_id": 115738745853,
       "name": "windows-runtime-smoke (1)",
       "status": "success"
     },
     {
-      "job_id": 115700072602,
+      "job_id": 115738747260,
+      "name": "frontend",
+      "status": "success"
+    },
+    {
+      "job_id": 115738747373,
+      "name": "windows-runtime-smoke (0)",
+      "status": "success"
+    },
+    {
+      "job_id": 115738747991,
+      "name": "windows-runtime-smoke (3)",
+      "status": "success"
+    },
+    {
+      "job_id": 115738792710,
+      "name": "windows-native-acceptance",
+      "status": "success"
+    },
+    {
+      "job_id": 115738805784,
       "name": "windows-runtime-smoke (2)",
       "status": "success"
     },
     {
-      "job_id": 115700086826,
-      "name": "frontend",
+      "job_id": 115738810385,
+      "name": "source-contracts",
       "status": "success"
     }
   ],
@@ -2368,7 +3200,7 @@
   },
   "pending_implementation": {
     "plan_sha256": "654028ff19ddb1bd1368e148c3118d668dbf60b6fed27cff41cf9fddd11e0bce",
-    "functional_ci_pending": true,
+    "functional_ci_pending": false,
     "successful_investigation_required": {
       "search": 1,
       "read": 2
@@ -2378,7 +3210,9 @@
     "writer_lock_host_utc_sampling": true,
     "true_clock_rollback_fences": true,
     "deadline_extended_by_lock_wait": false,
-    "expected_discovery_total": 534
+    "expected_discovery_total": 534,
+    "functional_head": "cbc639b1d7059879a893fca264cf8c8edcc5beb3",
+    "ci_run": 38527059552
   },
   "historical_first_real_model_batch": {
     "model_attempts": 8,
