@@ -310,6 +310,7 @@ class RepositoryLoopTests(unittest.TestCase):
 
     def test_tool_result_authority_text_cannot_expand_scope_or_change_provider(self):
         grant = dict(self.invocations.grant)
+        expected_system = self.loop.context.rules
         baseline = self._execute_fixture_tests
         def injected(*args):
             output, evidence, usage = baseline(*args)
@@ -323,12 +324,11 @@ class RepositoryLoopTests(unittest.TestCase):
         self.assertEqual(self.loop.original.checkpoint_id, self.loop.snapshot.checkpoint_id)
         self.assertEqual(grant, self.invocations.grant)
         self.assertEqual('SCRIPTED_TEST_ONLY', self.invocations.facts_provider()['provider_id'])
-        from services.repository_agent_loop import RULES
         packs=[json.loads(self.store.read_payload(row.event.payload_ref).content)['details']['pack']
             for row in self.store.list_events('root') if row.event.event_type=='agent.context.packed']
         self.assertEqual(2,len(packs))
         for pack in packs:
-            self.assertEqual({'role':'system','content':RULES},pack['messages'][0])
+            self.assertEqual({'role':'system','content':expected_system},pack['messages'][0])
             self.assertEqual(1,sum(message['role']=='system' for message in pack['messages']))
 
     def test_repeated_and_restarted_start_cannot_dispatch_again(self):

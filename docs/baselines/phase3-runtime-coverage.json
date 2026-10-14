@@ -2185,7 +2185,7 @@
       "automatic_paid_retry": false
     }
   ],
-  "implementation_plan_sha256": "a685d9248e755d8f7f3992dc53138e1dcf26a585b9e225ee36dc96de001430d8",
+  "implementation_plan_sha256": "654028ff19ddb1bd1368e148c3118d668dbf60b6fed27cff41cf9fddd11e0bce",
   "real_results_summary": "docs/baselines/phase3-milestone-c-exact-patch-results.json",
   "real_model_batch": {
     "model_attempts": 24,
@@ -2226,7 +2226,7 @@
     "native_opt_in_checks_separate": true
   },
   "next_paid_plan": {
-    "plan_sha256": "a685d9248e755d8f7f3992dc53138e1dcf26a585b9e225ee36dc96de001430d8",
+    "plan_sha256": "654028ff19ddb1bd1368e148c3118d668dbf60b6fed27cff41cf9fddd11e0bce",
     "approved": false,
     "execution_started": false,
     "per_task_cost_microunits": 800000,
@@ -2367,7 +2367,7 @@
     "exact_save_authorized": true
   },
   "pending_implementation": {
-    "plan_sha256": "a685d9248e755d8f7f3992dc53138e1dcf26a585b9e225ee36dc96de001430d8",
+    "plan_sha256": "654028ff19ddb1bd1368e148c3118d668dbf60b6fed27cff41cf9fddd11e0bce",
     "functional_ci_pending": true,
     "successful_investigation_required": {
       "search": 1,
