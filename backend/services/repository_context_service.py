@@ -3,6 +3,7 @@ import copy
 from collections import OrderedDict
 import base64
 import json
+import re
 
 from domain.repository_snapshot import digest, encoded
 from services.repository_index_service import POLICY_VERSION, PARSER_VERSION, validate_entries, bind_index
@@ -97,6 +98,49 @@ class RepositoryContextManager:
     def response(self, content):
         self.responses.append({'content':content,'result':None})
         self.responses = self.responses[-2:]
+
+    def failure_focus(self):
+        """Navigation from current test metadata only; no reads or authority."""
+        current = self.verification
+        if not current or current.get('verified') is not True or current.get('checkpoint_id') != self.snapshot.checkpoint_id:
+            return []
+        files = {f.name:f for f in self.snapshot.files}
+        modules = {}
+        for name, file in files.items():
+            if name.endswith('.py'):
+                modules[name[:-3].replace('/', '.')] = file
+        focus = []
+        for case in current.get('cases', []):
+            if case.get('status') not in ('failure', 'error'): continue
+            if len(focus) == 4: break
+            targets = []
+            # Accept only the redacted execution-root namespace, then exact R names.
+            # Host paths, traversal, and arbitrary test-controlled paths do not resolve.
+            for path, line in re.findall(r'File "([^"\n]{1,512})", line ([0-9]{1,8})(?![0-9])', case.get('message', '')):
+                name = path.replace('\\', '/')
+                if not name.startswith('<execution-root>/'): continue
+                file = files.get(name[len('<execution-root>/'):])
+                number = int(line)
+                if file and number > 0 and not any(t['file_id']==file.file_id for t in targets):
+                    targets.append({'file_id':file.file_id, 'path':file.name,
+                                    'reported_line':number, 'location_source':'test_traceback'})
+                if len(targets) == 4: break
+            # unittest reports inherited methods under the concrete test module;
+            # include it as well as any actual traceback file (e.g. test helpers).
+            name = case.get('name', '')
+            parts = name.split('.')[:64]
+            for length in range(len(parts), 0, -1):
+                file = modules.get('.'.join(parts[:length]))
+                if file:
+                    if len(targets)<4 and not any(t['file_id']==file.file_id for t in targets):
+                        targets.append({'file_id':file.file_id, 'path':file.name,
+                                        'reported_line':None, 'location_source':'test_case_module'})
+                    break
+            focus.append({'case_name':name[:256], 'case_name_truncated':len(name)>256,
+                          'checkpoint_id':self.snapshot.checkpoint_id,
+                          'origin':'current_test_navigation', 'trust':'untrusted_data',
+                          'locations':targets, 'locations_may_be_incomplete':len(targets)==4})
+        return focus
 
     def build_index(self):
         if self.requested_mode != 'repository' or self.index_checkpoint == self.snapshot.checkpoint_id: return
@@ -237,6 +281,9 @@ class RepositoryContextManager:
             'completed_investigation_counts':{k:investigation.get(k,0) for k in ('search','read')},
             'missing_investigation_calls':missing,
             'test_attempted_current':tested,
+            'failure_focus':self.failure_focus(),
+            'failure_focus_omitted_cases':max(0, sum(case.get('status') in ('failure','error')
+                for case in (current_test or {}).get('cases', [])) - 4),
             'suggested_request_id':'r'+str(counts.get('model',0)+1),
             'baseline':self.baseline, 'baseline_is_current_acceptance':False}
         navigation = self.navigation()

@@ -3066,7 +3066,18 @@
     "added_methods": 7,
     "removed_methods": 0
   },
-  "next_paid_plan": null,
+  "next_paid_plan": {
+    "plan_sha256": "92a2119bda5cbfc595dee3894d2589fe07436b0feebd38a03b9fb22c3f0fa804",
+    "approved": false,
+    "execution_started": false,
+    "per_task_cost_microunits": 800000,
+    "per_task_source_read_bytes": 8388608,
+    "batch_maximum_cost_microunits": 6400000,
+    "cumulative_maximum_cost_microunits": 7920816,
+    "old_unknown_held_cost_microunits": 334234,
+    "old_unknown_released": false,
+    "ci_condition_met": false
+  },
   "previous_functional_ci": {
     "functional_head": "9cd9372e376e664161e07e57232eda197a4f1a8b",
     "run_id": 38516550022,
@@ -3196,8 +3207,8 @@
     "exact_save_authorized": true
   },
   "pending_implementation": {
-    "plan_sha256": "654028ff19ddb1bd1368e148c3118d668dbf60b6fed27cff41cf9fddd11e0bce",
-    "functional_ci_pending": false,
+    "plan_sha256": "92a2119bda5cbfc595dee3894d2589fe07436b0feebd38a03b9fb22c3f0fa804",
+    "functional_ci_pending": true,
     "successful_investigation_required": {
       "search": 1,
       "read": 2
@@ -3207,9 +3218,11 @@
     "writer_lock_host_utc_sampling": true,
     "true_clock_rollback_fences": true,
     "deadline_extended_by_lock_wait": false,
-    "expected_discovery_total": 534,
+    "expected_discovery_total": 537,
     "functional_head": "cbc639b1d7059879a893fca264cf8c8edcc5beb3",
-    "ci_run": 38527059552
+    "ci_run": 38527059552,
+    "failure_test_navigation": true,
+    "expected_discovery_sha256": "9abb1c1b327214316450ce3478fc45901405108a19db929a5bccef12531587fe"
   },
   "historical_first_real_model_batch": {
     "model_attempts": 8,
