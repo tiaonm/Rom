@@ -698,7 +698,10 @@ class RepositoryContextNativeTests(unittest.TestCase):
                     file=next(f for f in state['catalog']['files'] if f['writable'] and f['path'] in repairs)
                     repair=repairs[file['path']]
                     params={'checkpoint_id':current}
-                    tool=None if workflow['phase']=='candidate_verified' else 'tests.run' if workflow['phase']=='tests_required' else \
+                    # A failed host baseline alone cannot satisfy the frozen
+                    # fixture protocol: the model must request a real failing
+                    # test before proceeding to its repair.
+                    tool='tests.run' if counts['model']==0 else None if workflow['phase']=='candidate_verified' else 'tests.run' if workflow['phase']=='tests_required' else \
                          'repo.search' if not counts['search'] else 'repo.read' if counts['read']<2 else 'repo.patch'
                     if tool=='repo.search': params.update(literal_query=repair['old_text'].splitlines()[0].strip(),file_ids=[file['file_id']],max_results=1)
                     elif tool=='repo.read': params.update(file_id=file['file_id'],start_line=max(1,repair['line']-counts['read']),line_count=repair['lines']+2)
@@ -723,6 +726,14 @@ class RepositoryContextNativeTests(unittest.TestCase):
             result=json.loads((batch/'results.json').read_bytes())
             self.assertEqual(0,code,result['attempts'])
             self.assertTrue(all(r['candidate_qualified'] and r['execution_mode']=='SCRIPTED_TEST_ONLY' for r in result['attempts']))
+            for record in result['attempts']:
+                self.assertEqual(7,record['counts']['model'])
+                self.assertEqual(3,record['counts']['tests'])
+                runs=record['test_runs']
+                self.assertEqual([False,False,True],[r['output']['tests_passed'] for r in runs])
+                self.assertTrue(all(r['output']['verified'] for r in runs))
+                ids=[sorted(c['name'] for c in r['output']['cases']) for r in runs]
+                self.assertEqual(ids[0],ids[1]);self.assertEqual(ids[0],ids[2])
             reviews=json.loads((batch/'reviews.json').read_bytes())
             self.assertEqual(8,len(reviews['reviews']))
             self.assertEqual(0,publish(Namespace(output=batch,confirmed_review=reviews['review_batch_sha256']),
