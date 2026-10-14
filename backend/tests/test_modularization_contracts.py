@@ -1,4 +1,5 @@
 import ast
+import json
 import logging
 import sys
 import tempfile
@@ -78,8 +79,11 @@ class SourceContractTests(unittest.TestCase):
         platform_routes = {
             identity for identity in routes if not identity[1].startswith("/api/v2/")
         }
-        self.assertEqual(147, len(route_occurrences))
-        self.assertEqual(147, len(routes))
+        baseline = json.loads((BACKEND_ROOT.parent / "docs/baselines/api_routes.json").read_text(encoding="utf-8"))
+        expected = {(route["method"], route["path"]) for route in baseline["routes"]}
+        self.assertEqual(len(route_occurrences), len(routes), "Duplicate method/path routes")
+        self.assertEqual(baseline["route_count"], len(expected), "Invalid baseline route count")
+        self.assertEqual(expected, routes, "Route surface differs from the reviewed baseline")
         self.assertEqual({('GET', '/'), ('GET', '/health')}, platform_routes)
         self.assertTrue(
             {

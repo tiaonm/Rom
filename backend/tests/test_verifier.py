@@ -90,8 +90,7 @@ class ApplicationLaunchVerifierTests(unittest.TestCase):
     def test_real_launch_is_independently_verified_from_pid_and_journal(self) -> None:
         """Verifier 独立读取受控子进程身份，不能只相信 Worker 输出。"""
 
-        from tests.test_worker_boundary import MemoryProcessJournal
-        import psutil
+        from tests.test_worker_boundary import ApplicationLaunchAdapterTests, MemoryProcessJournal
 
         journal = MemoryProcessJournal()
         executable = Path(sys.executable).resolve()
@@ -130,7 +129,7 @@ class ApplicationLaunchVerifierTests(unittest.TestCase):
         )
         # 生产注册表拒绝解释器；单独用受控测试进程保留底层 Verifier 的 OS 身份验收。
         self.assertEqual('POLICY_DENIED', ToolAdapterRegistry().execute(execution_request).error_code)
-        from runtime.tool_adapters import ApplicationLaunchDryRunAdapter
+        from runtime.tool_adapters import ApplicationLaunchDryRunAdapter, _LAUNCHED_PROCESS_HANDLES
         output = ApplicationLaunchDryRunAdapter().execute(execution_request)
         self.assertTrue(output.succeeded)
         try:
@@ -153,9 +152,9 @@ class ApplicationLaunchVerifierTests(unittest.TestCase):
             self.assertIs(VerificationVerdict.PASSED, decision.verdict)
             self.assertTrue(all(decision.evidence_package["checks"].values()))
         finally:
-            process = psutil.Process(output.output_payload["pid"])
-            process.terminate()
-            process.wait(timeout=5)
+            ApplicationLaunchAdapterTests.reap_process(
+                _LAUNCHED_PROCESS_HANDLES[output.output_payload["pid"]]
+            )
 
 
 class FileOrganizeVerifierTests(unittest.TestCase):

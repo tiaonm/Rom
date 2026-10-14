@@ -6,8 +6,8 @@ sqlalchemy==2.0.23
 # 任务内核数据库必须通过版本化迁移升级，禁止启动时直接 create_all。
 alembic==1.12.1
 pydantic-settings==2.1.0
-pywin32==308
-pywinauto==0.6.8
+pywin32==308; sys_platform == "win32"
+pywinauto==0.6.8; sys_platform == "win32"
 psutil>=5.9,<7
 requests==2.31.0
 python-dotenv==1.0.0

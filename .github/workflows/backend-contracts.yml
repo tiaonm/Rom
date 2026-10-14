@@ -21,13 +21,14 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install process inspection dependency for test discovery
-        run: python -m pip install psutil "starlette>=0.27,<1"
+      - name: Install dependencies required by test discovery
+        run: python -m pip install -r backend/requirements-runtime.txt
 
       - name: Run source and contract tests
         run: python -m unittest discover -s backend/tests -v
 
       - name: Verify committed baselines
+        if: ${{ !cancelled() }}
         run: python backend/tools/generate_contract_baselines.py --check
 
   windows-runtime-smoke:
@@ -52,3 +53,65 @@ jobs:
         env:
           ASTRACORE_RUNTIME_SMOKE: "1"
         run: python -m unittest discover -s backend/tests -v
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install locked frontend dependencies without desktop download scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Frontend tests
+        run: npm test
+      - name: Production web build
+        run: npm run build
+
+  windows-native-acceptance:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install runtime dependencies
+        run: python -m pip install -r backend/requirements-runtime.txt
+      - name: Build native helper and fixed runtime from this checkout
+        shell: pwsh
+        run: ./backend/tools/prepare_native_runner.ps1 -Python (Get-Command python).Source
+      - name: Real LPAC boundaries and repair acceptance
+        working-directory: backend
+        env:
+          XINGSHU_CODING_LPAC_SMOKE: "1"
+          PYTHONUTF8: "1"
+        run: python -m unittest tests.test_runner_acceptance tests.test_coding_agent.CodingTests.test_real_python_failed_test_repaired_then_published -v
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install web and browser test dependencies
+        working-directory: frontend
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.62.1
+      - name: Build actual UI
+        working-directory: frontend
+        run: npm run build
+      - name: Browser acceptance with real backend and temporary fixture
+        env:
+          P0_PYTHON: python
+        run: node frontend/tools/p0-ui-smoke.cjs
+      - name: Retain browser evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-acceptance
+          path: validation/

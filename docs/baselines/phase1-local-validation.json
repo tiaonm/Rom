@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "date": "2026-10-07",
+  "base_commit": "2820e2b797e5c410012f21a332cbf326c717c5dc",
+  "code_commit": "220e8e8e4ec665b77bb6e7745daf35eab81912b9",
+  "environment": {
+    "os": "Windows",
+    "python": "3.12.14",
+    "node": "20.19.6",
+    "npm": "10.8.2",
+    "edge": "154.0.4258.53"
+  },
+  "backend": {
+    "discovered": 320,
+    "passed": 319,
+    "skipped": 1,
+    "failed": 0,
+    "errors": 0,
+    "seconds": 335.734,
+    "runtime_smoke": true,
+    "lpac_smoke": true,
+    "skip_reason": "Windows link creation not permitted: test_pdf_organizer.PdfOrganizerTests.test_link_is_not_followed"
+  },
+  "frontend": {
+    "passed": 21,
+    "skipped": 0,
+    "build": "passed",
+    "bundle_warning": "main chunk approximately 857 kB"
+  },
+  "native": {
+    "passed": 6,
+    "included_in_full_backend": true
+  },
+  "migration": {
+    "passed": 1,
+    "included_in_full_backend": true,
+    "from": "0001_task_event_store",
+    "to": "0014_task_acceptance_result"
+  },
+  "browser": {
+    "result": "passed",
+    "browser": "154.0.4258.53",
+    "checks": [
+      "approval-required",
+      "interactive-preview",
+      "same-revision-reload",
+      "no-write-before-save",
+      "diff-review",
+      "save",
+      "page-reload",
+      "history-delete-preserves-files",
+      "search-consent",
+      "search-result",
+      "revoke"
+    ],
+    "externalModel": "fixture",
+    "externalSearch": "fixture",
+    "pageErrors": []
+  },
+  "evidence_sha256": {
+    "backend-final.log": "88a138b3b495f26e34a966886d6aac944cb315dedf62fffc9e41bb8f6578d68e",
+    "frontend-tests.log": "c7238b4b60de12cb97a394d61d79733ddf801b1769c57001c51ea3c39e05d559",
+    "frontend-build.log": "6b632dbefc42ceae3f57bb23edf0a7fdb676132173587681ece4bb5f53fe55a6",
+    "native-acceptance.log": "3a8013ba7c4ebfe166de5cf9c18bf0933d6027ae870a63577552e5cda722696f",
+    "migration-upgrade.log": "1e34f15976c81d2e460010084a73a8814dfca04570c808364bade883e393cc23",
+    "ui-final.log": "7e26741a1998a3efead2fc96580aaed2058d9c1dbc1a8c230f6158ad4145562e",
+    "ui-result.json": "53f27526b302c296854a846e1f04d7d175e0f39457e4a279f7e6327d75d9bbb0"
+  },
+  "evidence_location": "Local ignored validation directory; CI browser evidence uploaded as ui-acceptance",
+  "remote_gate": "Current PR HEAD must pass all four jobs; final SHA and run URL in PR description"
+}

@@ -17,7 +17,8 @@ class StaticInspectionTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+        # Windows TEMP may contain an 8.3 username; policies bind the resolved root.
+        self.root = Path(self.temp.name).resolve(strict=True)
         self.service = ProjectInspectionService()
 
     def test_repository_scripts_are_text_not_executed(self):

@@ -2,6 +2,8 @@
 
 面向 Windows 的本地前后端项目：React/Vite、FastAPI、SQLite。业务接口由本项目自行提供，不依赖旧项目服务，不将 V2 请求转发给 V1。
 
+当前基准、复现命令、测试跳过原因和遗留问题见 [第一阶段验收记录（2026-10-07）](docs/baselines/phase1-2026-10-07.md)。历史测试数量不代表当前提交的验证结果。
+
 ## 当前能力与边界
 
 - 对话、图片附件、历史会话删除、对话锚点及受控上下文。
@@ -17,7 +19,17 @@
 
 ## 启动
 
-建议使用本项目已经验证的 Python 3.12 与 Node.js 20.19+ 环境。先在项目根目录创建虚拟环境并安装 `backend/requirements-runtime.txt`，在 frontend 中安装锁定依赖。
+使用 Python 3.12 与 Node.js 22.12+（CI 使用 Node 22）。本机 Node 20.19.6 的网页测试和构建已通过，但锁定的 Electron 依赖要求 Node 22.12+，新环境按后者准备。
+
+首次安装（项目根目录；以下仅准备网页开发，不下载 Electron 二进制）：
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend/requirements-runtime.txt
+cd frontend
+npm.cmd ci --ignore-scripts --no-audit --no-fund
+cd ..
+```
 
 后端（从项目根目录）：
 
@@ -58,7 +70,7 @@ cd ../backend
 ../.venv/Scripts/python.exe tools/generate_contract_baselines.py --check
 ```
 
-真实 HTTP、Worker 和 LPAC 的测试步骤及尚未完成的页面验收见 [P0 进度](docs/contracts/p0-independent-v2-progress.md)。构建或单元测试通过不能代替完整 UI 验收，也不能保证外部模型/网络服务一定可用。
+真实 HTTP、Worker、LPAC 与浏览器回归的完整步骤见 [第一阶段验收记录](docs/baselines/phase1-2026-10-07.md)。独立 V2 迁移缺口见 [P0 进度](docs/contracts/p0-independent-v2-progress.md)。页面回归使用固定模型和搜索响应，不能据此保证外部服务可用。
 
 ## 许可证
 

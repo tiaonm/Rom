@@ -1,3 +1,4 @@
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -24,10 +25,8 @@ class ContractBaselineTests(unittest.TestCase):
 
     def test_api_baseline_has_expected_unique_route_count(self) -> None:
         snapshot = build_api_snapshot()
-        # 可信编排同时暴露批准与拒绝决策，审批不得只有单向确认。
-        # S0.5 新增经过本机会话鉴权的静态项目检查入口。
-        # 模拟沙箱保留用于回归；Python 真实 Runner 通过独立契约端点开放。
-        self.assertEqual(151, snapshot["route_count"])
+        baseline = json.loads((BACKEND_ROOT.parent / "docs/baselines/api_routes.json").read_text(encoding="utf-8"))
+        self.assertEqual(baseline, snapshot)
         identities = {(route["method"], route["path"]) for route in snapshot["routes"]}
         self.assertEqual(snapshot["route_count"], len(identities))
 

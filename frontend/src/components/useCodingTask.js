@@ -39,6 +39,7 @@ export default function useCodingTask({ conversationId, seed, isConnected, visib
   const [reload, setReload] = useState(0);
   const [tab, setTab] = useState('space');
   const iframe = useRef(null);
+  const previewLoadId = useRef(0);
   const scope = useRef(0);
   const writeVersion = useRef(0);
   const locked = useRef(false);
@@ -187,7 +188,7 @@ export default function useCodingTask({ conversationId, seed, isConnected, visib
     const value = await act(() => request(`/tasks/${s.task_id}/preview`));
     if (!value || !valid(version) || current.current.task?.task_id !== s.task_id
         || current.current.task?.revision !== value.revision) return;
-    clearPreview(); setPreview({ ...value, taskId: s.task_id }); setTab('preview');
+    clearPreview(); setPreview({ ...value, taskId: s.task_id, loadId: ++previewLoadId.current }); setTab('preview');
   };
   useEffect(() => {
     if (!visible) { clearPreview(); return; }
