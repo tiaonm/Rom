@@ -71,20 +71,25 @@ class RepositoryProjectRuntimeTests(unittest.TestCase):
         root = self.intake()['task_id']
         before = self.service.budget.snapshot(root, now_ms=self.service.now())
         now = self.service.now() + 2000000  # UI waited longer than preparation's old deadline.
-        root, _, _, auth, grant, body, limits = self.activate(root=root, now=now)
-        after = self.service.budget.snapshot(root, now_ms=now)
-        self.assertEqual(now + 1800000, after['deadline_ms'])
-        self.assertEqual(0, after['balances']['elapsed_ms']['settled'])
-        for d in ('source_read_bytes', 'evidence_bytes', 'tool_time_ms'):
-            self.assertEqual(before['balances'][d]['settled'], after['balances'][d]['settled'])
-        again = auth.issue_grant(root, body, now_ms=now+10, initial_limits=limits, initial_preview_sha256='e'*64)
-        self.assertTrue(again['replayed'])
-        self.assertEqual(grant['grant_id'], again['grant_id'])
-        with self.assertRaises(ValueError):
-            auth.issue_grant(root, {**body, 'user_action_id': 'different-confirm'}, now_ms=now+20,
-                initial_limits=limits, initial_preview_sha256='e'*64)
-        self.assertEqual(now+1800000, self.service.budget.snapshot(root, now_ms=now+20)['deadline_ms'])
-        self.assertTrue(self.store.verify_chain(root).valid)
+        # The simulated UI wait also advances the host clock sampled under the
+        # SQLite writer lock. Do not mix a future request with real earlier UTC.
+        with patch.object(self.service,'now',return_value=now) as host_clock:
+            root, _, _, auth, grant, body, limits = self.activate(root=root, now=now)
+            after = self.service.budget.snapshot(root, now_ms=now)
+            self.assertEqual(now + 1800000, after['deadline_ms'])
+            self.assertEqual(0, after['balances']['elapsed_ms']['settled'])
+            for d in ('source_read_bytes', 'evidence_bytes', 'tool_time_ms'):
+                self.assertEqual(before['balances'][d]['settled'], after['balances'][d]['settled'])
+            host_clock.return_value=now+10
+            again = auth.issue_grant(root, body, now_ms=now+10, initial_limits=limits, initial_preview_sha256='e'*64)
+            self.assertTrue(again['replayed'])
+            self.assertEqual(grant['grant_id'], again['grant_id'])
+            host_clock.return_value=now+20
+            with self.assertRaises(ValueError):
+                auth.issue_grant(root, {**body, 'user_action_id': 'different-confirm'}, now_ms=now+20,
+                    initial_limits=limits, initial_preview_sha256='e'*64)
+            self.assertEqual(now+1800000, self.service.budget.snapshot(root, now_ms=now+20)['deadline_ms'])
+            self.assertTrue(self.store.verify_chain(root).valid)
 
     def test_invalid_scope_or_policy_rolls_back_activation_and_all_events(self):
         root = self.intake()['task_id']

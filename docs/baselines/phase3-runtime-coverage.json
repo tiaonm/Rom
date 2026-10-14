@@ -2162,6 +2162,27 @@
       "failed_job_id": 115704185307,
       "failure": "cancel/settlement stale UTC sample before writer lock; real rollback fence retained in fix",
       "automatic_retry": false
+    },
+    {
+      "head": "ab6b31f784f1dea4148ab5aac51798528a1682ee",
+      "run_id": 38523605304,
+      "status": "failure",
+      "successful_jobs": 4,
+      "failed_jobs": [
+        {
+          "job_id": 115718715669,
+          "reason": "simulated future request not injected into new host clock"
+        },
+        {
+          "job_id": 115718716191,
+          "reason": "same simulated activation clock fixture"
+        },
+        {
+          "job_id": 115718715980,
+          "reason": "legacy read-report five-second HTTP timeout"
+        }
+      ],
+      "automatic_paid_retry": false
     }
   ],
   "implementation_plan_sha256": "a685d9248e755d8f7f3992dc53138e1dcf26a585b9e225ee36dc96de001430d8",
