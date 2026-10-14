@@ -54,10 +54,12 @@ def create_orchestration_router(
     *, service_provider: Callable[[], Optional[TrustedTaskOrchestrator]],
     runtime_provider: Optional[Callable[[], dict]] = None,
 ) -> APIRouter:
+    # SQLite commits and process inspection are blocking; FastAPI dispatches
+    # sync endpoints to its worker pool so a busy writer cannot freeze HTTP.
     router = APIRouter(tags=["orchestration-v2"])
 
     @router.post('/api/v2/capability-plans/draft')
-    async def draft_capability_plan(request: SequenceDraftRequest):
+    def draft_capability_plan(request: SequenceDraftRequest):
         from services.capability_plan import draft_sequence
         return {'data': draft_sequence(request.goal)}
 
@@ -79,7 +81,7 @@ def create_orchestration_router(
         return actor_id, correlation or new_uuid7()
 
     @router.post("/api/v2/orchestrations")
-    async def start_orchestration(
+    def start_orchestration(
         request: OrchestrationStartRequest,
         idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=128),
         local_session: str = Header(alias="X-Local-Control-Session", min_length=8, max_length=128),
@@ -97,7 +99,7 @@ def create_orchestration_router(
         return {"code": 201, "message": "可信编排已创建并推进", "data": result}
 
     @router.post("/api/v2/tasks/{task_id}/orchestration")
-    async def configure_task_orchestration(
+    def configure_task_orchestration(
         task_id: str,
         request: TaskOrchestrationRequest,
         idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=128),
@@ -115,7 +117,7 @@ def create_orchestration_router(
         return {"code": 201, "message": "当前任务已配置可信执行计划", "data": result}
 
     @router.get("/api/v2/tasks/{task_id}/orchestration")
-    async def get_orchestration(task_id: str):
+    def get_orchestration(task_id: str):
         try:
             result = require_service().snapshot(task_id)
             if runtime_provider:
@@ -127,7 +129,7 @@ def create_orchestration_router(
         return {"code": 200, "message": "可信编排读取成功", "data": result}
 
     @router.get("/api/v2/tasks/{task_id}/evidence")
-    async def get_task_evidence(task_id: str):
+    def get_task_evidence(task_id: str):
         try:
             result = require_service().evidence(task_id)
         except Exception as exc:
@@ -135,7 +137,7 @@ def create_orchestration_router(
         return {"code": 200, "message": "任务验收证据读取成功", "data": result}
 
     @router.post("/api/v2/tasks/{task_id}/acceptance")
-    async def accept_task_result(
+    def accept_task_result(
         task_id: str,
         request: TaskAcceptanceRequest,
         idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=128),
@@ -154,7 +156,7 @@ def create_orchestration_router(
         return {"code": 200, "message": "任务结果已按契约验收", "data": result}
 
     @router.post("/api/v2/tasks/{task_id}/orchestration/advance")
-    async def advance_orchestration(
+    def advance_orchestration(
         task_id: str,
         local_session: str = Header(alias="X-Local-Control-Session", min_length=8, max_length=128),
         correlation_id: Optional[str] = Header(default=None, alias="X-Correlation-ID"),
@@ -167,7 +169,7 @@ def create_orchestration_router(
         return {"code": 200, "message": "可信编排已推进到下一安全边界", "data": result}
 
     @router.post("/api/v2/tasks/{task_id}/orchestration/approve")
-    async def approve_orchestration(
+    def approve_orchestration(
         task_id: str,
         request: OrchestrationApprovalRequest,
         idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=128),
@@ -186,7 +188,7 @@ def create_orchestration_router(
         return {"code": 200, "message": "精确审批已消费，执行调用已入队", "data": result}
 
     @router.post("/api/v2/tasks/{task_id}/orchestration/deny")
-    async def deny_orchestration(
+    def deny_orchestration(
         task_id: str,
         request: OrchestrationApprovalRequest,
         idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=128),

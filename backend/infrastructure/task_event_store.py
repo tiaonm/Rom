@@ -1170,17 +1170,40 @@ class TaskEventStore:
             )
 
     def verify_chain(self, task_id: str) -> ChainVerification:
-        """验证事件顺序、前序哈希和每个事件信封是否一致。"""
+        """Verify nonempty contiguous envelopes against the same database head.
 
-        events = self.list_events(task_id)
+        One SELECT reads the head and events together, avoiding a false mismatch
+        when a concurrent append commits between two separate queries. This is
+        local integrity verification, not external authenticity/completeness.
+        """
+        with self.engine.connect() as connection:
+            rows = connection.execute(
+                select(task_events,
+                       tasks.c.last_event_sequence.label("projection_sequence"),
+                       tasks.c.last_event_hash.label("projection_hash"))
+                .select_from(tasks.outerjoin(task_events, tasks.c.task_id == task_events.c.task_id))
+                .where(tasks.c.task_id == task_id)
+                .order_by(task_events.c.sequence)
+            ).mappings().all()
+        if not rows:
+            return ChainVerification(False, 0, reason="task projection missing")
+        if rows[0]["event_id"] is None:
+            return ChainVerification(False, 0, reason="event chain empty")
+        events = [_stored_event_from_row(row) for row in rows]
         previous_hash = None
-        for stored in events:
+        for expected_sequence, stored in enumerate(events, 1):
+            if stored.event.sequence != expected_sequence:
+                return ChainVerification(False, len(events), expected_sequence, "event sequence gap")
             if stored.event.previous_hash != previous_hash:
                 return ChainVerification(False, len(events), stored.event.sequence, "previous hash mismatch")
             calculated = _event_hash(stored.event)
             if calculated != stored.envelope_hash:
                 return ChainVerification(False, len(events), stored.event.sequence, "envelope hash mismatch")
             previous_hash = stored.envelope_hash
+        if rows[0]["projection_sequence"] != len(events):
+            return ChainVerification(False, len(events), len(events) + 1, "projection sequence mismatch")
+        if rows[0]["projection_hash"] != previous_hash:
+            return ChainVerification(False, len(events), len(events), "projection head hash mismatch")
         return ChainVerification(True, len(events))
 
     @staticmethod
@@ -1326,6 +1349,7 @@ class TaskEventStore:
         causation_id: Optional[str] = None,
         payload_hash: Optional[str] = None,
         payload_ref: Optional[str] = None,
+        schema_version: int = 1,
     ) -> StoredTaskEvent:
         """构造、哈希并追加一条事件；调用方负责提供正确的序号和前序哈希。"""
 
@@ -1342,6 +1366,7 @@ class TaskEventStore:
             previous_hash=previous_hash,
             payload_hash=payload_hash,
             payload_ref=payload_ref,
+            schema_version=schema_version,
         )
         envelope_hash = _event_hash(task_event)
         connection.execute(

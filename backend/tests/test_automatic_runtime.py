@@ -29,7 +29,11 @@ class AutomaticRuntimeTests(unittest.TestCase):
             "allowed_apps": {"test.python": {"path": str(executable),
                 "sha256": hashlib.sha256(executable.read_bytes()).hexdigest(), "added_at": "test"}}
         }), encoding="utf-8")
-        self.log = tempfile.TemporaryFile()
+        # Separate reader handles can retain diagnostics without moving the child
+        # process's output offset. Only synthetic test traffic uses this file.
+        self.log = tempfile.NamedTemporaryFile(mode="a+b", buffering=0, suffix="-runtime-smoke.log", delete=False)
+        self.log_path = Path(self.log.name)
+        self.addCleanup(self.log_path.unlink, missing_ok=True)
         self.addCleanup(self.log.close)
         self.workers = []
         self.process = None
@@ -51,7 +55,21 @@ class AutomaticRuntimeTests(unittest.TestCase):
             with urllib.request.urlopen(req, timeout=5) as response:
                 return json.load(response)["data"]
         except urllib.error.HTTPError as exc:
-            self.fail(f"HTTP {exc.code}: {exc.read().decode()}")
+            message = f"HTTP {exc.code}: {exc.read().decode()}"
+            if exc.code >= 500:
+                # These children use synthetic inputs and an empty provider key.
+                # Preserve the server traceback before temporary logs are removed.
+                with self.log_path.open("rb") as diagnostics:
+                    diagnostics.seek(0, os.SEEK_END)
+                    diagnostics.seek(max(0, diagnostics.tell() - 24000))
+                    message += "\nisolated backend diagnostics:\n" + diagnostics.read().decode("utf-8", errors="replace")
+            self.fail(message)
+        except TimeoutError as exc:
+            with self.log_path.open("rb") as diagnostics:
+                diagnostics.seek(0, os.SEEK_END)
+                diagnostics.seek(max(0, diagnostics.tell() - 24000))
+                tail = diagnostics.read().decode("utf-8", errors="replace")
+            raise TimeoutError(f"{method} {path} exceeded 5s; isolated backend diagnostics:\n{tail}") from exc
 
     def start_backend(self):
         env = os.environ.copy()
@@ -64,20 +82,35 @@ class AutomaticRuntimeTests(unittest.TestCase):
         app_module = getattr(self, 'app_module', 'main:app')
         if app_module == 'tools.p0_fixture_app:app':
             env['P0_FIXTURE_ROOT'] = str(self.root)
+            env['ASTRACORE_TEST_DIAGNOSTIC_APP'] = 'p0'
+        else:
+            env.pop('ASTRACORE_TEST_DIAGNOSTIC_APP', None)
+        if app_module in {'main:app', 'tools.p0_fixture_app:app'}:
+            app_module = 'tools.runtime_diagnostics_app:app'
         self.process = subprocess.Popen([sys.executable, "-m", "uvicorn", app_module, "--host", "127.0.0.1", "--port", str(self.port)],
             cwd=Path(__file__).resolve().parents[1], env=env, stdout=self.log, stderr=subprocess.STDOUT,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline:
             if self.process.poll() is not None:
-                self.fail("isolated backend exited during startup")
+                with self.log_path.open("rb") as diagnostics:
+                    diagnostics.seek(0, os.SEEK_END)
+                    diagnostics.seek(max(0, diagnostics.tell() - 12000))
+                    tail = diagnostics.read().decode("utf-8", errors="replace")
+                self.fail("isolated backend exited during startup:\n" + tail)
             try:
                 auth = self.request("GET", "/api/v2/auth/bootstrap")
                 self.headers = {"X-Local-Control-Token": auth["token"], "X-Local-Control-Session": auth["session_id"]}
                 return
             except (OSError, ConnectionError):
                 time.sleep(.2)
-        self.fail("isolated backend startup timeout")
+        # Keep the original 30s gate and preserve evidence before cleanup removes
+        # this synthetic child's log. A timeout is a failure, never a retry.
+        with self.log_path.open("rb") as diagnostics:
+            diagnostics.seek(0, os.SEEK_END)
+            diagnostics.seek(max(0, diagnostics.tell() - 24000))
+            tail = diagnostics.read().decode("utf-8", errors="replace")
+        self.fail("isolated backend startup exceeded 30s; diagnostics:\n" + tail)
 
     def stop_backend(self):
         if self.process and self.process.poll() is None:
@@ -89,6 +122,15 @@ class AutomaticRuntimeTests(unittest.TestCase):
         for child in alive:
             child.kill()  # 仅清理本测试后端的子进程，避免失败测试污染环境。
         self.assertFalse(alive, "managed workers survived backend termination")
+        # Retain connection diagnostics even if a slow request eventually passes;
+        # the per-test temporary log is otherwise deleted by cleanup.
+        with self.log_path.open('rb') as diagnostics:
+            diagnostics.seek(getattr(self, '_diagnostic_offset', 0))
+            observed = diagnostics.read()
+            self._diagnostic_offset = diagnostics.tell()
+        for line in observed.decode('utf-8', errors='replace').splitlines():
+            if line.startswith('RUNTIME_SMOKE_DATABASE_STATE'):
+                print(line, flush=True)
 
     def wait_phase(self, task_id, phase):
         deadline = time.monotonic() + 25

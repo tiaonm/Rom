@@ -40,6 +40,9 @@ from api.v2.report_understanding import create_report_understanding_router
 from api.v2.capability_candidates import create_capability_candidate_router
 from api.v2.python_execution import create_python_execution_router
 from api.v2.coding_tasks import create_coding_task_router
+from api.v2.repository_evaluations import create_repository_evaluation_router
+from api.v2.repository_projects import create_repository_project_router
+from services.repository_evaluation_service import RepositoryEvaluationService
 from api.v2.network_search import create_network_search_router
 from services.network_search_service import NetworkSearchService
 from api.v2.activity import create_activity_router
@@ -332,6 +335,9 @@ async def lifespan(app: FastAPI):
         global data_access, task_store, task_application_service, execution_queue_service, verification_service, file_operation_journal_service, process_launch_journal_service, task_anchor_service, memory_ledger_service, context_compiler_service, memory_candidate_service, trusted_task_orchestrator
         upgrade_database(settings.database_url)
         task_store = TaskEventStore(settings.database_url)
+        # Freeze only persisted accounts at process startup, before new intakes.
+        # A later first read must not fence a project created in this process.
+        repository_runtime_service._initialize()
         task_application_service = TaskApplicationService(task_store, application_registry)
         execution_queue_store = ExecutionQueueStore(task_store)
         execution_queue_service = ExecutionQueueService(execution_queue_store)
@@ -614,6 +620,7 @@ def describe_request_client(request: Request) -> str:
 @app.middleware("http")
 async def audit_program_requests(request: Request, call_next):
     """Audit meaningful mutations, not high-frequency read-only polling."""
+    from starlette.concurrency import run_in_threadpool
     path = request.url.path
     excluded_paths = {"/health", "/api/v2/security/real_status", "/docs", "/openapi.json"}
     # Dashboard polling and list reads happen frequently. Recording each GET
@@ -624,9 +631,16 @@ async def audit_program_requests(request: Request, call_next):
     try:
         response = await call_next(request)
         success = response.status_code < 400
+        # Idle worker polling is a read despite using POST. Persisting a row on
+        # every empty poll creates competing SQLite writers even with no work.
+        # Actual leases, failures and denials retain their durable audit path.
+        if (path == "/api/v2/execution-jobs/lease" and request.method == "POST"
+                and response.status_code == 200
+                and getattr(request.state, "empty_execution_lease", False) is True):
+            return response
         if security_sandbox:
             category, action = describe_program_operation(request.method, path)
-            security_sandbox.audit_operation(
+            await run_in_threadpool(security_sandbox.audit_operation,
                 f"{category}_request",
                 success,
                 action,
@@ -642,7 +656,7 @@ async def audit_program_requests(request: Request, call_next):
     except Exception as exc:
         if security_sandbox:
             category, action = describe_program_operation(request.method, path)
-            security_sandbox.audit_operation(
+            await run_in_threadpool(security_sandbox.audit_operation,
                 f"{category}_request",
                 False,
                 action,
@@ -729,6 +743,19 @@ app.include_router(create_python_execution_router(
 app.include_router(create_coding_task_router(
     workspace_provider=lambda: local_data_directory() / "coding-tasks",
     settings_provider=get_runtime_ai_settings))
+repository_runtime_service = RepositoryEvaluationService(
+    store_provider=lambda: task_store,
+    workspace_provider=lambda: local_data_directory() / 'repository-evaluations',
+    settings_provider=get_runtime_ai_settings)
+app.include_router(create_repository_evaluation_router(
+    store_provider=lambda: task_store,
+    workspace_provider=lambda: local_data_directory() / 'repository-evaluations',
+    settings_provider=get_runtime_ai_settings, runtime_service=repository_runtime_service))
+app.include_router(create_repository_project_router(
+    store_provider=lambda: task_store,
+    runtime_service=repository_runtime_service,
+    internal_roots_provider=lambda: [str(local_data_directory()), str(Path(__file__).parent / 'config'),
+                                    str(Path(__file__).parent / '.env')]))
 app.include_router(create_network_search_router(network_search_service))
 app.include_router(create_activity_router(task_store_provider=lambda: task_store,
     registry_provider=lambda: application_registry,

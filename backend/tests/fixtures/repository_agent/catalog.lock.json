@@ -1,0 +1,14 @@
+{
+  "stringcase": {
+    "catalog_sha256": "41d0670003cacc9f05c45cf7f760377b9d8e92e6b1416e179153882b53b83b8a",
+    "reference_sha256": "3a026067ec604910aabb599b3cb027bb004ec51dd3774b7a6148baf8c9fecc2e"
+  },
+  "cachetools": {
+    "catalog_sha256": "ed2b415cbcf8448f0fd23cbd15327dd8269454a59857bba2c53d860a96a7c8b7",
+    "reference_sha256": "c05ede8a72918a3a333484cc9f1181851ffce08ddd134e197775cddfef1019df"
+  },
+  "xmltodict": {
+    "catalog_sha256": "a82ed209db91d51391706ea8c3719e5d47f01593950b0efa1335e2f9405e3e4a",
+    "reference_sha256": "08e726c0bef1dca25f6131c614f741746b9ce076c3d2afceb756efd19c1e3a1a"
+  }
+}

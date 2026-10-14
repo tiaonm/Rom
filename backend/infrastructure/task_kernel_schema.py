@@ -10,6 +10,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
+    Index,
     LargeBinary,
     MetaData,
     String,
@@ -478,6 +479,134 @@ context_packages = Table(
     CheckConstraint("max_chars >= 512 AND actual_chars >= 0 AND actual_chars <= max_chars", name="context_package_size"),
     CheckConstraint("status IN ('available', 'deleted', 'expired')", name="context_package_status"),
     CheckConstraint("expires_at > created_at", name="context_package_expiry"),
+)
+
+
+# Repository budget projections; authority remains the root task event chain.
+repository_budget_accounts = Table(
+    "repository_budget_accounts", metadata,
+    Column("root_task_id", String(64), ForeignKey("tasks.task_id", ondelete="RESTRICT"), primary_key=True),
+    Column("limits_json", Text, nullable=False),
+    Column("currency", String(16), nullable=False),
+    Column("created_request_hash", String(64), nullable=False),
+    Column("started_at_ms", Integer, nullable=False),
+    Column("deadline_ms", Integer, nullable=False),
+    Column("last_observed_ms", Integer, nullable=False),
+    Column("epoch", Integer, nullable=False),
+    Column("version", Integer, nullable=False),
+    Column("blocked_reason", String(64), nullable=True),
+    CheckConstraint("version >= 1 AND epoch >= 1", name="repository_budget_versions"),
+    CheckConstraint("deadline_ms > started_at_ms", name="repository_budget_deadline"),
+)
+
+repository_budget_operations = Table(
+    "repository_budget_operations", metadata,
+    Column("root_task_id", String(64), ForeignKey("repository_budget_accounts.root_task_id", ondelete="RESTRICT"), primary_key=True),
+    Column("request_id", String(128), primary_key=True),
+    Column("request_hash", String(64), nullable=False),
+    Column("binding_json", Text, nullable=False),
+    Column("reserved_json", Text, nullable=False),
+    Column("actual_json", Text, nullable=True),
+    Column("state", String(24), nullable=False),
+    Column("timeout_ms", Integer, nullable=False),
+    Column("epoch", Integer, nullable=False),
+    Column("resolution_hash", String(64), nullable=True),
+    Column("actual_unknown", Integer, nullable=False, server_default="0"),
+    CheckConstraint("state IN ('reserved', 'dispatched', 'unknown', 'released', 'settled', 'abandoned')", name="repository_budget_operation_state"),
+    CheckConstraint("timeout_ms > 0 AND epoch >= 1", name="repository_budget_operation_bounds"),
+    CheckConstraint("actual_unknown IN (0, 1)", name="repository_budget_actual_unknown"),
+)
+Index("uq_repository_budget_active", repository_budget_operations.c.root_task_id,
+      unique=True, sqlite_where=repository_budget_operations.c.state.in_(("reserved", "dispatched", "unknown")))
+
+
+repository_scope_grants = Table(
+    "repository_scope_grants", metadata,
+    Column("grant_id", String(64), primary_key=True),
+    Column("root_task_id", String(64), ForeignKey("repository_budget_accounts.root_task_id", ondelete="RESTRICT"), nullable=False),
+    Column("version", Integer, nullable=False),
+    Column("body_json", Text, nullable=False),
+    Column("body_hash", String(64), nullable=False),
+    Column("user_action_id", String(128), nullable=False),
+    Column("issued_at_ms", Integer, nullable=False),
+    Column("expires_at_ms", Integer, nullable=False),
+    Column("revoked_at_ms", Integer, nullable=True),
+    Column("epoch", Integer, nullable=False),
+    UniqueConstraint("root_task_id", "version", name="uq_repository_scope_grants_version"),
+    UniqueConstraint("root_task_id", "user_action_id", name="uq_repository_scope_grants_action"),
+    CheckConstraint("version >= 1 AND epoch >= 1", name="repository_scope_grant_versions"),
+    CheckConstraint("expires_at_ms > issued_at_ms", name="repository_scope_grant_expiry"),
+)
+
+repository_invocation_permits = Table(
+    "repository_invocation_permits", metadata,
+    Column("nonce", String(64), primary_key=True),
+    Column("root_task_id", String(64), ForeignKey("repository_budget_accounts.root_task_id", ondelete="RESTRICT"), nullable=False),
+    Column("grant_id", String(64), ForeignKey("repository_scope_grants.grant_id", ondelete="RESTRICT"), nullable=False),
+    Column("request_id", String(128), nullable=False),
+    Column("body_json", Text, nullable=False),
+    Column("body_hash", String(64), nullable=False),
+    Column("issued_at_ms", Integer, nullable=False),
+    Column("expires_at_ms", Integer, nullable=False),
+    Column("consumed_at_ms", Integer, nullable=True),
+    UniqueConstraint("root_task_id", "request_id", name="uq_repository_invocation_permits_request"),
+    CheckConstraint("expires_at_ms > issued_at_ms", name="repository_invocation_permit_expiry"),
+)
+
+
+# Host control commands survive HTTP replay/restart; source/receipt bodies remain
+# deletable payloads. These rows never confer authority on a model or Worker.
+repository_control_commands = Table(
+    "repository_control_commands", metadata,
+    Column("root_task_id", String(64), ForeignKey("repository_budget_accounts.root_task_id", ondelete="RESTRICT"), primary_key=True),
+    Column("user_action_id", String(128), primary_key=True),
+    Column("kind", String(32), nullable=False),
+    Column("request_hash", String(64), nullable=False),
+    Column("payload_ref", String(64), ForeignKey("task_payloads.payload_ref", ondelete="RESTRICT"), nullable=False),
+    Column("result_json", Text, nullable=False),
+    Column("observed_at_ms", Integer, nullable=False),
+)
+
+repository_task_links = Table(
+    "repository_task_links", metadata,
+    Column("task_id", String(64), ForeignKey("tasks.task_id", ondelete="RESTRICT"), primary_key=True),
+    Column("root_task_id", String(64), ForeignKey("repository_budget_accounts.root_task_id", ondelete="RESTRICT"), nullable=False),
+    Column("user_action_id", String(128), nullable=False),
+    Column("created_at_ms", Integer, nullable=False),
+    UniqueConstraint("root_task_id", "user_action_id", name="uq_repository_task_link_action"),
+)
+
+repository_task_projections = Table(
+    'repository_task_projections', metadata,
+    Column('task_id', String(64), ForeignKey('tasks.task_id', ondelete='RESTRICT'), primary_key=True),
+    Column('root_account_id', String(64), ForeignKey('repository_budget_accounts.root_task_id', ondelete='RESTRICT'), nullable=False),
+    Column('state', String(32), nullable=False),
+    Column('version', Integer, nullable=False),
+    Column('checkpoint_id', String(64), nullable=False),
+    Column('cancel_requested', Integer, nullable=False, server_default='0'),
+    Column('reason_code', String(96), nullable=True),
+    Column('updated_at_ms', Integer, nullable=False),
+    CheckConstraint('version >= 1', name='repository_projection_version'),
+    CheckConstraint('cancel_requested IN (0, 1)', name='repository_projection_cancel'),
+)
+
+repository_actions = Table(
+    'repository_actions', metadata,
+    Column('root_task_id', String(64), ForeignKey('repository_budget_accounts.root_task_id', ondelete='RESTRICT'), primary_key=True),
+    Column('request_id', String(128), primary_key=True),
+    Column('step_id', String(64), ForeignKey('steps.step_id', ondelete='RESTRICT'), nullable=False, unique=True),
+    Column('tool_call_id', String(64), ForeignKey('tool_calls.tool_call_id', ondelete='RESTRICT'), nullable=True, unique=True),
+    Column('kind', String(32), nullable=False),
+    Column('executor_claimed_at_ms', Integer, nullable=True),
+)
+
+repository_intakes = Table(
+    'repository_intakes', metadata,
+    Column('root_task_id', String(64), ForeignKey('tasks.task_id', ondelete='RESTRICT'), primary_key=True),
+    Column('payload_ref', String(64), ForeignKey('task_payloads.payload_ref', ondelete='RESTRICT'), nullable=False),
+    Column('manifest_sha256', String(64), nullable=False),
+    Column('acceptance_sha256', String(64), nullable=False),
+    Column('completed_at_ms', Integer, nullable=False),
 )
 
 

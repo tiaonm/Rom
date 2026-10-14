@@ -23,6 +23,13 @@ internal sealed class Runner {
     private string profile, profilePath; private bool created, executed, cleaned, profileDeleted, appContainer, lpac;
     private volatile bool cancelled, outputLimit; private long outputBytes; private string status = "setup_failed";
     private int error; private uint exitCode; private int pid; private string stage = "arguments";
+    private string recoveryControl;
+    private static void DurableText(string path, string text) {
+        byte[] bytes = Encoding.UTF8.GetBytes(text);
+        using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read)) {
+            stream.Write(bytes, 0, bytes.Length); stream.Flush(true);
+        }
+    }
 
     private static void Check(bool ok) { if (!ok) throw new Win32Exception(Marshal.GetLastWin32Error()); }
     private IntPtr Keep(IntPtr h) {
@@ -104,6 +111,7 @@ internal sealed class Runner {
         string work = FullDirectory(Path.Combine(run, "work"));
         string control = FullDirectory(Path.Combine(run, "control"));
         if (Directory.GetFileSystemEntries(control).Length != 0) throw new ArgumentException();
+        recoveryControl = control;
         using (var canary = new FileStream(Path.Combine(control, "isolation_canary.txt"), FileMode.CreateNew, FileAccess.Write)) {
             canary.WriteByte(42);
         }
@@ -116,6 +124,10 @@ internal sealed class Runner {
         if (args[5].Length != 64 || pinnedFiles.Pin(runtime, true) != args[5]) throw new InvalidOperationException();
         stage = "work_integrity"; pinnedFiles.Pin(work, false);
         stage = "profile"; profile = "XingShu.Run." + Guid.NewGuid().ToString("N");
+        // Durable identity precedes profile creation and every project process.
+        DurableText(Path.Combine(control, "native-identity.json"), "{\"schema_version\":1,\"profile\":\"" + profile +
+            "\",\"helper_pid\":" + Process.GetCurrentProcess().Id + ",\"helper_creation_ticks\":" +
+            Process.GetCurrentProcess().StartTime.ToUniversalTime().Ticks + "}");
         int hr = Win32.CreateAppContainerProfile(profile, profile, "XingShu bounded Python tests", IntPtr.Zero, 0, out sid);
         if (hr < 0) Marshal.ThrowExceptionForHR(hr);
         created = true;
@@ -224,12 +236,16 @@ internal sealed class Runner {
         try { runner.Run(args); }
         catch (Exception e) { runner.error = e is Win32Exception ? ((Win32Exception)e).NativeErrorCode : e.HResult; runner.status = "setup_or_runner_failed"; }
         finally { runner.Cleanup(); }
-        Console.WriteLine("{\"schema_version\":1,\"stage\":\"" + runner.stage + "\",\"status\":\"" + runner.status + "\",\"executed\":" +
+        string receipt = "{\"schema_version\":1,\"stage\":\"" + runner.stage + "\",\"status\":\"" + runner.status + "\",\"executed\":" +
             runner.executed.ToString().ToLowerInvariant() + ",\"exit_code\":" + runner.exitCode +
             ",\"pid\":" + runner.pid + ",\"appcontainer\":" + runner.appContainer.ToString().ToLowerInvariant() +
             ",\"lpac\":" + runner.lpac.ToString().ToLowerInvariant() + ",\"cleanup_verified\":" +
             runner.cleaned.ToString().ToLowerInvariant() + ",\"profile_deleted\":" + runner.profileDeleted.ToString().ToLowerInvariant() +
-            ",\"output_bytes_seen\":" + runner.outputBytes + ",\"error_code\":" + runner.error + "}");
+            ",\"output_bytes_seen\":" + runner.outputBytes + ",\"error_code\":" + runner.error + "}";
+        try {
+            if (runner.recoveryControl != null) DurableText(Path.Combine(runner.recoveryControl, "native-final.json"), receipt);
+        } catch { return 2; }
+        Console.WriteLine(receipt);
         return runner.executed && runner.cleaned && runner.profileDeleted ? 0 : 2;
     }
 }

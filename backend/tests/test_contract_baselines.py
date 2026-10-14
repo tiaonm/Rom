@@ -42,8 +42,8 @@ class ContractBaselineTests(unittest.TestCase):
         """任务内核新增表必须进入可审查、可重复生成的结构基线。"""
 
         snapshot = build_task_kernel_snapshot()
-        # 任务级验收独立于逐工具验证，任务内核达到十八张表。
-        self.assertEqual(18, snapshot["table_count"])
+        # 仓库预算账户与操作投影加入同一任务数据库。
+        self.assertEqual(27, snapshot["table_count"])
         names = {table["name"] for table in snapshot["tables"]}
         self.assertEqual(
             {
@@ -65,6 +65,15 @@ class ContractBaselineTests(unittest.TestCase):
                 "context_packages",
                 "memory_usage",
                 "orchestration_specs",
+                "repository_budget_accounts",
+                "repository_budget_operations",
+                "repository_scope_grants",
+                "repository_invocation_permits",
+                "repository_control_commands",
+                "repository_task_links",
+                "repository_task_projections",
+                "repository_actions",
+                "repository_intakes",
             },
             names,
         )

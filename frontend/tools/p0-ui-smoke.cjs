@@ -40,6 +40,66 @@ const python = process.env.P0_PYTHON || path.join(repo, '.venv', 'Scripts', 'pyt
       await page.goto(fixture.ui);
       await page.getByText('P0 隔离验收 · 固定测试模型 · 仅临时数据', { exact: true }).waitFor();
       await page.getByRole('button', { name: '项目工作区', exact: true }).click();
+      await page.getByText('本地项目：确认扫描范围', { exact: true }).click();
+      const localPanel = page.locator('details').filter({ has: page.getByText('本地项目：确认扫描范围', { exact: true }) });
+      await localPanel.getByLabel('项目目录', { exact: true }).fill(fixture.local_project);
+      await localPanel.getByLabel('修复目标', { exact: true }).fill('修复现有缺陷');
+      await localPanel.getByLabel('允许模型读取的文件', { exact: true }).fill('module.py\ntest_module.py');
+      await localPanel.getByLabel('允许修改的业务文件（最多四个）', { exact: true }).fill('module.py');
+      await localPanel.getByLabel('原有测试及必须保护的辅助文件', { exact: true }).fill('test_module.py');
+      await localPanel.getByLabel('固定测试需要的全部 Python 文件', { exact: true }).fill('module.py\ntest_module.py');
+      await localPanel.getByLabel('允许本机读取并监测的文件（包含上述文件）', { exact: true }).fill('module.py\ntest_module.py');
+      const localPreviewResponse = page.waitForResponse(response => response.url().endsWith('/repository-projects/prepare-intake'));
+      await localPanel.getByRole('button', { name: '查看文件范围', exact: true }).click();
+      const localPreview = await (await localPreviewResponse).json();
+      assert.equal(localPreview.data.source_bytes_read, 0);
+      assert.equal(localPreview.data.inventory.find(row => row.name === '.env').excluded, true);
+      assert.equal(await localPanel.getByRole('checkbox').nth(0).isChecked(), false);
+      assert.equal(await localPanel.getByRole('checkbox').nth(1).isChecked(), false);
+      const scan = localPanel.getByRole('button', { name: '确认并在本机扫描', exact: true });
+      assert.equal(await scan.isDisabled(), true);
+      await localPanel.getByRole('checkbox').nth(0).check();
+      assert.equal(await scan.isDisabled(), true);
+      await localPanel.getByRole('checkbox').nth(1).check();
+      await scan.click();
+      await localPanel.getByText('本机快照已建立，等待运行范围与费用授权', { exact: true }).waitFor();
+      assert.equal(fs.readFileSync(path.join(fixture.local_project, 'module.py'), 'utf8'), 'value = 1\n');
+      await page.reload();
+      await page.getByRole('button', { name: '项目工作区', exact: true }).click();
+      await page.getByText('本地项目：确认扫描范围', { exact: true }).click();
+      await page.getByText('本机快照已建立，等待运行范围与费用授权', { exact: true }).waitFor();
+      const runPreviewResponse = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/run-preview'));
+      await localPanel.getByRole('button', { name: '查看运行范围和费用', exact: true }).click();
+      const runPreviewResult = await (await runPreviewResponse).json();
+      if (runPreviewResult.data) {
+        assert.equal(await localPanel.getByRole('checkbox').nth(0).isChecked(), false);
+        assert.equal(await localPanel.getByRole('checkbox').nth(1).isChecked(), false);
+        assert.equal(await localPanel.getByRole('button', { name: '确认范围与费用并开始修复', exact: true }).isDisabled(), true);
+      } else {
+        assert.equal(runPreviewResult.detail, 'PRICE_EVIDENCE_EXPIRED');
+        await localPanel.getByText('模型费用信息已过期，请先核实费用再授权运行。', { exact: true }).waitFor();
+        assert.equal(await localPanel.getByRole('button', { name: '确认范围与费用并开始修复', exact: true }).count(), 0);
+      }
+      await page.screenshot({ path: path.join(output, 'ui-local-project-intake.png'), fullPage: true });
+      await page.getByText('本地项目：确认扫描范围', { exact: true }).click();
+      await page.getByText('第三阶段 A：公开项目自主修复验收', { exact: true }).click();
+      const previewResponse = page.waitForResponse(response => response.url().endsWith('/repository-evaluations/preview'));
+      await page.getByRole('button', { name: '查看本次范围与费用', exact: true }).click();
+      const evaluationPreview = await (await previewResponse).json();
+      if (evaluationPreview.data) {
+        assert.equal(evaluationPreview.data.provider.credential_present, false);
+        await page.getByText(/尚未配置模型凭据/).waitFor();
+        assert.equal(await page.getByRole('checkbox', { name: '确认上述文件范围、隔离约束和费用上限', exact: true }).isChecked(), false);
+        assert.equal(await page.getByRole('checkbox', { name: '允许向 DeepSeek 发送列出的公开源码、任务目标和有界测试结果', exact: true }).isChecked(), false);
+        assert.equal(await page.getByRole('button', { name: '确认并开始真实模型验收', exact: true }).isDisabled(), true);
+        assert.equal(await page.locator('li').filter({ hasText: /stringcase\.py（可修改，4609 字节）/ }).count(), 1);
+      } else {
+        assert.equal(evaluationPreview.detail, 'PRICE_EVIDENCE_EXPIRED');
+        await page.getByText('PRICE_EVIDENCE_EXPIRED', { exact: true }).waitFor();
+        assert.equal(await page.getByRole('button', { name: '确认并开始真实模型验收', exact: true }).count(), 0);
+      }
+      await page.screenshot({ path: path.join(output, 'ui-repository-evaluation.png'), fullPage: true });
+      await page.getByText('第三阶段 A：公开项目自主修复验收', { exact: true }).click();
       await page.getByRole('textbox', { name: '开发目标', exact: true }).fill('P0 counter UI acceptance');
       await page.getByRole('textbox', { name: '项目目录', exact: true }).fill(target);
       await page.getByRole('button', { name: '检查范围，生成方案 →', exact: true }).click();
@@ -96,7 +156,7 @@ const python = process.env.P0_PYTHON || path.join(repo, '.venv', 'Scripts', 'pyt
       assert.equal(await search.isDisabled(), true);
       assert.deepEqual(errors, []);
       const result = { result: 'passed', browser: await browser.version(),
-        checks: ['approval-required', 'interactive-preview', 'same-revision-reload', 'no-write-before-save',
+        checks: ['local-project-consent-snapshot-reload', 'evaluation-no-implicit-consent', 'approval-required', 'interactive-preview', 'same-revision-reload', 'no-write-before-save',
           'diff-review', 'save', 'page-reload', 'history-delete-preserves-files', 'search-consent', 'search-result', 'revoke'],
         externalModel: 'fixture', externalSearch: 'fixture', pageErrors: errors };
       fs.writeFileSync(path.join(output, 'ui-result.json'), JSON.stringify(result, null, 2));

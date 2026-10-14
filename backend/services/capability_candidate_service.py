@@ -1,7 +1,7 @@
 """模型只选择宿主确认的能力 ID；续作新建关联任务，不改写旧计划和旧授权。"""
 import json
 from infrastructure.capability_candidate_store import CapabilityCandidateStore, digest
-from services.report_understanding_service import redact_common_credentials
+from domain.credential_redaction import redact_common_credentials
 
 
 def parse_candidate(raw, pool):

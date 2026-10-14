@@ -40,6 +40,10 @@ jobs:
   windows-runtime-smoke:
     runs-on: windows-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -58,7 +62,13 @@ jobs:
       - name: Run real API and task persistence smoke tests
         env:
           ASTRACORE_RUNTIME_SMOKE: "1"
-        run: python -m unittest discover -s backend/tests -v
+        run: python backend/tools/run_runtime_acceptance.py --shard-index ${{ matrix.shard }} --shard-count 4 --output validation/runtime-shard-${{ matrix.shard }}.json
+      - name: Retain full discovery and shard assignment
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: runtime-shard-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
+          path: validation/runtime-shard-${{ matrix.shard }}.json
 
   frontend:
     runs-on: ubuntu-latest
@@ -99,6 +109,37 @@ jobs:
           XINGSHU_CODING_LPAC_SMOKE: "1"
           PYTHONUTF8: "1"
         run: python -m unittest tests.test_runner_acceptance tests.test_coding_agent.CodingTests.test_real_python_failed_test_repaired_then_published -v
+      - name: Verify independent repository baselines inside LPAC
+        env:
+          PYTHONUTF8: "1"
+        run: python backend/tools/repository_baseline_preflight.py --run-native --output validation/repository-baselines
+      - name: Verify repository loop retry with real LPAC and a scripted model
+        working-directory: backend
+        env:
+          XINGSHU_CODING_LPAC_SMOKE: "1"
+          PYTHONUTF8: "1"
+        run: python -m unittest tests.test_repository_native_loop -v
+      - name: Verify consented local project execution and restart inside LPAC
+        working-directory: backend
+        env:
+          ASTRACORE_RUNTIME_SMOKE: "1"
+          XINGSHU_CODING_LPAC_SMOKE: "1"
+          PYTHONUTF8: "1"
+        run: python -m unittest tests.test_repository_project_runtime tests.test_repository_delivery tests.test_repository_b_control tests.test_repository_context -v
+      - name: Verify repository context fixture inside LPAC
+        env:
+          PYTHONUTF8: "1"
+        run: python backend/tools/repository_fixture_preflight.py --run-native --output validation/repository-workbench
+      - name: Prepare real Windows junction and parent-swap fixture vectors
+        shell: pwsh
+        run: ./backend/tools/prepare_repository_fixture.ps1 -OutputDirectory validation/repository-topology
+      - name: Verify repository file identities and real namespace escape vectors
+        working-directory: backend
+        env:
+          ASTRACORE_REPOSITORY_NATIVE: "1"
+          ASTRACORE_REPOSITORY_PRIVILEGED: "1"
+          PYTHONUTF8: "1"
+        run: python -m unittest tests.test_repository_windows_files.RepositoryWindowsFilesTests -v
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -107,17 +148,25 @@ jobs:
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.62.1
+          npm install --prefix ../validation/browser-runtime --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.62.1
       - name: Build actual UI
         working-directory: frontend
         run: npm run build
       - name: Browser acceptance with real backend and temporary fixture
         env:
           P0_PYTHON: python
+          PLAYWRIGHT_MODULE: ${{ github.workspace }}/validation/browser-runtime/node_modules/playwright
         run: node frontend/tools/p0-ui-smoke.cjs
+      - name: Repository B recovery publication and evidence in real browser
+        env:
+          P0_PYTHON: python
+          PLAYWRIGHT_MODULE: ${{ github.workspace }}/validation/browser-runtime/node_modules/playwright
+        run: node frontend/tools/repository-b-ui-smoke.cjs
       - name: Retain browser evidence
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: ui-acceptance
-          path: validation/
+          name: ui-acceptance-attempt-${{ github.run_attempt }}
+          path: |
+            validation/**
+            !validation/browser-runtime/**

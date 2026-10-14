@@ -1,6 +1,6 @@
 # 第三阶段验收规格：既有项目中的最小自主编程闭环
 
-版本：3，2026-10-08（补充仓库级上下文）。状态：**第二阶段已确定的实施验收规格；第三阶段尚未实施、尚未通过**。
+版本：3，2026-10-08（补充仓库级上下文）。状态：**第二阶段固定的规格不变；第三阶段于 2026-10-14 完成 45 项运行验收**。证据见 [最终报告](../baselines/phase3-final-report.md) 和 [逐项运行覆盖](../baselines/phase3-runtime-coverage.json)，最终提交 CI 全部通过后才合并。
 依据：[ADR-022](../adr/ADR-022-scoped-repository-agent-contract.md)、[工具/授权](repository-agent-tools.md)、[预算/恢复](repository-agent-lifecycle.md)、[事件/证据](repository-agent-evidence.md)、[仓库上下文](repository-agent-context.md)。只覆盖 `repository-agent-v1`。
 
 目标：用户确认有限的读取/修改/测试范围及预算后，模型在工作副本中自主搜索、按需读取、修改、运行固定测试、依据失败继续，最后由用户审阅并单独确认保存。

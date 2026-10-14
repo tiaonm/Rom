@@ -1,0 +1,2 @@
+# Evidence digests bind exact bytes, including the Windows runner's CRLF logs.
+docs/baselines/phase3-preparation/** -text

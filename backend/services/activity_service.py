@@ -5,7 +5,7 @@ from pathlib import Path
 from sqlalchemy import select, func
 from infrastructure.task_kernel_schema import tasks, task_events, tool_calls
 from services.coding_workspace import CodingWorkspace
-from services.report_understanding_service import redact_common_credentials
+from domain.credential_redaction import redact_common_credentials
 
 
 def stamp(value):

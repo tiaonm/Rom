@@ -1,0 +1,114 @@
+test_attr_order_roundtrip (tests.test_dicttoxml.DictToXMLTestCase.test_attr_order_roundtrip) ... ok
+test_attrib (tests.test_dicttoxml.DictToXMLTestCase.test_attrib) ... ok
+test_attrib_and_cdata (tests.test_dicttoxml.DictToXMLTestCase.test_attrib_and_cdata) ... ok
+test_attribute_values_with_angle_brackets_are_escaped (tests.test_dicttoxml.DictToXMLTestCase.test_attribute_values_with_angle_brackets_are_escaped) ... ok
+test_boolean_unparse (tests.test_dicttoxml.DictToXMLTestCase.test_boolean_unparse) ... ok
+test_cdata (tests.test_dicttoxml.DictToXMLTestCase.test_cdata) ... ok
+test_empty_dict_vs_empty_list_behavior (tests.test_dicttoxml.DictToXMLTestCase.test_empty_dict_vs_empty_list_behavior)
+Test the difference between empty dicts and empty lists. ... ok
+test_empty_list_filtering (tests.test_dicttoxml.DictToXMLTestCase.test_empty_list_filtering)
+Test that empty lists are filtered out and don't create empty child elements. ... ok
+test_empty_list_filtering_with_short_empty_elements_false (tests.test_dicttoxml.DictToXMLTestCase.test_empty_list_filtering_with_short_empty_elements_false)
+Test that empty lists are still filtered when short_empty_elements=False. ... ok
+test_encoding (tests.test_dicttoxml.DictToXMLTestCase.test_encoding) ... ok
+test_fulldoc (tests.test_dicttoxml.DictToXMLTestCase.test_fulldoc) ... ok
+test_generator (tests.test_dicttoxml.DictToXMLTestCase.test_generator) ... ok
+test_list (tests.test_dicttoxml.DictToXMLTestCase.test_list) ... ok
+test_list_expand_iter (tests.test_dicttoxml.DictToXMLTestCase.test_list_expand_iter) ... ok
+test_multiple_roots (tests.test_dicttoxml.DictToXMLTestCase.test_multiple_roots) ... ok
+test_multiple_roots_nofulldoc (tests.test_dicttoxml.DictToXMLTestCase.test_multiple_roots_nofulldoc) ... ok
+test_namespace_support (tests.test_dicttoxml.DictToXMLTestCase.test_namespace_support) ... ok
+test_nested (tests.test_dicttoxml.DictToXMLTestCase.test_nested) ... ok
+test_no_root (tests.test_dicttoxml.DictToXMLTestCase.test_no_root) ... ok
+test_no_root_nofulldoc (tests.test_dicttoxml.DictToXMLTestCase.test_no_root_nofulldoc) ... ok
+test_non_empty_lists_are_not_filtered (tests.test_dicttoxml.DictToXMLTestCase.test_non_empty_lists_are_not_filtered)
+Test that non-empty lists are not filtered out. ... ok
+test_non_string_attr (tests.test_dicttoxml.DictToXMLTestCase.test_non_string_attr) ... ok
+test_non_string_text_with_attributes (tests.test_dicttoxml.DictToXMLTestCase.test_non_string_text_with_attributes)
+Test that non-string #text values work when tag has attributes. ... ERROR
+test_non_string_value (tests.test_dicttoxml.DictToXMLTestCase.test_non_string_value) ... ok
+test_preprocessor (tests.test_dicttoxml.DictToXMLTestCase.test_preprocessor) ... ok
+test_preprocessor_skipkey (tests.test_dicttoxml.DictToXMLTestCase.test_preprocessor_skipkey) ... ok
+test_pretty_print (tests.test_dicttoxml.DictToXMLTestCase.test_pretty_print) ... ok
+test_pretty_print_and_short_empty_elements_consistency (tests.test_dicttoxml.DictToXMLTestCase.test_pretty_print_and_short_empty_elements_consistency)
+Test that pretty and compact modes produce equivalent results when stripped. ... ok
+test_pretty_print_with_int_indent (tests.test_dicttoxml.DictToXMLTestCase.test_pretty_print_with_int_indent) ... ok
+test_rejects_attribute_name_starting_with_bang (tests.test_dicttoxml.DictToXMLTestCase.test_rejects_attribute_name_starting_with_bang) ... ok
+test_rejects_attribute_name_starting_with_question (tests.test_dicttoxml.DictToXMLTestCase.test_rejects_attribute_name_starting_with_question) ... ok
+test_rejects_attribute_name_with_angle_brackets (tests.test_dicttoxml.DictToXMLTestCase.test_rejects_attribute_name_with_angle_brackets) ... ok
+test_rejects_attribute_name_with_slash (tests.test_dicttoxml.DictToXMLTestCase.test_rejects_attribute_name_with_slash) ... ok
+test_rejects_attribute_name_with_whitespace (tests.test_dicttoxml.DictToXMLTestCase.test_rejects_attribute_name_with_whitespace) ... ok
+test_rejects_malicious_xmlns_prefix (tests.test_dicttoxml.DictToXMLTestCase.test_rejects_malicious_xmlns_prefix) ... ok
+test_rejects_names_with_quotes_and_equals (tests.test_dicttoxml.DictToXMLTestCase.test_rejects_names_with_quotes_and_equals) ... ok
+test_rejects_non_string_names (tests.test_dicttoxml.DictToXMLTestCase.test_rejects_non_string_names) ... ok
+test_rejects_tag_name_starting_with_bang (tests.test_dicttoxml.DictToXMLTestCase.test_rejects_tag_name_starting_with_bang) ... ok
+test_rejects_tag_name_starting_with_question (tests.test_dicttoxml.DictToXMLTestCase.test_rejects_tag_name_starting_with_question) ... ok
+test_rejects_tag_name_with_angle_brackets (tests.test_dicttoxml.DictToXMLTestCase.test_rejects_tag_name_with_angle_brackets) ... ok
+test_rejects_tag_name_with_slash (tests.test_dicttoxml.DictToXMLTestCase.test_rejects_tag_name_with_slash) ... ok
+test_rejects_tag_name_with_whitespace (tests.test_dicttoxml.DictToXMLTestCase.test_rejects_tag_name_with_whitespace) ... ok
+test_rejects_xmlns_prefix_starting_with_question_or_bang (tests.test_dicttoxml.DictToXMLTestCase.test_rejects_xmlns_prefix_starting_with_question_or_bang) ... ok
+test_rejects_xmlns_prefix_with_slash_or_whitespace (tests.test_dicttoxml.DictToXMLTestCase.test_rejects_xmlns_prefix_with_slash_or_whitespace) ... ok
+test_root (tests.test_dicttoxml.DictToXMLTestCase.test_root) ... ok
+test_semistructured (tests.test_dicttoxml.DictToXMLTestCase.test_semistructured) ... ok
+test_short_empty_elements (tests.test_dicttoxml.DictToXMLTestCase.test_short_empty_elements) ... ok
+test_simple_cdata (tests.test_dicttoxml.DictToXMLTestCase.test_simple_cdata) ... ok
+test_attrib (tests.test_xmltodict.XMLToDictTestCase.test_attrib) ... ok
+test_attrib_and_cdata (tests.test_xmltodict.XMLToDictTestCase.test_attrib_and_cdata) ... ok
+test_comments (tests.test_xmltodict.XMLToDictTestCase.test_comments) ... ok
+test_custom_attrib (tests.test_xmltodict.XMLToDictTestCase.test_custom_attrib) ... ok
+test_custom_cdata (tests.test_xmltodict.XMLToDictTestCase.test_custom_cdata) ... ok
+test_disable_entities_false_returns_xmlbomb (tests.test_xmltodict.XMLToDictTestCase.test_disable_entities_false_returns_xmlbomb) ... ok
+test_disable_entities_true_attempts_external_dtd (tests.test_xmltodict.XMLToDictTestCase.test_disable_entities_true_attempts_external_dtd) ... ok
+test_disable_entities_true_ignores_external_dtd (tests.test_xmltodict.XMLToDictTestCase.test_disable_entities_true_ignores_external_dtd) ... ok
+test_disable_entities_true_ignores_xmlbomb (tests.test_xmltodict.XMLToDictTestCase.test_disable_entities_true_ignores_xmlbomb) ... ok
+test_encoded_string (tests.test_xmltodict.XMLToDictTestCase.test_encoded_string) ... ok
+test_force_cdata (tests.test_xmltodict.XMLToDictTestCase.test_force_cdata) ... ok
+test_force_list_basic (tests.test_xmltodict.XMLToDictTestCase.test_force_list_basic) ... ok
+test_force_list_callable (tests.test_xmltodict.XMLToDictTestCase.test_force_list_callable) ... ok
+test_keep_whitespace (tests.test_xmltodict.XMLToDictTestCase.test_keep_whitespace) ... ok
+test_list (tests.test_xmltodict.XMLToDictTestCase.test_list) ... ok
+test_minimal (tests.test_xmltodict.XMLToDictTestCase.test_minimal) ... ok
+test_namespace_collapse (tests.test_xmltodict.XMLToDictTestCase.test_namespace_collapse) ... ok
+test_namespace_collapse_all (tests.test_xmltodict.XMLToDictTestCase.test_namespace_collapse_all) ... ok
+test_namespace_ignore (tests.test_xmltodict.XMLToDictTestCase.test_namespace_ignore) ... ok
+test_namespace_on_root_without_other_attrs (tests.test_xmltodict.XMLToDictTestCase.test_namespace_on_root_without_other_attrs) ... ok
+test_namespace_support (tests.test_xmltodict.XMLToDictTestCase.test_namespace_support) ... ok
+test_nested_semi_structured (tests.test_xmltodict.XMLToDictTestCase.test_nested_semi_structured) ... ok
+test_postprocessor (tests.test_xmltodict.XMLToDictTestCase.test_postprocessor) ... ok
+test_postprocessor_attribute (tests.test_xmltodict.XMLToDictTestCase.test_postprocessor_attribute) ... ok
+test_postprocessor_skip (tests.test_xmltodict.XMLToDictTestCase.test_postprocessor_skip) ... ok
+test_semi_structured (tests.test_xmltodict.XMLToDictTestCase.test_semi_structured) ... ok
+test_simple (tests.test_xmltodict.XMLToDictTestCase.test_simple) ... ok
+test_skip_attrib (tests.test_xmltodict.XMLToDictTestCase.test_skip_attrib) ... ok
+test_skip_whitespace (tests.test_xmltodict.XMLToDictTestCase.test_skip_whitespace) ... ok
+test_streaming (tests.test_xmltodict.XMLToDictTestCase.test_streaming) ... ok
+test_streaming_attrs (tests.test_xmltodict.XMLToDictTestCase.test_streaming_attrs) ... ok
+test_streaming_generator (tests.test_xmltodict.XMLToDictTestCase.test_streaming_generator) ... ok
+test_streaming_interrupt (tests.test_xmltodict.XMLToDictTestCase.test_streaming_interrupt) ... ok
+test_streaming_memory_usage (tests.test_xmltodict.XMLToDictTestCase.test_streaming_memory_usage) ... ok
+test_streaming_returns_none (tests.test_xmltodict.XMLToDictTestCase.test_streaming_returns_none) ... ok
+test_streaming_with_comments_and_attrs (tests.test_xmltodict.XMLToDictTestCase.test_streaming_with_comments_and_attrs) ... ok
+test_string_vs_file (tests.test_xmltodict.XMLToDictTestCase.test_string_vs_file) ... ok
+test_unicode (tests.test_xmltodict.XMLToDictTestCase.test_unicode) ... ok
+
+======================================================================
+ERROR: test_non_string_text_with_attributes (tests.test_dicttoxml.DictToXMLTestCase.test_non_string_text_with_attributes)
+Test that non-string #text values work when tag has attributes.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\hegua\Documents\ChatGPT\平台\phase1_baseline_20261007\validation\phase3-baselines-20261008-native\xmltodict-baseline\work\tests\test_dicttoxml.py", line 474, in test_non_string_text_with_attributes
+    self.assertEqual(unparse({"a": {"@param": "test", "#text": 1}}, full_document=False),
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\hegua\Documents\ChatGPT\平台\phase1_baseline_20261007\validation\phase3-baselines-20261008-native\xmltodict-baseline\work\xmltodict.py", line 552, in unparse
+    _emit(key, value, content_handler, full_document=full_document,
+  File "C:\Users\hegua\Documents\ChatGPT\平台\phase1_baseline_20261007\validation\phase3-baselines-20261008-native\xmltodict-baseline\work\xmltodict.py", line 514, in _emit
+    content_handler.characters(cdata)
+  File "C:\Users\hegua\Documents\ChatGPT\平台\phase1_baseline_20261007\backend\native\appcontainer\python-runtime\python312.zip\xml\sax\saxutils.py", line 212, in characters
+    content = str(content, self._encoding)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: decoding to str: need a bytes-like object, int found
+
+----------------------------------------------------------------------
+Ran 86 tests in 0.238s
+
+FAILED (errors=1)

@@ -10,7 +10,7 @@ import time
 import uuid
 
 from domain.sandbox import SandboxDenied, canonical, relative_file
-from services.report_understanding_service import redact_common_credentials
+from domain.credential_redaction import redact_common_credentials
 
 MAX_FILES = 128
 MAX_BYTES = 512 * 1024

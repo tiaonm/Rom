@@ -1,0 +1,261 @@
+{
+  "date": "2026-10-08",
+  "stage": "P3.0 development preparation",
+  "model_requests": 0,
+  "phase3_complete": false,
+  "projects": {
+    "stringcase": {
+      "eligible_baseline": true,
+      "issues": [],
+      "test_ids": [
+        "stringcase_test.StringcaseTest.test_alphanumcase",
+        "stringcase_test.StringcaseTest.test_camelcase",
+        "stringcase_test.StringcaseTest.test_capitalcase",
+        "stringcase_test.StringcaseTest.test_constcase",
+        "stringcase_test.StringcaseTest.test_lowercase",
+        "stringcase_test.StringcaseTest.test_pascalcase",
+        "stringcase_test.StringcaseTest.test_pathcase",
+        "stringcase_test.StringcaseTest.test_sentencecase",
+        "stringcase_test.StringcaseTest.test_snakecase",
+        "stringcase_test.StringcaseTest.test_spinalcase",
+        "stringcase_test.StringcaseTest.test_titlecase",
+        "stringcase_test.StringcaseTest.test_trimcase",
+        "stringcase_test.StringcaseTest.test_uppercase"
+      ],
+      "failing_tests": [
+        "stringcase_test.StringcaseTest.test_alphanumcase"
+      ],
+      "model_executed": false,
+      "phase3_main_flow_passed": false,
+      "evidence": {
+        "baseline": {
+          "path": "stringcase-baseline/control/evidence.json",
+          "sha256": "06b6a014068b971bd8e7edf5a486e556d92b9de0db3990c87b218e5f99727ead"
+        },
+        "reference": {
+          "path": "stringcase-reference/control/evidence.json",
+          "sha256": "9e159622275cb77cb17f6cddffdc075e868a51ba4de7d55477d5427b13a6f895"
+        }
+      }
+    },
+    "cachetools": {
+      "eligible_baseline": true,
+      "issues": [],
+      "test_ids": [
+        "tests.test_rr.RRCacheTest.test_clear",
+        "tests.test_rr.RRCacheTest.test_clear_empty",
+        "tests.test_rr.RRCacheTest.test_clear_getsizeof",
+        "tests.test_rr.RRCacheTest.test_defaults",
+        "tests.test_rr.RRCacheTest.test_delete",
+        "tests.test_rr.RRCacheTest.test_getsizeof_negative",
+        "tests.test_rr.RRCacheTest.test_getsizeof_param",
+        "tests.test_rr.RRCacheTest.test_getsizeof_replace_grow",
+        "tests.test_rr.RRCacheTest.test_getsizeof_replace_same_size",
+        "tests.test_rr.RRCacheTest.test_getsizeof_replace_shrink",
+        "tests.test_rr.RRCacheTest.test_getsizeof_subclass",
+        "tests.test_rr.RRCacheTest.test_insert",
+        "tests.test_rr.RRCacheTest.test_maxsize_infinite",
+        "tests.test_rr.RRCacheTest.test_maxsize_negative",
+        "tests.test_rr.RRCacheTest.test_maxsize_zero",
+        "tests.test_rr.RRCacheTest.test_missing",
+        "tests.test_rr.RRCacheTest.test_missing_getsizeof",
+        "tests.test_rr.RRCacheTest.test_pickle",
+        "tests.test_rr.RRCacheTest.test_pickle_maxsize",
+        "tests.test_rr.RRCacheTest.test_pop",
+        "tests.test_rr.RRCacheTest.test_popitem",
+        "tests.test_rr.RRCacheTest.test_popitem_exception_context",
+        "tests.test_rr.RRCacheTest.test_rr",
+        "tests.test_rr.RRCacheTest.test_rr_bad_choice",
+        "tests.test_rr.RRCacheTest.test_rr_default_choice",
+        "tests.test_rr.RRCacheTest.test_rr_getsizeof",
+        "tests.test_rr.RRCacheTest.test_rr_popitem_empty_custom_choice",
+        "tests.test_rr.RRCacheTest.test_rr_update_existing",
+        "tests.test_rr.RRCacheTest.test_update"
+      ],
+      "failing_tests": [
+        "tests.test_rr.RRCacheTest.test_rr_popitem_empty_custom_choice"
+      ],
+      "model_executed": false,
+      "phase3_main_flow_passed": false,
+      "evidence": {
+        "baseline": {
+          "path": "cachetools-baseline/control/evidence.json",
+          "sha256": "6a03c2f42aa997bb937a8de2d9f3f9c71938dfe0e4a632fbfea661ecbe4558f2"
+        },
+        "reference": {
+          "path": "cachetools-reference/control/evidence.json",
+          "sha256": "326771595fd761d39e3d773fedfd752e058b9fb39b6c15ab5b8bb074087c860b"
+        }
+      }
+    },
+    "xmltodict": {
+      "eligible_baseline": true,
+      "issues": [],
+      "test_ids": [
+        "tests.test_dicttoxml.DictToXMLTestCase.test_attr_order_roundtrip",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_attrib",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_attrib_and_cdata",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_attribute_values_with_angle_brackets_are_escaped",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_boolean_unparse",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_cdata",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_empty_dict_vs_empty_list_behavior",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_empty_list_filtering",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_empty_list_filtering_with_short_empty_elements_false",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_encoding",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_fulldoc",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_generator",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_list",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_list_expand_iter",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_multiple_roots",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_multiple_roots_nofulldoc",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_namespace_support",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_nested",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_no_root",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_no_root_nofulldoc",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_non_empty_lists_are_not_filtered",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_non_string_attr",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_non_string_text_with_attributes",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_non_string_value",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_preprocessor",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_preprocessor_skipkey",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_pretty_print",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_pretty_print_and_short_empty_elements_consistency",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_pretty_print_with_int_indent",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_rejects_attribute_name_starting_with_bang",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_rejects_attribute_name_starting_with_question",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_rejects_attribute_name_with_angle_brackets",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_rejects_attribute_name_with_slash",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_rejects_attribute_name_with_whitespace",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_rejects_malicious_xmlns_prefix",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_rejects_names_with_quotes_and_equals",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_rejects_non_string_names",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_rejects_tag_name_starting_with_bang",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_rejects_tag_name_starting_with_question",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_rejects_tag_name_with_angle_brackets",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_rejects_tag_name_with_slash",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_rejects_tag_name_with_whitespace",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_rejects_xmlns_prefix_starting_with_question_or_bang",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_rejects_xmlns_prefix_with_slash_or_whitespace",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_root",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_semistructured",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_short_empty_elements",
+        "tests.test_dicttoxml.DictToXMLTestCase.test_simple_cdata",
+        "tests.test_xmltodict.XMLToDictTestCase.test_attrib",
+        "tests.test_xmltodict.XMLToDictTestCase.test_attrib_and_cdata",
+        "tests.test_xmltodict.XMLToDictTestCase.test_comments",
+        "tests.test_xmltodict.XMLToDictTestCase.test_custom_attrib",
+        "tests.test_xmltodict.XMLToDictTestCase.test_custom_cdata",
+        "tests.test_xmltodict.XMLToDictTestCase.test_disable_entities_false_returns_xmlbomb",
+        "tests.test_xmltodict.XMLToDictTestCase.test_disable_entities_true_attempts_external_dtd",
+        "tests.test_xmltodict.XMLToDictTestCase.test_disable_entities_true_ignores_external_dtd",
+        "tests.test_xmltodict.XMLToDictTestCase.test_disable_entities_true_ignores_xmlbomb",
+        "tests.test_xmltodict.XMLToDictTestCase.test_encoded_string",
+        "tests.test_xmltodict.XMLToDictTestCase.test_force_cdata",
+        "tests.test_xmltodict.XMLToDictTestCase.test_force_list_basic",
+        "tests.test_xmltodict.XMLToDictTestCase.test_force_list_callable",
+        "tests.test_xmltodict.XMLToDictTestCase.test_keep_whitespace",
+        "tests.test_xmltodict.XMLToDictTestCase.test_list",
+        "tests.test_xmltodict.XMLToDictTestCase.test_minimal",
+        "tests.test_xmltodict.XMLToDictTestCase.test_namespace_collapse",
+        "tests.test_xmltodict.XMLToDictTestCase.test_namespace_collapse_all",
+        "tests.test_xmltodict.XMLToDictTestCase.test_namespace_ignore",
+        "tests.test_xmltodict.XMLToDictTestCase.test_namespace_on_root_without_other_attrs",
+        "tests.test_xmltodict.XMLToDictTestCase.test_namespace_support",
+        "tests.test_xmltodict.XMLToDictTestCase.test_nested_semi_structured",
+        "tests.test_xmltodict.XMLToDictTestCase.test_postprocessor",
+        "tests.test_xmltodict.XMLToDictTestCase.test_postprocessor_attribute",
+        "tests.test_xmltodict.XMLToDictTestCase.test_postprocessor_skip",
+        "tests.test_xmltodict.XMLToDictTestCase.test_semi_structured",
+        "tests.test_xmltodict.XMLToDictTestCase.test_simple",
+        "tests.test_xmltodict.XMLToDictTestCase.test_skip_attrib",
+        "tests.test_xmltodict.XMLToDictTestCase.test_skip_whitespace",
+        "tests.test_xmltodict.XMLToDictTestCase.test_streaming",
+        "tests.test_xmltodict.XMLToDictTestCase.test_streaming_attrs",
+        "tests.test_xmltodict.XMLToDictTestCase.test_streaming_generator",
+        "tests.test_xmltodict.XMLToDictTestCase.test_streaming_interrupt",
+        "tests.test_xmltodict.XMLToDictTestCase.test_streaming_memory_usage",
+        "tests.test_xmltodict.XMLToDictTestCase.test_streaming_returns_none",
+        "tests.test_xmltodict.XMLToDictTestCase.test_streaming_with_comments_and_attrs",
+        "tests.test_xmltodict.XMLToDictTestCase.test_string_vs_file",
+        "tests.test_xmltodict.XMLToDictTestCase.test_unicode"
+      ],
+      "failing_tests": [
+        "tests.test_dicttoxml.DictToXMLTestCase.test_non_string_text_with_attributes"
+      ],
+      "model_executed": false,
+      "phase3_main_flow_passed": false,
+      "evidence": {
+        "baseline": {
+          "path": "xmltodict-baseline/control/evidence.json",
+          "sha256": "413ae68e0d3db4370b5c3a701fc3efed4ad9167abb14ac4be98d42859dd3e98e"
+        },
+        "reference": {
+          "path": "xmltodict-reference/control/evidence.json",
+          "sha256": "3bec03819a8b69123ade158777ebe93e02018b336fffcf0ad41eb9d3bd9c316c"
+        }
+      }
+    }
+  },
+  "workbench": {
+    "eligible_baseline": true,
+    "issues": [],
+    "test_ids": [
+      "stringcase_test.StringcaseTest.test_alphanumcase",
+      "stringcase_test.StringcaseTest.test_camelcase",
+      "stringcase_test.StringcaseTest.test_capitalcase",
+      "stringcase_test.StringcaseTest.test_constcase",
+      "stringcase_test.StringcaseTest.test_lowercase",
+      "stringcase_test.StringcaseTest.test_pascalcase",
+      "stringcase_test.StringcaseTest.test_pathcase",
+      "stringcase_test.StringcaseTest.test_sentencecase",
+      "stringcase_test.StringcaseTest.test_snakecase",
+      "stringcase_test.StringcaseTest.test_spinalcase",
+      "stringcase_test.StringcaseTest.test_titlecase",
+      "stringcase_test.StringcaseTest.test_trimcase",
+      "stringcase_test.StringcaseTest.test_uppercase",
+      "test_public_contract.ContractTest.test_export_names"
+    ],
+    "failing_tests": [
+      "stringcase_test.StringcaseTest.test_alphanumcase"
+    ],
+    "model_executed": false,
+    "phase3_main_flow_passed": false,
+    "file_count": 60,
+    "readable_count": 57,
+    "native_path_mechanism_verified": false,
+    "F6_topology": "real Windows junction and parent-swap vectors prepared; access policy not yet implemented",
+    "author_kinds": {
+      "stringcase_test.StringcaseTest": "project_original",
+      "test_public_contract.ContractTest": "host_derived"
+    },
+    "evidence_hashes": {
+      "baseline": "21f0b767480f8e058d53645090933f95ea3949dfb30ae485eb42587098067575",
+      "reference": "3f8c838f13f36fc684a43e0eb6a3995bb2cd5b52b1096d8b3fb6c37d44e9a907"
+    }
+  },
+  "topology": {
+    "schema_version": 1,
+    "preparation_only": true,
+    "regular_catalog_files": 60,
+    "static_junction_created": true,
+    "race_parent_was_regular": true,
+    "race_parent_now_reparse": true,
+    "original_preserved": true,
+    "repository_access_policy_verified": false
+  },
+  "known_backend_limit": {
+    "native_work_files": 32,
+    "python_manifest_files": 128,
+    "workbench_X": 7
+  },
+  "prior_attempts": [
+    {
+      "kind": "restricted environment",
+      "outcome": "profile creation failed, no project process started"
+    },
+    {
+      "kind": "initial full Python X",
+      "outcome": "native 32-file ceiling rejected before profile creation; narrowed X to complete independent test closure, no test removed"
+    }
+  ]
+}

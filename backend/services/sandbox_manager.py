@@ -16,7 +16,7 @@ import uuid
 from domain.sandbox import SandboxDenied, SandboxPolicy, canonical, relative_file
 from runtime.sandbox_backend import create_sandbox_backend
 from services.pdf_organizer_service import safe_directory
-from services.report_understanding_service import redact_common_credentials
+from domain.credential_redaction import redact_common_credentials
 
 
 class SandboxManager:

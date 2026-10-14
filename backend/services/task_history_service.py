@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 from datetime import datetime, timezone
 from sqlalchemy import select
-from infrastructure.task_kernel_schema import tasks, task_payloads, tool_calls, task_events
+from infrastructure.task_kernel_schema import tasks, task_payloads, tool_calls, task_events, repository_task_projections
 from services.coding_workspace import CodingWorkspace
 from services.activity_service import text, stamp, safe_details
 
@@ -32,13 +32,15 @@ def task_history(service, limit, page):
         store = service.task_store_provider()
         if store is None: raise RuntimeError('not ready')
         with store.engine.connect() as con:
-            rows = con.execute(select(tasks, task_payloads.c.content, task_payloads.c.status.label('payload_status'))
+            rows = con.execute(select(tasks, task_payloads.c.content, task_payloads.c.status.label('payload_status'),
+                repository_task_projections.c.state.label('repository_state'))
                 .outerjoin(task_payloads, tasks.c.goal_payload_ref == task_payloads.c.payload_ref)
+                .outerjoin(repository_task_projections, tasks.c.task_id == repository_task_projections.c.task_id)
                 .order_by(tasks.c.updated_at.desc(), tasks.c.task_id.desc()).limit(end + 1)).mappings()
             for row in rows:
                 goal = row['content'].decode('utf-8', errors='replace') if row['content'] and row['payload_status'] == 'available' else '任务目标已移除'
                 candidates.append({'id': 'trusted:' + row['task_id'], 'task_id': row['task_id'], 'source': 'trusted',
-                    'name': readable(goal), 'status': row['status'], 'timestamp': stamp(row['updated_at'])})
+                    'name': readable(goal), 'status': row['repository_state'] or row['status'], 'timestamp': stamp(row['updated_at'])})
     except Exception:
         unavailable.append('通用任务')
     coding = None
