@@ -17,12 +17,14 @@ OUTPUT_FIELDS=['schema_version','call_id','status','origin','trust','checkpoint_
 
 def descriptor(kind):
     if kind not in MINIMUM_RISK: raise ValueError('UNREGISTERED_CAPABILITY')
-    return {'tool_id':kind,'tool_version':'1','policy_version':POLICY_VERSION,
+    return {'tool_id':kind,'tool_version':'2' if kind=='repo.patch' else '1','policy_version':POLICY_VERSION,
         'execution_host':'pinned-lpac' if kind in ('tests.run','context.index') else 'host-broker',
         'required_capabilities':list(CAPABILITIES.get(kind,('external_write',))),
         'side_effects':'original-files' if kind.startswith('host.') else 'work-snapshot' if kind=='repo.patch' else 'bounded-call' if kind in ('model.request','tests.run') else 'none',
-        'minimum_risk':MINIMUM_RISK[kind], 'input_schema_version':1,'output_schema_version':1,
-        'input_schema_sha256':digest(encoded({'version':1,'required':INPUT_FIELDS[kind],'extra_input_fields':False,
+        'minimum_risk':MINIMUM_RISK[kind], 'input_schema_version':2 if kind=='repo.patch' else 1,'output_schema_version':1,
+        'input_schema_sha256':digest(encoded({'version':2 if kind=='repo.patch' else 1,'required':INPUT_FIELDS[kind],'extra_input_fields':False,
+            **({'edit_forms':['content','replacements'],'replacement_fields':['old_text','new_text'],
+                'replacement_limit':16,'matching':'exact_unique_nonoverlap_current_bytes'} if kind=='repo.patch' else {}),
             'validation':'domain.repository_proposal.parse_proposal' if kind in CAPABILITIES else 'trusted-ui-strict-schema'})),
         'output_schema_sha256':digest(encoded({'version':1,'required':OUTPUT_FIELDS,'data':'kind-specific','trust':'untrusted_data'})),
         'error_codes':['CAPABILITY_FACTS_NOT_VERIFIED','UNREGISTERED_CAPABILITY'],

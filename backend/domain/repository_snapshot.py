@@ -122,7 +122,8 @@ class RepositorySnapshot:
         if checkpoint != self.checkpoint_id:
             errors.append('STALE_CHECKPOINT')
         for edit in edits:
-            if not isinstance(edit, dict) or set(edit) != {'file_id', 'base_sha256', 'content'} or not isinstance(edit['content'], str):
+            shapes=({'file_id','base_sha256','content'},{'file_id','base_sha256','replacements'})
+            if not isinstance(edit,dict) or set(edit) not in shapes:
                 raise SnapshotError('PATCH_INVALID')
             key = edit['file_id']
             try:
@@ -130,16 +131,36 @@ class RepositorySnapshot:
             except SnapshotError:
                 source = None
             before = source.raw.decode('utf-8') if source else ''
-            after = edit['content']
-            evidence.append({'file_id': key, 'base_sha256': edit['base_sha256'], 'proposed_content': after,
-                'diff': replacement_diff(key, before, after)})
-            if key in seen:
-                errors.append('DUPLICATE_EDIT')
+            if key in seen: errors.append('DUPLICATE_EDIT')
             seen.add(key)
-            if source is None or key not in self.writable:
-                errors.append('SCOPE_DENIED')
-            elif source.sha256 != edit['base_sha256']:
-                errors.append('STALE_BASE')
+            if source is None or key not in self.writable: errors.append('SCOPE_DENIED')
+            elif source.sha256 != edit['base_sha256']: errors.append('STALE_BASE')
+            spans=[]; requested=[]; after=before
+            if 'content' in edit:
+                if not isinstance(edit['content'],str): raise SnapshotError('PATCH_INVALID')
+                after=edit['content']
+            else:
+                replacements=edit['replacements']
+                if not isinstance(replacements,list) or not 1<=len(replacements)<=16: raise SnapshotError('PATCH_INVALID')
+                for item in replacements:
+                    if (not isinstance(item,dict) or set(item)!={'old_text','new_text'} or
+                        not isinstance(item['old_text'],str) or not 1<=len(item['old_text'])<=32768 or
+                        not isinstance(item['new_text'],str) or len(item['new_text'])>32768):
+                        raise SnapshotError('PATCH_INVALID')
+                    old,new=item['old_text'],item['new_text']
+                    requested.append({**item,'diff':replacement_diff(key,old,new)})
+                    position=before.find(old)
+                    if position<0 or before.find(old,position+1)>=0:
+                        errors.append('REPLACEMENT_NOT_UNIQUE'); continue
+                    end=position+len(old)
+                    spans.append((position,end,new))
+                ordered=sorted(spans)
+                if any(left[1]>right[0] for left,right in zip(ordered,ordered[1:])):
+                    errors.append('REPLACEMENT_OVERLAP')
+                else:
+                    for start,end,new in reversed(ordered): after=after[:start]+new+after[end:]
+            evidence.append({'file_id': key, 'base_sha256': edit['base_sha256'], 'proposed_content': after,
+                'diff': replacement_diff(key, before, after),**({'replacement_requests':requested} if requested else {})})
             if '\x00' in after or redact_common_credentials(after) != after:
                 errors.append('SENSITIVE_OR_BINARY_SOURCE')
             changes[key] = after.encode('utf-8')

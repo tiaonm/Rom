@@ -4,6 +4,7 @@ Uses the production Intake, Grant, loop, native test, review/save and exporter.
 There is no reference-repair input and no automatic retry of a failed task.
 """
 import argparse
+import base64
 import json
 from pathlib import Path
 import sys
@@ -49,7 +50,7 @@ def client():
                                     base_url=settings.deepseek.base_url)
 
 
-def prior_cost_evidence(path):
+def prior_cost_evidence(path,*,include_unknown_bound=False):
     if path is None: return {'cost_microunits':0,'results_sha256':None,'plan_sha256':None}
     raw=Path(path).read_bytes(); results=json.loads(raw)
     plan=json.loads((Path(path).parent/'plan.json').read_bytes())
@@ -61,24 +62,46 @@ def prior_cost_evidence(path):
     total=inherited
     if results.get('denominator')!=8 or len(results.get('attempts',[]))!=8:
         raise ValueError('PRIOR_BATCH_INCOMPLETE')
+    if {(r['project'],r['context_mode']) for r in results['attempts']}!={(p,m) for p in PROJECTS for m in ('directory','repository')}:
+        raise ValueError('PRIOR_BATCH_LABELS_INVALID')
+    unknown_cost=0; unknown=[]
     for row in results['attempts']:
         folder=Path(path).parent/(row['project']+'-'+row['context_mode'])
         bundle=json.loads((folder/'bundle.json').read_bytes())
         if verify_bundle(bundle)['status']!='valid': raise ValueError('PRIOR_EVIDENCE_INVALID')
         operations=bundle['projections']['repository_budget_operations']
-        if any(op['state'] not in ('settled','released') for op in operations):
+        if any(op['state'] not in ('settled','released','unknown') for op in operations):
             raise ValueError('PRIOR_MODEL_COST_UNKNOWN')
+        held=0
+        for op in operations:
+            if op['state']!='unknown': continue
+            if not include_unknown_bound: raise ValueError('PRIOR_MODEL_COST_UNKNOWN')
+            reserved=json.loads(op['reserved_json'])
+            if reserved['model_requests']!=1: raise ValueError('PRIOR_EXECUTION_OUTCOME_UNKNOWN')
+            data={p['payload_ref']:p for p in bundle['payloads']}
+            cleaned=False
+            for event in bundle['events']:
+                e=event['event']
+                if e['event_type']!='agent.model_worker.cleaned':continue
+                value=json.loads(base64.b64decode(data[e['payload_ref']]['content_base64']))['details']
+                if value['request_id']==op['request_id'] and value.get('exited') is True:cleaned=True
+            if not cleaned:raise ValueError('PRIOR_MODEL_WORKER_CLEANUP_UNKNOWN')
+            held+=reserved['cost_microunits']
+            unknown.append({'label':row['project']+'-'+row['context_mode'],'request_id':op['request_id'],
+                'maximum_cost_microunits':reserved['cost_microunits'],'worker_exited':True,'reservation_retained':True})
         cost=sum(json.loads(op['actual_json'])['cost_microunits'] for op in operations if op['state']=='settled')
         balance=row['budget']['balances']['cost_microunits']
-        if balance['held'] or balance['overrun'] or cost!=balance['settled'] or cost!=row['model_cost_microunits']:
+        if held!=balance['held'] or balance['overrun'] or cost!=balance['settled'] or cost!=row['model_cost_microunits']:
             raise ValueError('PRIOR_MODEL_COST_MISMATCH')
-        total+=cost
+        total+=cost+held; unknown_cost+=held
     return {'cost_microunits':total,'inherited_cost_microunits':inherited,
-        'current_batch_cost_microunits':total-inherited,'results_sha256':digest(raw),'plan_sha256':results['plan_sha256']}
+        'current_batch_cost_microunits':total-inherited-unknown_cost,'unknown_held_cost_microunits':unknown_cost,
+        'unknown_requests':unknown,'unknown_bounds_included':include_unknown_bound,
+        'results_sha256':digest(raw),'plan_sha256':results['plan_sha256']}
 
 
-def make_plan(*,cost_limit_microunits=1000000,prior_results=None):
-    prior=prior_cost_evidence(prior_results)
+def make_plan(*,cost_limit_microunits=1000000,prior_results=None,include_unknown_bound=False):
+    prior=prior_cost_evidence(prior_results,include_unknown_bound=include_unknown_bound)
     if (type(cost_limit_microunits) is not int or not 0<cost_limit_microunits<=1000000 or
         prior['cost_microunits']+8*cost_limit_microunits>8000000):
         raise ValueError('CUMULATIVE_EIGHT_USD_LIMIT')
@@ -316,10 +339,12 @@ def main():
     parser.add_argument('--confirmed-budget-usd',type=int)
     parser.add_argument('--task-cost-limit-microunits',type=int,default=1000000)
     parser.add_argument('--prior-results',type=Path)
+    parser.add_argument('--include-prior-unknown-cost-bound',action='store_true')
     args=parser.parse_args()
     if sum((args.run,args.preflight,args.publish))>1: parser.error('select one execution mode')
     if args.publish: return publish(args)
-    plan=make_plan(cost_limit_microunits=args.task_cost_limit_microunits,prior_results=args.prior_results)
+    plan=make_plan(cost_limit_microunits=args.task_cost_limit_microunits,prior_results=args.prior_results,
+                   include_unknown_bound=args.include_prior_unknown_cost_bound)
     if args.preflight: return preflight(args,plan)
     if not args.run:
         args.output.parent.mkdir(parents=True,exist_ok=True)

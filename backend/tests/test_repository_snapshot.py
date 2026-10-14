@@ -10,6 +10,16 @@ from tools.repository_baseline_preflight import verify_catalog
 
 
 class RepositoryProposalTests(unittest.TestCase):
+    def test_exact_replacement_schema_rejects_mixed_forms_and_invalid_anchors(self):
+        edit={'file_id':'f1','base_sha256':'a'*64,'replacements':[{'old_text':'return 1','new_text':'return 2'}]}
+        value={'schema_version':1,'request_id':'r','kind':'tool','tool':'repo.patch','input':{'checkpoint_id':'c','edits':[edit]}}
+        self.assertEqual(value,parse_proposal(encoded(value)))
+        for bad in ({**edit,'content':'blind rewrite'}, {**edit,'replacements':[]},
+                    {**edit,'replacements':[{'old_text':'','new_text':'x'}]},
+                    {**edit,'replacements':[{'old_text':'x','new_text':'y','regex':True}]},
+                    {**edit,'replacements':[{'old_text':'x','new_text':'y'}]*17}):
+            with self.subTest(edit=bad),self.assertRaises(ProposalError):
+                parse_proposal(encoded({**value,'input':{'checkpoint_id':'c','edits':[bad]}}))
     def test_proposals_cannot_smuggle_authority_or_commands(self):
         base = {'schema_version': 1, 'request_id': 'r1', 'kind': 'tool', 'tool': 'repo.read',
                 'input': {'checkpoint_id': 'c', 'file_id': 'f001', 'start_line': 1, 'line_count': 2}}
@@ -49,6 +59,38 @@ class RepositorySnapshotTests(unittest.TestCase):
     def make(self, raw):
         return RepositorySnapshot.create(raw, writable=['code.py'], protected=['test_code.py'],
                     executable=['code.py', 'test_code.py'], source_digest='a' * 64)
+
+    def test_exact_replacement_preserves_bom_crlf_unicode_and_unrelated_bytes(self):
+        raw=b'\xef\xbb\xbf'+ 'def value():\r\n    return "一"\r\n# untouched\r\n'.encode()
+        s=self.make({**self.raw,'code.py':raw}); f=next(f for f in s.files if f.name=='code.py')
+        edit={'file_id':f.file_id,'base_sha256':f.sha256,'replacements':[{'old_text':'return "一"','new_text':'return "二"'}]}
+        candidate,details=s.patch(s.checkpoint_id,[edit])
+        self.assertEqual(raw.replace('一'.encode(),'二'.encode()),candidate.file(f.file_id).raw)
+        self.assertEqual(raw,s.file(f.file_id).raw)
+        self.assertIn('return "二"',details['edits'][0]['replacement_requests'][0]['diff'])
+
+    def test_missing_ambiguous_overlapping_replacements_are_rejected_with_exact_requests(self):
+        for raw,replacements in ((b'one one\n',[{'old_text':'one','new_text':'two'}]),
+                (b'one\n',[{'old_text':'missing','new_text':'two'}]),
+                (b'abcdef\n',[{'old_text':'abc','new_text':'x'},{'old_text':'cde','new_text':'y'}])):
+            s=self.make({**self.raw,'code.py':raw}); f=next(f for f in s.files if f.name=='code.py')
+            with self.subTest(raw=raw),self.assertRaises(SnapshotError) as rejected:
+                s.patch(s.checkpoint_id,[{'file_id':f.file_id,'base_sha256':f.sha256,'replacements':replacements}])
+            evidence=rejected.exception.evidence['edits'][0]['replacement_requests']
+            self.assertEqual(len(replacements),len(evidence));self.assertTrue(all(r['diff'] for r in evidence))
+            self.assertEqual(raw,s.file(f.file_id).raw)
+
+    def test_replacements_apply_against_original_and_mixed_scope_batch_is_atomic(self):
+        edit={'file_id':self.code.file_id,'base_sha256':self.code.sha256,
+            'replacements':[{'old_text':'value','new_text':'return'},{'old_text':'return 1','new_text':'return 2'}]}
+        candidate,_=self.snapshot.patch(self.snapshot.checkpoint_id,[edit])
+        self.assertEqual(b'def return():\r\n    return 2\r\n',candidate.file(self.code.file_id).raw)
+        forbidden={'file_id':self.test.file_id,'base_sha256':self.test.sha256,
+            'replacements':[{'old_text':'True','new_text':'False'}]}
+        with self.assertRaises(SnapshotError) as denied:
+            self.snapshot.patch(self.snapshot.checkpoint_id,[edit,forbidden])
+        self.assertEqual('SCOPE_DENIED',str(denied.exception));self.assertEqual(2,len(denied.exception.evidence['edits']))
+        self.assertEqual(self.raw['code.py'],self.snapshot.file(self.code.file_id).raw)
 
     def test_initial_catalog_has_no_source_body_and_input_mutation_does_not_change_snapshot(self):
         self.raw['code.py'] = b'replaced elsewhere'

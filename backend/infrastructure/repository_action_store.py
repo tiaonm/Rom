@@ -53,8 +53,9 @@ def prepare_action(budget, connection, root, request, kind, parameters):
     call_id = None
     if kind.startswith('repo.') or kind == 'tests.run':
         call_id = new_uuid7()
+        rule=descriptor(kind)
         call = ToolCall(tool_call_id=call_id, task_id=task_id, step_id=step_id, tool_id=kind,
-            tool_version='1', input_schema_version=1, input_payload_ref=ref,
+            tool_version=rule['tool_version'], input_schema_version=rule['input_schema_version'], input_payload_ref=ref,
             parameter_hash=binding['parameter_hash'], resource_scope=(binding['resource_manifest_sha256'],),
             risk_level=RiskLevel(descriptor(kind)['minimum_risk']), dry_run=False,
             idempotency_key=request, timeout_seconds=step.timeout_seconds,
@@ -78,6 +79,9 @@ def start_action(budget, connection, root, request, permit, grant_body, now_ms):
     connection.execute(update(steps).where(steps.c.step_id == step.step_id).values(**budget.store._step_values(step, include_identity=False)))
     if action['tool_call_id']:
         call = _tool_call_from_row(budget.store._tool_call_row(connection, action['tool_call_id']))
+        if (permit['tool_version']!=call.tool_version or permit['input_schema_version']!=call.input_schema_version or
+            grant_body['tool_versions'].get(call.tool_id)!=call.tool_version):
+            raise BudgetError('permit tool version differs from action and grant')
         timestamp = datetime.fromtimestamp(now_ms / 1000, timezone.utc)
         approval = Approval(approval_id=new_uuid7(), task_id=step.task_id, step_id=step.step_id,
             tool_call_id=call.tool_call_id, tool_version=call.tool_version, task_version=call.task_version,

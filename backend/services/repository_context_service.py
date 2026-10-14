@@ -33,6 +33,7 @@ class RepositoryContextManager:
         self.index_checkpoint = None
         self.latest, self.verification = None, None
         self.baseline = None
+        self.test_attempted_checkpoint = None
         self.fragments, self.responses = OrderedDict(), []
         self.disclosed, self.snapshot_refs = {}, {}
         self.pack_count, self.index_count = 0, 0
@@ -48,6 +49,7 @@ class RepositoryContextManager:
             'changed_file_ids':changed,'reason':'candidate_changed'}
         self.index_checkpoint = None
         self.latest, self.verification = None, None
+        self.test_attempted_checkpoint = None
         # Old model proposals and tool results are never made current by editing them.
         self.fragments.clear(); self.responses.clear()
 
@@ -56,6 +58,7 @@ class RepositoryContextManager:
         if self.responses and self.responses[-1]['result'] is None:
             self.responses[-1]['result'] = copy.deepcopy(result)
         if result.get('verified') is True:
+            self.test_attempted_checkpoint=result.get('checkpoint_id')
             self.verification = copy.deepcopy(result)
             if self.baseline is None:
                 self.baseline = {'checkpoint_id':result.get('checkpoint_id'),
@@ -208,11 +211,13 @@ class RepositoryContextManager:
                 if f.sha256!=self.original_snapshot.file(f.file_id).sha256]}
         changed = bool(mandatory['candidate_changes'])
         current_test = self.verification if self.verification and self.verification.get('checkpoint_id')==self.snapshot.checkpoint_id else None
+        tested = self.test_attempted_checkpoint==self.snapshot.checkpoint_id
         mandatory['workflow'] = {'origin':'host_state','trust':'untrusted_data',
-            'phase':'tests_required' if changed and current_test is None else
-                    'candidate_verified' if changed and current_test.get('tests_passed') else 'investigate',
-            'next_step':'tests.run' if changed and current_test is None else
-                        'complete' if changed and current_test.get('tests_passed') else 'investigate_then_patch',
+            'phase':'tests_required' if changed and not tested else
+                    'candidate_verified' if changed and current_test and current_test.get('tests_passed') else 'investigate',
+            'next_step':'tests.run' if changed and not tested else
+                        'complete' if changed and current_test and current_test.get('tests_passed') else 'investigate_then_patch',
+            'test_attempted_current':tested,
             'suggested_request_id':'r'+str(counts.get('model',0)+1),
             'baseline':self.baseline, 'baseline_is_current_acceptance':False}
         navigation = self.navigation()

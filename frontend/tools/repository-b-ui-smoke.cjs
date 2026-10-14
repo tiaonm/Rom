@@ -15,11 +15,17 @@ const python=process.env.P0_PYTHON || path.join(repo,'.venv/Scripts/python.exe')
   const timer=setTimeout(()=>reject(new Error('fixture response timeout')),60000);
   const fn=line=>{if(predicate(line)){clearTimeout(timer);listeners.splice(listeners.indexOf(fn),1);resolve(line);}};listeners.push(fn);});}
  async function command(value,response){messages.length=0; const pending=waitLine(line=>line===response);child.stdin.write(value+'\n');await pending;}
- let browser; const errors=[], checks=[];
+ let browser; const errors=[], checks=[], browserDiagnostics={consoleErrors:[],failedRequests:[],failedResponses:[]};
  try{
   const fixture=JSON.parse(await waitLine(line=>line.startsWith('{')&&line.includes('local_project')));
   browser=await chromium.launch({channel:'msedge',headless:true}); const page=await browser.newPage({viewport:{width:1440,height:1100},acceptDownloads:true});
   page.setDefaultTimeout(30000);page.on('pageerror',e=>errors.push(e.message));
+  page.on('console',entry=>{if(entry.type()==='error'&&browserDiagnostics.consoleErrors.length<40)
+    browserDiagnostics.consoleErrors.push(entry.text().slice(0,2000));});
+  page.on('requestfailed',request=>{if(browserDiagnostics.failedRequests.length<40)
+    browserDiagnostics.failedRequests.push({url:request.url().split('?')[0],error:request.failure()?.errorText});});
+  page.on('response',response=>{if(response.status()>=400&&browserDiagnostics.failedResponses.length<40)
+    browserDiagnostics.failedResponses.push({url:response.url().split('?')[0],status:response.status()});});
   page.on('response',async response=>{if(response.url().includes('repository-projects')&&response.status()>=400)
     console.error('B_API_FAILURE',response.status(),response.url(),await response.text());});
   let panel;
@@ -134,7 +140,9 @@ const python=process.env.P0_PYTHON || path.join(repo,'.venv/Scripts/python.exe')
   checks.push('new-local-range-explicit-linked-intake-shared-root-budget');
   assert.deepEqual(errors,[]);fs.writeFileSync(path.join(output,'result.json'),JSON.stringify({passed:true,model:'SCRIPTED_TEST_ONLY',
     cloud_calls:0,browser:await browser.version(),checks,pageErrors:errors},null,2));console.log(JSON.stringify({passed:true,checks,pageErrors:errors}));
- }catch(error){await command('diagnostics','B_DIAGNOSTICS_REQUESTED');
+ }catch(error){fs.writeFileSync(path.join(output,'browser-diagnostics.json'),JSON.stringify({pageErrors:errors,checks,...browserDiagnostics},null,2));
+    console.error('B_BROWSER_DIAGNOSTICS',JSON.stringify({pageErrors:errors,checks,...browserDiagnostics}));
+    await command('diagnostics','B_DIAGNOSTICS_REQUESTED');
     if(browser){const pages=browser.contexts()[0]?.pages();if(pages?.[0]){await pages[0].screenshot({path:path.join(output,'failure.png'),fullPage:true});
     fs.writeFileSync(path.join(output,'failure.txt'),await pages[0].locator('body').innerText());}}throw error;}
  finally{if(browser)await browser.close();child.stdin.write('quit\n');child.stdin.end();await new Promise(resolve=>child.once('exit',resolve));}

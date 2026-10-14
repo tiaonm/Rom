@@ -95,11 +95,21 @@ def parse_proposal(raw):
                 if not isinstance(edits, list) or not 1 <= len(edits) <= 4:
                     raise ProposalError('SCHEMA_INVALID')
                 for edit in edits:
-                    fields(edit, 'file_id base_sha256 content')
+                    if isinstance(edit,dict) and 'replacements' in edit:
+                        fields(edit,'file_id base_sha256 replacements')
+                        replacements=edit['replacements']
+                        if not isinstance(replacements,list) or not 1<=len(replacements)<=16:
+                            raise ProposalError('SCHEMA_INVALID')
+                        for item in replacements:
+                            fields(item,'old_text new_text')
+                            string(item['old_text'],1,32768)
+                            string(item['new_text'],0,32768)
+                    else:
+                        fields(edit, 'file_id base_sha256 content')
+                        string(edit['content'], 0, 131072)
                     string(edit['file_id'])
                     if not re.fullmatch('[0-9a-f]{64}', string(edit['base_sha256'])):
                         raise ProposalError('SCHEMA_INVALID')
-                    string(edit['content'], 0, 131072)
         else:
             raise ProposalError('SCHEMA_INVALID')
         return value

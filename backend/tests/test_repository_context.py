@@ -92,6 +92,26 @@ class RepositoryContextTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,'PRIOR_MODEL_COST_UNKNOWN'):
                     make_plan(cost_limit_microunits=950000,prior_results=path)
                 model.assert_not_called()
+                # Including an unknown ceiling neither settles nor retries it.
+                original=json.loads((folder/'bundle.json').read_bytes())
+                original['projections']['repository_budget_operations'][0]['state']='settled'
+                original['projections']['repository_budget_operations'].append({'state':'unknown','request_id':'u',
+                    'reserved_json':json.dumps({'model_requests':1,'cost_microunits':300000})})
+                original['events']=[{'event':{'event_type':'agent.model_worker.cleaned','payload_ref':'cleanup'}}]
+                original['payloads']=[{'payload_ref':'cleanup','content_base64':base64.b64encode(encoded(
+                    {'details':{'request_id':'u','exited':True}})).decode()}]
+                original_bytes=encoded(original);(folder/'bundle.json').write_bytes(original_bytes)
+                rows[-1]['budget']['balances']['cost_microunits']['held']=300000
+                path.write_bytes(encoded({'denominator':8,'attempts':rows,'plan_sha256':plan_hash}))
+                carried=prior_cost_evidence(path,include_unknown_bound=True)
+                self.assertEqual(308500,carried['cost_microunits'])
+                self.assertEqual(300000,carried['unknown_held_cost_microunits'])
+                self.assertTrue(carried['unknown_requests'][0]['reservation_retained'])
+                self.assertEqual(original_bytes,(folder/'bundle.json').read_bytes())
+                original['events']=[];(folder/'bundle.json').write_bytes(encoded(original))
+                with self.assertRaisesRegex(ValueError,'PRIOR_MODEL_WORKER_CLEANUP_UNKNOWN'):
+                    make_plan(cost_limit_microunits=850000,prior_results=path,include_unknown_bound=True)
+                model.assert_not_called()
 
     def test_malicious_decorators_and_dynamic_import_are_not_executed(self):
         s=snapshot({'logic.py':b'@__import__("os").system("should never run")\ndef normalize(x):\n    return x\n',
@@ -560,6 +580,22 @@ class RepositoryContextNativeTests(unittest.TestCase):
             references={}
             for path in CATALOG.glob('*.reference.json'):
                 references.update(json.loads(path.read_bytes())['files'])
+            originals={}
+            for project in ('workbench','stringcase','cachetools','xmltodict'):
+                originals.update(inputs(project)[1])
+            repairs={}
+            for name,reference in references.items():
+                if name not in originals or originals[name]==reference: continue
+                before,after=originals[name].splitlines(keepends=True),reference.splitlines(keepends=True)
+                start=0
+                while start<min(len(before),len(after)) and before[start]==after[start]: start+=1
+                old_end,new_end=len(before),len(after)
+                while old_end>start and new_end>start and before[old_end-1]==after[new_end-1]:
+                    old_end-=1;new_end-=1
+                if old_end==start: start=max(0,start-1)
+                old,new=''.join(before[start:old_end]),''.join(after[start:new_end])
+                if not old or originals[name].count(old)!=1: raise AssertionError('test oracle anchor must be unique')
+                repairs[name]={'old_text':old,'new_text':new,'line':start+1,'lines':max(1,old_end-start)}
             class ScriptedModel:
                 model='SCRIPTED_TEST_ONLY'; endpoint_digest='b'*64; context_window_tokens=1048576
                 cost_bound=staticmethod(lambda *args:0)
@@ -571,14 +607,15 @@ class RepositoryContextNativeTests(unittest.TestCase):
                     last=json.loads(messages[-1]['content'])
                     if last['current_checkpoint']!=current or last['workflow']!=workflow:
                         raise AssertionError('latest host state must be visible at the end')
-                    file=next(f for f in state['catalog']['files'] if f['writable'] and f['path'] in references)
+                    file=next(f for f in state['catalog']['files'] if f['writable'] and f['path'] in repairs)
+                    repair=repairs[file['path']]
                     params={'checkpoint_id':current}
                     tool=None if workflow['phase']=='candidate_verified' else 'tests.run' if workflow['phase']=='tests_required' else \
                          'repo.search' if not counts['search'] else 'repo.read' if counts['read']<2 else 'repo.patch'
-                    if tool=='repo.search': params.update(literal_query='def ',file_ids=[file['file_id']],max_results=1)
-                    elif tool=='repo.read': params.update(file_id=file['file_id'],start_line=1+5*counts['read'],line_count=5)
+                    if tool=='repo.search': params.update(literal_query=repair['old_text'].splitlines()[0].strip(),file_ids=[file['file_id']],max_results=1)
+                    elif tool=='repo.read': params.update(file_id=file['file_id'],start_line=max(1,repair['line']-counts['read']),line_count=repair['lines']+2)
                     elif tool=='repo.patch': params['edits']=[{'file_id':file['file_id'],'base_sha256':file['sha256'],
-                        'content':references[file['path']]}]
+                        'replacements':[{k:repair[k] for k in ('old_text','new_text')}]}]
                     action={'schema_version':1,'request_id':workflow['suggested_request_id'],'kind':'tool','tool':tool,'input':params}
                     if tool is None: action={'schema_version':1,'request_id':workflow['suggested_request_id'],'kind':'complete',
                         'checkpoint_id':current,'summary':'SCRIPTED_TEST_ONLY candidate'}

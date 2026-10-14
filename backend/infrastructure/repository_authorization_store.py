@@ -20,7 +20,7 @@ from infrastructure.task_kernel_schema import (
     repository_actions as actions, repository_intakes as intakes, repository_task_projections as profiles,
 )
 
-TOOL_VERSIONS = {"repo.search": "1", "repo.read": "1", "repo.patch": "1", "tests.run": "1"}
+TOOL_VERSIONS = {"repo.search": "1", "repo.read": "1", "repo.patch": "2", "tests.run": "1"}
 INTERNAL_KINDS = {"model.request", "context.index"}
 
 
@@ -243,7 +243,7 @@ class RepositoryAuthorizationStore:
             expires = min(now_ms + 60000, grant["expires_at_ms"])
             body = {"nonce": nonce, "signer_id": self._signer_id, "root_task_id": root, "grant_id": grant["grant_id"],
                     "grant_version": grant["version"], "epoch": grant["epoch"], "request_id": request_id,
-                    "kind": kind, "tool_version": "1", "input_schema_version": 1,
+                    "kind": kind, "tool_version": TOOL_VERSIONS.get(kind,"1"), "input_schema_version": 2 if kind=='repo.patch' else 1,
                     "parameter_hash": binding["parameter_hash"], "reservation_id": request_id,
                     "host_facts": host_facts, "issued_at": now_ms, "expires_at": expires}
             if binding.get('context_pack_sha256'):

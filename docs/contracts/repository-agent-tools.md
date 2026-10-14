@@ -1,6 +1,6 @@
-# 仓库工具与授权契约 v1
+# 仓库工具与授权契约 v2
 
-状态：第二阶段规范；实现待第三阶段。唯一适用 profile：`repository-agent-v1`，依 [ADR-022](../adr/ADR-022-scoped-repository-agent-contract.md)。文中“必须”是实施要求，不是当前代码已经满足的声明。
+状态：第二阶段规范保留，2026-10-14 在第三阶段 C 修订 repo.patch 输入；整阶段运行验收尚未完成。唯一适用 profile：`repository-agent-v1`，依 [ADR-022](../adr/ADR-022-scoped-repository-agent-contract.md)。文中“必须”是实施要求，不是当前代码已经满足的声明。
 
 ## T1. 三个信任域与资源清单
 
@@ -79,10 +79,12 @@ ScopeGrant 是有时限、多调用的许可，不是一张能重复消费的 Ap
 | --- | --- | --- | --- |
 | repo.search | checkpoint_id、literal_query、file_ids、max_results | 对 R 的选定快照 UTF-8 文本做大小写敏感字面搜索；返回 file_id、原始哈希、行号、遮盖后片段及 truncated | 无正则/仓库脚本/隐藏爬取；查询 1–256 字符，1–128 个 ID，最多 20 命中，每段 512 UTF-8 字节，总结果 ≤16 KiB；按稳定 file_id/行序排列；扫描字节真实计入预算 |
 | repo.read | checkpoint_id、file_id、start_line、line_count | 返回带来源/范围/哈希的遮盖后文本和实际行区间，行号从 1 开始 | 最多 200 行、16 KiB；超长行按 UTF-8 边界截断并标 truncated/next_line，不伪装整行；CRLF 原始哈希不变；无二进制/绝对路径读取 |
-| repo.patch | checkpoint_id、edits[{file_id, base_sha256, content}] | 仅 W 已有文件完整替换；全批校验→写新不可变检查点→原子切换投影；返回旧/新检查点、差异引用、哈希 | 1–4 条，重复 ID 拒绝；UTF-8 总提案 ≤128 KiB，快照仍 ≤512 KiB；V/非 W/版本冲突整批拒绝；不先应用部分条目 |
+| repo.patch @版本2 | checkpoint_id、edits[{file_id, base_sha256, content 或 replacements:[{old_text,new_text}]}] | 仅 W 已有文件；完整文本替换兼容保留，局部缺陷优先精确片段替换；全批校验→写新不可变检查点→原子切换投影；返回检查点、差异引用、哈希 | 1–4 文件；每文件一种形式；1–16 片段；old_text 非空且在当前原文恰好一次；片段区间不重叠，全部对同一原文匹配、从后向前替换；无正则/模糊匹配/自动换行归一化；每段 old/new ≤32768 字符，总提案 ≤128 KiB，快照 ≤512 KiB；V/非 W/版本冲突整批拒绝；逐条保存原提案和拒绝差异 |
 | tests.run | checkpoint_id | 宿主依据 X/V 固定构造 unittest ExecutionManifest；运行前后 LPAC canary；返回 run_id、实际 exit_code、JUnit/日志引用、verifier 状态及测试基线 ID | 默认 30 秒、512 MiB、32 KiB stdout+stderr；无网络/子进程/依赖安装；零测试或测试发现改变不算通过；清理未确认=needs_verification |
 
 所有成功/失败输出共同包含：`schema_version=1, call_id, status, origin=tool, trust=untrusted_data, checkpoint_id, payload_ref, payload_sha256, truncated, observed_usage, error_code`。status 仅 `succeeded/rejected/failed/unknown`；分页缺失、截断及内容不可用显式记录。未知 checkpoint/file_id 不解析成路径。边界错误用固定代码（SCOPE_DENIED、PATH_UNSAFE、STALE_CHECKPOINT、TEST_BASELINE_CHANGED、BUDGET_EXHAUSTED、BACKEND_UNAVAILABLE、AUDIT_UNAVAILABLE），细节只入受控载荷。
+
+版本 2 仍只有上述四个注册工具，Grant 的 tool_versions、精确 permit 的 tool_version/input_schema_version 与描述符摘要均显式绑定 repo.patch=2。旧版本事件/证据可读取，不把旧工具授权自动升级。片段形式由宿主机械保留未匹配字节；完整文本形式不证明模型读过整个文件或保留所有语义，仍依原测试与独立发布门。patch 私密完整差异预留 4 MiB，任务 evidence_bytes 总上限不变；不能因提案很短而漏计宿主生成的完整差异。
 
 固定宿主超时：search 5 秒、read 2 秒、patch 5 秒；tests.run 总计 60 秒（测试 Job 30 秒，预检/验证/清理合计最多 30 秒），分别预留对应 tool_time，测试另预留 test_time。模型请求超时 120 秒，不隐式重试。任何 OS 调用无法按时确认结束时不是安全超时成功，转 unknown 并禁止新派发。tests.run 的结果摘要 ≤16 KiB，原始 stdout/stderr 32 KiB 单列证据预算；其他工具协议封装开销额外预留 4 KiB，不能只计算正文。
 

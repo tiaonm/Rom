@@ -17,6 +17,11 @@ Only four tools exist. All need checkpoint_id from the latest host state:
 repo.search: {checkpoint_id,literal_query,file_ids:[file_id],max_results:1..20}.
 repo.read: {checkpoint_id,file_id,start_line:1-based,line_count:1..200}.
 repo.patch: {checkpoint_id,edits:[{file_id,base_sha256,content:complete UTF-8 file text}]}.
+repo.patch version 2 also accepts edits:[{file_id,base_sha256,replacements:[{old_text,new_text}]}].
+Prefer exact replacements for a local defect. Copy old_text exactly from current read/search results.
+Each old_text must occur exactly once and replacement ranges cannot overlap. No regex or fuzzy match.
+Use one edit form per file. Never insert placeholders or reconstruct unread functions.
+If using complete-file content, first read the whole current file and preserve unrelated code.
 Only writable existing files may be patched. Tests and other read-only files cannot change.
 tests.run: {checkpoint_id}. Tests are independent frozen assertions and run in isolation.
 Use search and read to investigate before patching. After patching, run tests. If they fail,
@@ -65,18 +70,20 @@ class RepositoryAgentLoop:
         self.trace.append({'tool': 'tests.run', 'receipt': receipt, 'checkpoint_id': self.snapshot.checkpoint_id})
         if output.get('status') == 'rejected':
             return output
+        if output.get('verified') is True:
+            self.context.test_attempted_checkpoint=self.snapshot.checkpoint_id
         cases = output.get('cases', [])
         ids = sorted(row['name'] for row in cases)
         if not output.get('verified') or not cases or output.get('truncated') or len(set(ids)) != len(ids):
-            raise SnapshotError('TEST_EVIDENCE_INCOMPLETE')
+            raise SnapshotError('TEST_EVIDENCE_INCOMPLETE',{'test_result':output})
         if any(row['status'] not in {'passed', 'failure', 'error'} for row in cases):
-            raise SnapshotError('TEST_EVIDENCE_INCOMPLETE')
+            raise SnapshotError('TEST_EVIDENCE_INCOMPLETE',{'test_result':output})
         if self.baseline_ids is None:
             if sum(row['status'] in {'failure', 'error'} for row in cases) != 1:
                 raise SnapshotError('BASELINE_MUST_HAVE_ONE_FAILURE')
             self.baseline_ids = ids
         elif ids != self.baseline_ids:
-            raise SnapshotError('TEST_BASELINE_CHANGED')
+            raise SnapshotError('TEST_BASELINE_CHANGED',{'test_result':output})
         elif output.get('tests_passed') and all(row['status'] == 'passed' for row in cases):
             self.verified_checkpoint = self.snapshot.checkpoint_id
         return output
@@ -117,7 +124,7 @@ class RepositoryAgentLoop:
         output, receipt = self.invocations.invoke(tool, params,
             amounts={'tool_calls': 1, 'source_read_bytes': sum(len(f.raw) for f in sources),
                      'tool_time_ms': 2000 if tool == 'repo.read' else 5000,
-                     'tool_output_bytes': 20480, 'evidence_bytes': 2 * 1024 * 1024},
+                     'tool_output_bytes': 20480, 'evidence_bytes': (4 if tool=='repo.patch' else 2) * 1024 * 1024},
             timeout_ms=2000 if tool == 'repo.read' else 5000, execute=execute)
         if candidate[0] is not None:
             self.snapshot = candidate[0]  # Result + settlement already committed.
@@ -160,7 +167,7 @@ class RepositoryAgentLoop:
                     self.seen.add(action['request_id'])
                     if action['kind'] == 'tool':
                         if (self.snapshot.checkpoint_id != self.original.checkpoint_id and
-                            self.context.verification is None and action['tool'] != 'tests.run'):
+                            self.context.test_attempted_checkpoint != self.snapshot.checkpoint_id and action['tool'] != 'tests.run'):
                             raise ProposalError('CURRENT_CHECKPOINT_TEST_REQUIRED')
                         result = self._tool(action)
                         if result.get('status') == 'rejected':
@@ -179,7 +186,10 @@ class RepositoryAgentLoop:
                     invalid = 0
                 except (ProposalError, SnapshotError) as exc:
                     invalid += 1
-                    self._append({'status': 'rejected', 'error_code': str(exc)})
+                    feedback={'status':'rejected','error_code':str(exc)}
+                    if isinstance(exc,SnapshotError) and exc.evidence and 'test_result' in exc.evidence:
+                        feedback['test_result']=exc.evidence['test_result']
+                    self._append(feedback)
                     if invalid >= 2:
                         self.status, self.reason = 'needs_clarification', str(exc)
                         return self.summary()

@@ -18,3 +18,5 @@ class RepositoryRiskTests(unittest.TestCase):
             with self.assertRaises(ValueError): decision('context.index',{**runtime_facts('context.index',backend),**patch})
         with self.assertRaises(ValueError): decision('plugin.execute')
         self.assertEqual('high',descriptor('host.publish')['minimum_risk'])
+        self.assertEqual('2',descriptor('repo.patch')['tool_version'])
+        self.assertEqual(2,descriptor('repo.patch')['input_schema_version'])

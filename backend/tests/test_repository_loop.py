@@ -109,6 +109,10 @@ class RepositoryLoopTests(unittest.TestCase):
             rows = connection.execute(select(operations)).mappings().all()
         self.assertEqual(10, len(rows))
         self.assertTrue(all(row['state'] == 'settled' for row in rows))
+        from infrastructure.task_kernel_schema import tool_calls
+        with self.store.engine.connect() as connection:
+            calls=connection.execute(select(tool_calls).where(tool_calls.c.tool_id=='repo.patch')).mappings().all()
+        self.assertEqual([('2',2)],[(c['tool_version'],c['input_schema_version']) for c in calls])
         self.assertEqual(5, self.budget.snapshot('root', now_ms=self.invocations.now())['balances']['model_requests']['settled'])
         with self.assertRaises(RuntimeError):
             self.loop.run()
@@ -178,6 +182,27 @@ class RepositoryLoopTests(unittest.TestCase):
                 value=json.loads(self.store.read_payload(row.event.payload_ref).content)
                 inputs.append(value['details']['parameters'])
         self.assertFalse(any('file_id' in parameters for parameters in inputs))
+
+    def test_changed_test_discovery_allows_code_repair_but_cannot_verify_candidate(self):
+        normal=self.loop.tester
+        def tester(original,current,operation,cancel):
+            if current.files[0].raw==b'PLACEHOLDER\n':
+                return {'verified':True,'tests_passed':False,'truncated':False,
+                        'cases':[{'name':'loader.import_failure','status':'error','message':'NameError: PLACEHOLDER'}]}, \
+                       {'SCRIPTED_TEST_ONLY':True},{'test_time_ms':1,'tool_output_bytes':100}
+            return normal(original,current,operation,cancel)
+        self.loop.tester=tester
+        wrong=self.tool('repo.patch','wrong',lambda s:{'edits':[{'file_id':'f001','base_sha256':s.files[0].sha256,'content':'PLACEHOLDER\n'}]})
+        self.script=[wrong,self.tool('tests.run','import-failure',lambda s:{}),
+            self.tool('repo.read','inspect-failure',lambda s:{'file_id':'f001','start_line':1,'line_count':1}),
+            self.tool('repo.patch','repair',lambda s:{'edits':[{'file_id':'f001','base_sha256':s.files[0].sha256,
+                'replacements':[{'old_text':'PLACEHOLDER','new_text':'value = 2'}]}]}),
+            self.tool('tests.run','final-tests',lambda s:{}),self.repair_script()[-1]]
+        result=self.loop.run()
+        self.assertEqual('awaiting_review',result['status'],result)
+        self.assertEqual(['independent.original'],self.loop.baseline_ids)
+        self.assertEqual(self.loop.snapshot.checkpoint_id,self.loop.verified_checkpoint)
+        self.assertEqual(1,result['counts']['read'])
 
     def test_patch_result_commit_failure_does_not_advance_checkpoint(self):
         self.script = self.repair_script()
