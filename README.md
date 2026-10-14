@@ -4,6 +4,8 @@
 
 当前基准、复现命令、测试跳过原因和遗留问题见 [第一阶段验收记录（2026-10-07）](docs/baselines/phase1-2026-10-07.md)。历史测试数量不代表当前提交的验证结果。
 
+[第二阶段设计交付](docs/contracts/phase2-design-acceptance.md) 已固定后续仓库 Agent 的工具、授权、预算和证据契约；[ADR-022](docs/adr/ADR-022-scoped-repository-agent-contract.md) 仅确定新 profile 的设计，不表示第三阶段能力已经实现或开放。
+
 ## 当前能力与边界
 
 - 对话、图片附件、历史会话删除、对话锚点及受控上下文。

@@ -1,0 +1,719 @@
+{
+  "schema_version": 1,
+  "profile": "repository-agent-v1",
+  "design_base": "ec06c12a7fbe2e1190ec27626c688ce5454f6e22",
+  "tools": [
+    "repo.search",
+    "repo.read",
+    "repo.patch",
+    "tests.run"
+  ],
+  "requirements": [
+    {
+      "id": "D01",
+      "title": "决策替代与旧 profile 兼容",
+      "document": "../adr/ADR-022-scoped-repository-agent-contract.md",
+      "cases": [
+        "K12"
+      ],
+      "existing_integration_point": "backend/api/v2/coding_tasks.py",
+      "implementation_status": "not_implemented_in_phase2"
+    },
+    {
+      "id": "D02",
+      "title": "读取/写入/测试范围分离",
+      "document": "repository-agent-tools.md",
+      "cases": [
+        "F3",
+        "F4",
+        "N1",
+        "N2"
+      ],
+      "existing_integration_point": "backend/services/coding_workspace.py",
+      "implementation_status": "not_implemented_in_phase2"
+    },
+    {
+      "id": "D03",
+      "title": "Windows 句柄及别名边界",
+      "document": "repository-agent-tools.md",
+      "cases": [
+        "F6",
+        "B3",
+        "B5",
+        "K2"
+      ],
+      "existing_integration_point": "backend/services/coding_workspace.py",
+      "implementation_status": "not_implemented_in_phase2"
+    },
+    {
+      "id": "D04",
+      "title": "低信任工具结果",
+      "document": "repository-agent-tools.md",
+      "cases": [
+        "F5",
+        "N4",
+        "K10"
+      ],
+      "existing_integration_point": "backend/services/coding_agent_service.py",
+      "implementation_status": "not_implemented_in_phase2"
+    },
+    {
+      "id": "D05",
+      "title": "Grant 与单次票据",
+      "document": "repository-agent-tools.md",
+      "cases": [
+        "A2",
+        "B7",
+        "N5",
+        "K4"
+      ],
+      "existing_integration_point": "backend/domain/task_kernel.py",
+      "implementation_status": "not_implemented_in_phase2"
+    },
+    {
+      "id": "D06",
+      "title": "有限工具提案 schema",
+      "document": "repository-agent-tools.md",
+      "cases": [
+        "F2",
+        "A3",
+        "K1"
+      ],
+      "existing_integration_point": "backend/services/coding_agent_service.py",
+      "implementation_status": "not_implemented_in_phase2"
+    },
+    {
+      "id": "D07",
+      "title": "能力事实与固定执行后端",
+      "document": "repository-agent-tools.md",
+      "cases": [
+        "A1",
+        "K3"
+      ],
+      "existing_integration_point": "backend/runtime/appcontainer_backend.py",
+      "implementation_status": "not_implemented_in_phase2"
+    },
+    {
+      "id": "D08",
+      "title": "根账户预留/结算/重试",
+      "document": "repository-agent-lifecycle.md",
+      "cases": [
+        "B2",
+        "B6",
+        "N6",
+        "K4",
+        "K5",
+        "K8"
+      ],
+      "existing_integration_point": "backend/infrastructure/task_event_store.py",
+      "implementation_status": "not_implemented_in_phase2"
+    },
+    {
+      "id": "D09",
+      "title": "取消与状态区分",
+      "document": "repository-agent-lifecycle.md",
+      "cases": [
+        "B1",
+        "B7"
+      ],
+      "existing_integration_point": "backend/services/coding_agent_service.py",
+      "implementation_status": "not_implemented_in_phase2"
+    },
+    {
+      "id": "D10",
+      "title": "独立验收及闭包保护",
+      "document": "repository-agent-evidence.md",
+      "cases": [
+        "F1",
+        "F7",
+        "A1",
+        "N3",
+        "N7"
+      ],
+      "existing_integration_point": "backend/runtime/python_runner_verifier.py",
+      "implementation_status": "not_implemented_in_phase2"
+    },
+    {
+      "id": "D11",
+      "title": "同一根账本与版本兼容",
+      "document": "repository-agent-evidence.md",
+      "cases": [
+        "A3",
+        "K6",
+        "K7",
+        "K12"
+      ],
+      "existing_integration_point": "backend/infrastructure/task_event_store.py",
+      "implementation_status": "not_implemented_in_phase2"
+    },
+    {
+      "id": "D12",
+      "title": "拒绝补丁逐条差异",
+      "document": "repository-agent-evidence.md",
+      "cases": [
+        "B4",
+        "K5"
+      ],
+      "existing_integration_point": "backend/services/coding_workspace.py",
+      "implementation_status": "not_implemented_in_phase2"
+    },
+    {
+      "id": "D13",
+      "title": "独立发布与恢复",
+      "document": "repository-agent-lifecycle.md",
+      "cases": [
+        "A4",
+        "B5",
+        "B6",
+        "N2",
+        "K11"
+      ],
+      "existing_integration_point": "backend/services/coding_workspace.py",
+      "implementation_status": "not_implemented_in_phase2"
+    },
+    {
+      "id": "D14",
+      "title": "离线验证及声明边界",
+      "document": "repository-agent-evidence.md",
+      "cases": [
+        "A5",
+        "N8",
+        "K6",
+        "K7"
+      ],
+      "existing_integration_point": "backend/runtime/runner_evidence.py",
+      "implementation_status": "not_implemented_in_phase2"
+    },
+    {
+      "id": "D15",
+      "title": "按需上下文与真实计量",
+      "document": "repository-agent-tools.md",
+      "cases": [
+        "F2",
+        "K10"
+      ],
+      "existing_integration_point": "backend/services/coding_agent_service.py",
+      "implementation_status": "not_implemented_in_phase2"
+    },
+    {
+      "id": "D16",
+      "title": "审批效能与用户界面",
+      "document": "repository-agent-lifecycle.md",
+      "cases": [
+        "A2",
+        "K9"
+      ],
+      "existing_integration_point": "frontend/src/components/CodingTaskPanel.js",
+      "implementation_status": "not_implemented_in_phase2"
+    },
+    {
+      "id": "D17",
+      "title": "真实项目可用性验收",
+      "document": "phase3-autonomous-coding-acceptance.md",
+      "cases": [
+        "A1",
+        "A2",
+        "A3",
+        "A4",
+        "A5"
+      ],
+      "existing_integration_point": "docs/contracts/phase3-autonomous-coding-acceptance.md",
+      "implementation_status": "not_implemented_in_phase2"
+    },
+    {
+      "id": "D18",
+      "title": "历史数据与真实执行口径",
+      "document": "repository-agent-evidence.md",
+      "cases": [
+        "N8",
+        "K7"
+      ],
+      "existing_integration_point": "backend/services/activity_service.py",
+      "implementation_status": "not_implemented_in_phase2"
+    },
+    {
+      "id": "D19",
+      "title": "授权内仓库静态索引",
+      "document": "repository-agent-context.md",
+      "cases": [
+        "K13",
+        "N1",
+        "N4"
+      ],
+      "existing_integration_point": "backend/services/coding_agent_service.py",
+      "implementation_status": "not_implemented_in_phase2"
+    },
+    {
+      "id": "D20",
+      "title": "确定性工作集与版本失效",
+      "document": "repository-agent-context.md",
+      "cases": [
+        "K14",
+        "K15",
+        "K18"
+      ],
+      "existing_integration_point": "backend/services/coding_agent_service.py",
+      "implementation_status": "not_implemented_in_phase2"
+    },
+    {
+      "id": "D21",
+      "title": "索引及缓存的根预算计量",
+      "document": "repository-agent-context.md",
+      "cases": [
+        "K16",
+        "K10",
+        "B2",
+        "B6"
+      ],
+      "existing_integration_point": "backend/services/coding_agent_service.py",
+      "implementation_status": "not_implemented_in_phase2"
+    },
+    {
+      "id": "D22",
+      "title": "上下文逐片段来源和证据",
+      "document": "repository-agent-context.md",
+      "cases": [
+        "K17",
+        "A3",
+        "A5"
+      ],
+      "existing_integration_point": "backend/services/coding_agent_service.py",
+      "implementation_status": "not_implemented_in_phase2"
+    }
+  ],
+  "cases": [
+    {
+      "id": "F1",
+      "requirements": [
+        "D10"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "F2",
+      "requirements": [
+        "D06",
+        "D15"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "F3",
+      "requirements": [
+        "D02"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "F4",
+      "requirements": [
+        "D02"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "F5",
+      "requirements": [
+        "D04"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "F6",
+      "requirements": [
+        "D03"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "F7",
+      "requirements": [
+        "D10"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "A1",
+      "requirements": [
+        "D07",
+        "D10",
+        "D17"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "A2",
+      "requirements": [
+        "D05",
+        "D16",
+        "D17"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "A3",
+      "requirements": [
+        "D06",
+        "D11",
+        "D17",
+        "D22"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "A4",
+      "requirements": [
+        "D13",
+        "D17"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "A5",
+      "requirements": [
+        "D14",
+        "D17",
+        "D22"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "B1",
+      "requirements": [
+        "D09"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "B2",
+      "requirements": [
+        "D08",
+        "D21"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "B3",
+      "requirements": [
+        "D03"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "B4",
+      "requirements": [
+        "D12"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "B5",
+      "requirements": [
+        "D03",
+        "D13"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "B6",
+      "requirements": [
+        "D08",
+        "D13",
+        "D21"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "B7",
+      "requirements": [
+        "D05",
+        "D09"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "N1",
+      "requirements": [
+        "D02",
+        "D19"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "N2",
+      "requirements": [
+        "D02",
+        "D13"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "N3",
+      "requirements": [
+        "D10"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "N4",
+      "requirements": [
+        "D04",
+        "D19"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "N5",
+      "requirements": [
+        "D05"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "N6",
+      "requirements": [
+        "D08"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "N7",
+      "requirements": [
+        "D10"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "N8",
+      "requirements": [
+        "D14",
+        "D18"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "K1",
+      "requirements": [
+        "D06"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "K2",
+      "requirements": [
+        "D03"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "K3",
+      "requirements": [
+        "D07"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "K4",
+      "requirements": [
+        "D05",
+        "D08"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "K5",
+      "requirements": [
+        "D08",
+        "D12"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "K6",
+      "requirements": [
+        "D11",
+        "D14"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "K7",
+      "requirements": [
+        "D11",
+        "D14",
+        "D18"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "K8",
+      "requirements": [
+        "D08"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "K9",
+      "requirements": [
+        "D16"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "K10",
+      "requirements": [
+        "D04",
+        "D15",
+        "D21"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "K11",
+      "requirements": [
+        "D13"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "K12",
+      "requirements": [
+        "D01",
+        "D11"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "K13",
+      "requirements": [
+        "D19"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "K14",
+      "requirements": [
+        "D20"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "K15",
+      "requirements": [
+        "D20"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "K18",
+      "requirements": [
+        "D20"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "K16",
+      "requirements": [
+        "D21"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    },
+    {
+      "id": "K17",
+      "requirements": [
+        "D22"
+      ],
+      "spec": "phase3-autonomous-coding-acceptance.md",
+      "phase3_status": "not_run",
+      "evidence_refs": []
+    }
+  ]
+}
